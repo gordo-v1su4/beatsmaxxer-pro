@@ -60,6 +60,12 @@ The Windows desktop shell lives on `main`. Push a `v*` tag to build the installe
 - See [`desktop/README.md`](./desktop/README.md)
 - After web `test:local` passes: **`bun run smoke:desktop`** (full Tauri build on Windows; frontend-only check elsewhere).
 
+## Workflow
+
+Complete and verify each scoped change before opening its PR. Before merging, review the diff and existing comments, resolve actionable findings, and verify that applicable CI and the ticket's acceptance checks pass on the current head.
+
+OpenCodeReview runs only by explicit request. Keep routine review in the PR and proceed when the review and verification above are complete.
+
 ## Agent skills
 
 **Canonical skills** live in [`.agents/skills/`](./.agents/skills/) (committed). After clone or `bun install`, `bun run skills:link` creates [`.claude/skills/`](./.claude/skills/) junctions/symlinks so Cursor loads the same skills on any machine. Lockfile: [`skills-lock.json`](./skills-lock.json).
@@ -67,14 +73,6 @@ The Windows desktop shell lives on `main`. Push a `v*` tag to build the installe
 ### Issue tracker
 
 Issues live in GitHub (`gordo-v1su4/beatsmaxxer-pro`) via the `gh` CLI. See [`docs/agents/issue-tracker.md`](./docs/agents/issue-tracker.md).
-
-### PR review bot (Open Code Review)
-
-Every PR gets an automated code review from **Alibaba OpenCodeReview** ([alibaba/open-code-review](https://github.com/alibaba/open-code-review)) running on **Kimi Code (`k3`)**. [`.github/workflows/ocr-review.yml`](./.github/workflows/ocr-review.yml) is a **vendored copy** of the shared workflow in `gordo-v1su4/proxmox-home` (`.github/workflows/ocr-review-reusable.yml`; docs in `proxmox-home/docs/opencode-review-github-actions.md`). Other repos call it with `uses:`, but this repo is public and proxmox-home is private, and GitHub doesn't let a public repo call a private repo's reusable workflow. Don't hand-edit the job — re-sync it from proxmox-home when the shared workflow changes. It needs the repo secret `KIMI_API_KEY`, mirrored from the BWS record of the same name.
-
-It runs once when the PR is opened and posts **inline review comments** plus a summary as `github-actions[bot]` (severity badges: bug / performance / maintainability). A run only passes when every selected file was reviewed.
-
-Before merging: wait for the review check to finish, read its comments (`gh api repos/gordo-v1su4/beatsmaxxer-pro/pulls/<n>/comments` and the summary comment), fix real findings on the branch, then merge. Pushes don't re-trigger it; to re-review an open PR run the workflow manually with `pr_number`. CodeRabbit also appears on PRs but currently skips reviews.
 
 ### Triage labels
 
@@ -87,10 +85,11 @@ Single-context layout: root [`CONTEXT.md`](./CONTEXT.md) (glossary, three platfo
 ### Continuity (read before multi-session work)
 
 Active research lane, done/not-done, and skill routing: [`docs/agents/continuity.md`](./docs/agents/continuity.md).
+For an approved multi-ticket effort, use the [ticket progression](./docs/agents/continuity.md#ticket-progression) to claim, verify, and advance through the work.
 
 ### Linear (sprint board)
 
-Human tracking via the **Linear Cursor plugin**. Project: [Beatsmaxxer Pro](https://linear.app/v1su4/project/beatsmaxxer-pro-69c62284afc0). See [`docs/agents/linear.md`](./docs/agents/linear.md). Bootstrap script fallback: `bun run linear:bootstrap`.
+Track sprint progress on linked Linear cards. Open the cards through T3 Code's Linear integration or the connected Linear tool. See [`docs/agents/linear.md`](./docs/agents/linear.md).
 
 <!-- graft:start -->
 ## Graft — repo context graph
