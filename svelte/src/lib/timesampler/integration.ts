@@ -468,7 +468,7 @@ export class LiveScheduleRuntime<T = string> {
         this.pgmQueueBoundary = nextQuantizedBeat(
           discontinuity || this.pgmLastBeat === null ? transport.beatPosition : this.pgmLastBeat,
           input.queueIntervalBeats ?? input.intervalBeats,
-          input.feel,
+          input.queueIntervalBeats===undefined?input.feel:0,
         );
       }
       if (transport.beatPosition + 1e-9 >= this.pgmQueueBoundary) {

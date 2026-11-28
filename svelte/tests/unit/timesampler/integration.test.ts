@@ -42,6 +42,15 @@ const CONTROLS = {
   accent: 0,
 };
 
+test('manual bar launches keep straight bar boundaries while automatic cuts use swing',()=>{
+  const runtime=new LiveScheduleRuntime<string>();
+  runtime.configurePgm({active:'a',sources:['a','b'],queued:'b',autoRandom:false,linear:true,
+    intervalBeats:1,queueIntervalBeats:4,feel:1,midiNotes:[{time:2.6}]});
+  expect(runtime.advance(transport(5),[]).pgm.queuedBoundaryBeat).toBe(8);
+  expect(runtime.advance(transport(6),[]).pgm.selected).toBeNull();
+  expect(runtime.advance(transport(8),[]).pgm.selected).toBe('b');
+});
+
 test("Perform advances on selected MIDI notes and holds for a beat after each cut", () => {
   const runtime = new LiveScheduleRuntime<string>();
   const input = { active: "a", sources: ["a", "b", "c"], queued: null, autoRandom: false, linear: true,
