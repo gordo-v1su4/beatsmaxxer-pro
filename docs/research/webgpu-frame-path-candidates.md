@@ -136,7 +136,7 @@ The source files and license texts were read at the same commits. Samples establ
 [mb-sample]: https://github.com/Vanilagy/mediabunny/blob/634186fd5e2dac946bf994a955680b85aceb7709/src/sample.ts#L663-L744
 [samples-license]: https://github.com/webgpu/webgpu-samples/blob/e040ec1a20dbbe01afed30c812e825b2639cfe5b/LICENSE.txt
 [samples-video]: https://github.com/webgpu/webgpu-samples/blob/e040ec1a20dbbe01afed30c812e825b2639cfe5b/sample/videoUploading/main.ts#L159-L265
-[samples-timing]: https://github.com/webgpu/webgpu-samples/blob/e040ec1a20dbbe01afed30c812e825b2639cfe5b/sample/timestampQuery/TimestampQueryManager.ts#L47-L109
+[samples-timing]: https://github.com/webgpu/webgpu-samples/blob/e040ec1a20dbbe01afed30c812e825b2639cfe5b/sample/timestampQuery/TimestampQueryManager.ts#L47-L106
 [freecut-license]: https://github.com/walterlow/freecut/blob/5ceeeb388eef5423640b7db157706274bf1b8165/LICENSE
 [freecut-fx]: https://github.com/walterlow/freecut/blob/5ceeeb388eef5423640b7db157706274bf1b8165/src/infrastructure/gpu-effects/effects-pipeline.ts#L1127-L1223
 [freecut-pool]: https://github.com/walterlow/freecut/blob/5ceeeb388eef5423640b7db157706274bf1b8165/src/infrastructure/gpu-compositor/gpu-texture-pool.ts#L56-L212
