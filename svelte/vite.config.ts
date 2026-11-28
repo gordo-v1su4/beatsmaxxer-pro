@@ -64,6 +64,7 @@ export default defineConfig(({ mode, command }) => {
 			)
 		],
 		define: {
+			'import.meta.env.BMX_DESKTOP_SENTINEL': JSON.stringify(isTauriBuild),
 			__APP_ESSENTIA_ANALYSIS_ENABLED__: JSON.stringify(essentiaEnabled),
 			__APP_ESSENTIA_ANALYSIS_ENGINE__: JSON.stringify(essentiaAnalysisEngine)
 		},

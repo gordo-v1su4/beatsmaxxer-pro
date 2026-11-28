@@ -3,6 +3,7 @@ use tauri::{LogicalSize, Manager, WebviewWindow};
 mod env;
 mod essentia;
 mod hosted_api;
+mod sentinel;
 
 /// Open at a consistent share of whichever monitor owns the window. Monitor
 /// dimensions are converted to logical pixels first, so Windows DPI scaling
@@ -58,6 +59,7 @@ pub fn run() {
 
     tauri::Builder::default()
         .manage(hosted_api::HostedApiSession::default())
+        .manage(sentinel::SentinelSender::default())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_process::init())
         .setup(|app| {
@@ -100,6 +102,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            sentinel::sentinel_send,
             essentia::essentia_configured,
             essentia::submit_studio_analysis,
             essentia::poll_studio_analysis,
