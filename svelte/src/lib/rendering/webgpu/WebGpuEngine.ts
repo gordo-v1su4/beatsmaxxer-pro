@@ -104,6 +104,7 @@ export interface CanvasBinding {
 }
 
 interface BindingScheduleState {
+  lastOutputFrame: string;
   lastRenderContextTimeSeconds: number;
   nextRenderContextTimeSeconds: number;
   lastChangeKey: string;
@@ -864,10 +865,20 @@ export class WebGpuEngine {
     // can change on every display frame, so they wait for the output cadence.
     // An explicit PGM cut clears its schedule and is handled above.
     if (!frame.playing && stateKey !== state.lastStateKey) return 'none';
+    // Owned Perform frames are selected on the audible song clock. The audio
+    // processing clock can jitter relative to it, so a separate deadline can
+    // otherwise render the same source sample twice and skip the next one.
+    if (frame.playing && this.ownedVideoFrames && !this.timingTextures) {
+      return state.lastOutputFrame === this.outputFrameKey(frame) ? 'cadence' : 'none';
+    }
     const contextTimeSeconds = frame.contextTimeSeconds ?? frame.positionSeconds ?? 0;
     if (contextTimeSeconds + Number.EPSILON < state.nextRenderContextTimeSeconds) return 'cadence';
     if (changeKey === state.lastChangeKey) return 'unchanged';
     return 'none';
+  }
+
+  private outputFrameKey(frame: TimelineFrame) {
+    return `${frame.generation}:${Math.floor(frame.positionSeconds * this.previewCadenceFps + 1e-6)}`;
   }
 
   private recordRenderedBinding(
@@ -891,6 +902,7 @@ export class WebGpuEngine {
       }
     }
     const state: BindingScheduleState = {
+      lastOutputFrame: this.outputFrameKey(frame),
       lastRenderContextTimeSeconds: contextTimeSeconds,
       nextRenderContextTimeSeconds,
       lastChangeKey: changeKey,

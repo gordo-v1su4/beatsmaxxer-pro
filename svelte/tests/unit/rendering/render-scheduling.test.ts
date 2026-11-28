@@ -53,6 +53,20 @@ function scheduledEngine(active = true) {
 }
 
 describe('bounded WebGPU render scheduling', () => {
+  test('resident Perform presents each audible output frame once despite hardware clock jitter',()=>{
+    const {engine,encodeBinding}=scheduledEngine();
+    engine.setOwnedVideoFrames(()=>null);
+    const outputs:number[]=[];
+    for(let i=0;i<120;i++){
+      const position=.002+i/120+.003*Math.sin(i);
+      encodeBinding.mockClear();
+      engine.renderAll({...frame(i/120,Math.floor(position*60),1,true),positionSeconds:position});
+      if(encodeBinding.mock.calls.some(call=>call[3]==='transition'))outputs.push(Math.floor(position*24));
+    }
+    expect(outputs.length).toBeGreaterThanOrEqual(24);
+    expect(new Set(outputs).size).toBe(outputs.length);
+  });
+
   test('caps PGM and previews at the 24 fps output cadence', () => {
     const { engine, encodeBinding } = scheduledEngine();
 
