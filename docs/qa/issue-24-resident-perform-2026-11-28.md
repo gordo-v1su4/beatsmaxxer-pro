@@ -1,0 +1,47 @@
+# Issue 24 resident Perform checkpoint
+
+GitHub [#24](https://github.com/gordo-v1su4/beatsmaxxer-pro/issues/24) is open. This is candidate evidence, not a completion or owner acceptance record. No PR has been opened. The earlier 320×180 A/B was rejected. The first resident candidate was rejected for choosing the wrong musical accents; the revised accent selection received “better”, which is not blanket approval.
+
+## Musical inputs
+
+At `af5395597a78a26107308d4f63f827a209b1a088`, main Perform was exercised through the actual Cuts & Timing controls with all ten Redline clips explicitly preloaded at 540p under the 12 GiB cap. Program was 854×480 with stereo sound. MIDI, mix onsets, vocal onsets, stem onsets, vocal activity, and mix loudness produced respectively 10, 10, 10, 10, 2, and 7 observed cuts in 36.82–44.82 seconds. Every observed cue matched an event from the selected input. No missing resident frames or page errors were recorded. These checks establish provenance and delivery, not listening preference.
+
+MIDI and analysis inputs keep their event timestamps. The rail sets a straight minimum hold; density and strength filter accents. Swing and dotted controls are visible only for beat-grid cutting. The bundled Vocals, Synth, and Bass MIDI stems remain loaded and selected by default. Missing input data is visible and does not silently substitute a beat grid.
+
+Mouse and keyboard launch proof at the same revision showed a flashing queue, then commits at beat 80.029 for requested boundary 80 and beat 84.029 for boundary 84. Manual launch remains next straight bar.
+
+## Resident capacity and independent clocks
+
+Eight hash-verified original benchmark sources at 720p used 8.013 GiB under 12 GiB. Four prepared 96 fps sources plus four originals at 720p used 19.157 GiB after an explicit 24 GiB selection. This does not imply that set fits the default cap. All banks were ready and their decoders disposed before Play. Decoded/uploaded counters stayed unchanged throughout the 32-second playback window and bank changes.
+
+The first ramp runs exposed repeated quarter-speed source samples. `cf7c37a` reuses the existing output-frame sampler for independent ramp clocks. `d718f2c8e6c80f1aa43849e78fb5e54d0b6a066d` paces resident rendering on audible song frame boundaries rather than a second processing-clock deadline. Both faults had failing regression checks before correction. The exact-head rerun observed 41/41 selected MIDI cue matches, zero missing resident images, and zero repeats across 83 consecutive quarter-speed transitions on the 96 fps sources. Four prepared sources had independent COSINE/SMASH cycles; a duplicate source used another slot clock. COSINE rates covered approximately 0.5×–2× and SMASH included 0.25× holds. The speed feedback was visible in main Perform.
+
+Earlier `7e7a834` evidence includes a 120-second resident observation plus seek, natural song wrap and chorus-bank replay: 3,286 resident submissions, zero missing images and 173/173 selected MIDI matches. That evidence is not an exact-head soak of the subsequent input/ramp/cadence changes.
+
+## Audio, received pixels, and export
+
+Neutral-pitch/tempo desktop Perform uses decoded song audio scheduled against the audible output clock. Chrome and native WebView2 probes at `7e7a834` measured 0 ms analyser offset in six steady windows. Altered pitch/tempo retains the existing SoundTouch path; it has not been certified by these measurements.
+
+At `d718f2c`, a main Perform REC pass produced 203 resident submissions with ten selected MIDI cuts and zero missing images. A separate canvas frame receiver recorded actual pixels. The first matching receiver images arrived 33.2–36.5 ms after the corresponding source commits, with GPU submissions 0.6–1.7 ms after commit. Receiver delivery includes browser capture/readback overhead and is not a physical display latency measurement.
+
+The recorded take was exported through the application at 854×480 and 24 fps. Its decoded video contains 192 frames. Audio correlation against the hash-verified source measured −6.5 ms in five windows, within one 24 fps frame. Picture changes were approximately 17–66 ms after the corresponding recorded event times. Picture startup/capture-origin attribution therefore remains open; audio correlation alone does not certify cue-to-picture alignment.
+
+## Required checks still open
+
+The latest full local invocation passed 1,237 unit tests (16 skipped), the production build, and the headed UI gate. It stopped at the playback gate: the legacy QA fixture loads twelve 720p clips under 12 GiB, so resident capacity correctly blocks Play. The old QA snapshots also inspect paused HTML source clocks. The suite has not passed and its thresholds have not been weakened. A small test-isolation correction preserves externally configured media-root environment variables while testing the default-root case.
+
+Remaining acceptance includes a native-quality matched current-main A/B, exact-head soak and native verification, physical/capture timing attribution, decoded picture alignment, required browser gates and desktop smoke, diff review, and final owner listening approval before a PR. #25, #26, #63, and #57 remain inactive. GPU/browser ownership is released at this checkpoint; task dev/native listeners were stopped.
+
+## Local artifacts
+
+All paths below are under `svelte/.artifacts/musical-playback/` and are ignored media/diagnostic artifacts, not committed source assets:
+
+- `cut-input-*/{trace.json,program-live.webm,perform-screen.webm}`: six input cases.
+- `manual-launch/{trace.json,queued-mouse.png,queued-keyboard.png}`: actual operator launch interactions.
+- `ramp-audible-rife/{trace.json,program-live.webm,perform-screen.webm,ramp-controls.png}`: exact `d718f2c` independent ramp proof.
+- `export-chrome/{trace.json,program-live.webm,decoded-export.webm,export.json,presented-report.json,perform-screen.webm}`: REC, received pixels, and decoded export observations.
+- `resident-soak/{trace.json,summary.json,program-live.webm}`: earlier 120-second observation and discontinuities.
+- `native-resident/` and `audio-clock-native/`: earlier native GPU and audio-clock evidence.
+- `full-local-run.log`: required suite outcome and failing playback boundary.
+
+The earlier failed `getLiveScheduleFrame().transport/pgm` observer and the first export receiver shutdown hang were harness defects. Neither is evidence of an engine freeze. The corrected export receiver stops its track before cancelling its reader.

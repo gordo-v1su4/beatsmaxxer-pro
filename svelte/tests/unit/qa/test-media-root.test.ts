@@ -1,14 +1,15 @@
 import path from 'node:path';
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { defaultRepoRoot, redlineTestMediaRoot } from '$lib/qa/testMediaRoot';
 
 describe('redlineTestMediaRoot', () => {
   const repoRoot = path.resolve('/tmp/beatsmaxxer-pro');
 
-  afterEach(() => {
-    delete process.env.TEST_MEDIA_ROOT;
-    delete process.env.BMX_TEST_MEDIA_ROOT;
+  beforeEach(() => {
+    vi.stubEnv('TEST_MEDIA_ROOT', undefined);
+    vi.stubEnv('BMX_TEST_MEDIA_ROOT', undefined);
   });
+  afterEach(() => vi.unstubAllEnvs());
 
   test('defaults to repoRoot/test_media', () => {
     expect(redlineTestMediaRoot(repoRoot)).toBe(path.resolve(repoRoot, 'test_media'));
