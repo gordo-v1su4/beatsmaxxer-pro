@@ -145,6 +145,11 @@ rendering path to keep in sync.
 | `poll_studio_analysis` | Poll the submitted Studio job and return the shared result contract |
 | `hosted_api_request` | Allowlisted gate/media requests through the configured application origin; session remains in Rust |
 | `hosted_demo_request` | Read-only, bounded binary downloads of the public demo manifest and content-addressed media |
+| `sentinel_send` | Send one OSC frame to the local Sentinel receiver on UDP port 9017 |
+
+### Sentinel MIDI connection
+
+On the desktop, open **View → Sentinel · Off** to enable the connection. It starts off each time the app opens. Load a song with MIDI parts and assign the parts to the lighting groups in the Sentinel panel. The matching Sentinel scene receives the transport and MIDI hits over loopback. Choose **View → Sentinel · On** to turn the connection off while the song keeps playing.
 
 ### Installed desktop media service
 

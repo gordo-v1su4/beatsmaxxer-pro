@@ -40,6 +40,8 @@
     onLoadClips?: (files: File[]) => void | Promise<void>;
     loadedClipCount?: number;
     clipSlotCount?: number;
+    sentinelEnabled?: boolean;
+    onToggleSentinel?: () => void;
   }
 
   let {
@@ -47,7 +49,9 @@
     onClear,
     onLoadClips,
     loadedClipCount = 0,
-    clipSlotCount = 0
+    clipSlotCount = 0,
+    sentinelEnabled = false,
+    onToggleSentinel
   }: Props = $props();
 
   const TEMPO_STEP = 0.1;
@@ -607,6 +611,15 @@
       active={$midiUiOpen || $allModulesCollapsed || $fxHold}
       title="Trigger source, layout, and screen treatment"
     >
+      {#if onToggleSentinel}
+        <TopBtn
+          label={sentinelEnabled ? 'SENTINEL · ON' : 'SENTINEL · OFF'}
+          accent
+          active={sentinelEnabled}
+          title="Toggle the local Sentinel MIDI and OSC connection"
+          onclick={() => { onToggleSentinel?.(); openMenu = null; }}
+        />
+      {/if}
       <div class="menu-section-label">TRIGGER</div>
       <div class="menu-row">
         <TopBtn
