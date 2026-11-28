@@ -18,6 +18,9 @@ Browser-native **audio-reactive video FX rack** with a beat-quantized **PGM** (p
 | **RAND** | Selects a random deck at the next configured quantize boundary; a landed hand cut restarts its interval |
 | **Module** | Catalog effect (19 WGSL modules) assigned to a slot; hot-swapping a module does not reload the slot's video |
 | **PGM** | Program monitor — one canvas (`pgm`) showing the on-air slot through the selected module's shader |
+| **Resident playback** | Clip playback from frames already loaded into WebGPU textures. A cut selects among those prepared frames. |
+| **Musical trigger** | A selected musical event that can cause an automatic cut, such as a vocal note, instrument note, beat or analyzed onset. Its timing can fall between beats. |
+| **Manual pick** | An operator's keypad or mouse selection of a Program source. During playback, it queues for the next bar boundary. |
 | **PgmDirector** | Perform/beat-mode PGM scheduling via `AudioEngine.configurePgmSchedule()`. Timing MIDI/audio source bursts are selected by `TimingRuntime` against the audio transport; queued manual cuts and recorded-take playback take priority. |
 | **Slot ID** | Stable media owner (`top-0`, etc.); do not confuse with module ID |
 | **MobileShell** | Phone UI (`svelte/src/lib/mobile/`) — one stage canvas, not the full rack |

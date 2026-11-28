@@ -2,6 +2,8 @@
 
 ## Ticket progression
 
+For the approved playback sequence, apply [automatic thread progression](playback-progression.md) at implementation resumption and each verified ticket closure.
+
 Use the GitHub Wayfinder map for child tickets, native blockers, and decisions. Link the matching Linear sprint cards to their GitHub issues and keep both current. The [WebGPU research and cinematic effects map](https://github.com/gordo-v1su4/beatsmaxxer-pro/issues/57) starts with repository reconciliation and the current-main baseline.
 
 1. Read the live map, ticket, blockers, and comments. Pick the first unblocked ticket and claim it. State the ticket, evidence required, and branch or workspace before starting.

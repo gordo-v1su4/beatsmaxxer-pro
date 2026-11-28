@@ -1,6 +1,13 @@
 {
   "version": 1,
   "hooks": {
+    "stop": [
+      {
+        "command": "bun .cursor/hooks/playback-continuation.mjs",
+        "timeout": 30,
+        "loop_limit": 5
+      }
+    ],
     "sessionStart": [
       {
         "command": "node .cursor/hooks/homelab-operator-context.mjs"
