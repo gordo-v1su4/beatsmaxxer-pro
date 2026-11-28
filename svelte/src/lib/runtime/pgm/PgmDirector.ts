@@ -22,7 +22,8 @@ import {
 } from '$lib/stores/rack';
 import { playbackWorkspace } from '$lib/stores/rackUi';
 import { timingStatus, timingSettings, timingPgmFollowsTriggers } from '$lib/stores/timing';
-import { pgmMidiNotes } from '$lib/stores/midiChannels';
+import { pgmMidiNotes, midiChannels, pgmMidiChannelIds } from '$lib/stores/midiChannels';
+import { musicalAccentCues } from './musicalAccents';
 import { arrangementMode } from '$lib/arrangement/transportMode';
 
 /** Beat-quantized PGM cuts via AudioEngine live schedule — no React rAF promotion. */
@@ -30,6 +31,8 @@ class PgmDirector {
   private stopSelection: (() => void) | null = null;
   private unsubs: (() => void)[] = [];
   private liveSourceId: string | null = null;
+  private accentKey:unknown[]=[];
+  private accentCues:ReturnType<typeof musicalAccentCues>|undefined;
 
   start() {
     this.stop();
@@ -99,13 +102,21 @@ class PgmDirector {
         const slot = currentRackSlotForModule(source); return slot ? [slot] : [];
       }));
     const canAdvance = get(arrangementMode) !== 'play' && !timingOwnsPgm;
+    const notes=get(pgmMidiNotes);
+    const hold=Math.max(1,get(intervalBeats))*60/audioEngine.getAnalysisBpm();
+    const accentKey=[notes,hold];
+    if(accentKey.some((value,index)=>value!==this.accentKey[index])){
+      this.accentKey=accentKey;
+      const selected=get(pgmMidiChannelIds);
+      this.accentCues=notes?musicalAccentCues(get(midiChannels).filter(c=>selected.includes(c.id)),hold):undefined;
+    }
     audioEngine.configurePgmSchedule({
       active,
       sources,
       queued: queued && sources.includes(queued) ? queued : null,
       autoRandom: canAdvance && get(autoRandom),
       linear: canAdvance && get(linearOrder),
-      midiNotes: canAdvance && get(playbackWorkspace) === 'perform' ? get(pgmMidiNotes) : undefined,
+      midiNotes: canAdvance && get(playbackWorkspace) === 'perform' ? this.accentCues : undefined,
       intervalBeats: get(intervalBeats),
       queueIntervalBeats: PGM_LAUNCH_QUANTIZE_BEATS,
       feel: get(feel)
