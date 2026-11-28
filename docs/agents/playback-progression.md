@@ -11,15 +11,17 @@ A design thread can hand an unfinished ticket back to a fresh implementation thr
 
 ## Native runtime and sole launcher
 
-T3 Workflows is enabled on DESKTOP-Q20UUVD. Workflow `beatsmaxxer-playback`, version 1, concurrency 1, owns run `d59fb6fb30c68aca104851dd705c6b01`, with deduplication key `playback-24-25-26-63-57-20261128`. It is waiting at `issue-24-complete` for the existing #24 owner, T3 thread `mcp:launch:140beb3d509754340719a3cc23da63868caf7e79f5bd8e7ad41ea80b1be1f8d7`, in `C:/Users/Gordo/.t3/worktrees/beatsmaxxer-pro/t3-a70cffb5-fd6ee0294777458f`.
+T3 Workflows is enabled on DESKTOP-Q20UUVD. Workflow `beatsmaxxer-playback`, version 2, concurrency 1, owns run `fbc5e43bd2e53aea753c14557ad6a632`, with deduplication key `playback-24-25-26-63-57-20261128-v2`. It is waiting at `issue-24-complete` for the existing #24 owner, T3 thread `mcp:launch:140beb3d509754340719a3cc23da63868caf7e79f5bd8e7ad41ea80b1be1f8d7`, in `C:/Users/Gordo/.t3/worktrees/beatsmaxxer-pro/t3-a70cffb5-fd6ee0294777458f`.
 
 The native workflow is the sole successor launcher. This replaces the earlier agent-launched handoff instructions: do not also call `t3_thread_launch`, start a second workflow run, or launch successors from the old Cursor hook. The saved `.cursor/hooks.json` stop hook is not a T3 completion trigger. #76 and shader auditions remain deferred.
 
-Canonical definition: [proxmox-home workflow](C:/Users/Gordo/Documents/Github/proxmox-home/infra/t3/workflows/beatsmaxxer-playback.ts). Installed identical copy: [desktop workflow](C:/Users/Gordo/.t3/workflows/beatsmaxxer-playback.ts). Operational source: [Windows GPU access](C:/Users/Gordo/Documents/Github/proxmox-home/docs/windows-gpu-access.md), section “T3 playback progression — November 28, 2026”. Keep version 1 registered while this run is unfinished.
+Canonical definition: [proxmox-home workflow](C:/Users/Gordo/Documents/Github/proxmox-home/infra/t3/workflows/beatsmaxxer-playback.ts). Installed identical copy: [desktop workflow](C:/Users/Gordo/.t3/workflows/beatsmaxxer-playback.ts). Operational source: [Windows GPU access](C:/Users/Gordo/Documents/Github/proxmox-home/docs/windows-gpu-access.md), section “T3 playback progression — November 28, 2026”. Keep version 2 registered while this run is unfinished. Version 1's run was cancelled for setup replacement without a completion signal or successor launch; all signal/cancel operations target version 2's run above. Version 2 uses asynchronous child processes for same-server CLI checks.
 
 ## Existing #24 owner's goal and receipt
 
 Maintain a goal scoped to finishing #24 and releasing ownership. Preserve user edits, unrelated `opencode.json`, and the unsent UI draft. Retain resident-aware browser QA, export picture-timing correction/verification, final native/soak checks, current-head review/integration, every original criterion, closure read-backs and actual owner listening approval before the PR gate. A goal does not supply that approval.
+
+The active harness goal remains scoped to #24. Its original objective text names the cancelled version 1 run; the available goal API supports status updates but cannot edit an active objective. This run-reference correction governs execution: finish #24, release hardware, signal only version 2 run `fbc5e43bd2e53aea753c14557ad6a632`, then complete the goal and stop this writer. Do not complete/recreate the unfinished goal merely to change its wording.
 
 After legitimate completion, refresh the full selected-ticket snapshot including real native blockers, record exact criterion evidence in the boundary plan, and pass the ticket-execution checker. The snapshot must be less than ten minutes old at handoff. Boundary paths must be absolute, exist inside this owning worktree, and reflect real tracker state.
 
@@ -29,7 +31,7 @@ Use the direct executable and a structured JSON argument; the `.cmd` wrapper los
 
 ```powershell
 $receiptPlayback = Get-Content -Raw 'C:/absolute/owning-worktree/receipt.json'
-& 'C:/Users/Gordo/.t3/runtime/versions/0.1.13/t3.exe' workflow signal $receiptPlayback --run d59fb6fb30c68aca104851dd705c6b01 --wait issue-24-complete
+& 'C:/Users/Gordo/.t3/runtime/versions/0.1.13/t3.exe' workflow signal $receiptPlayback --run fbc5e43bd2e53aea753c14557ad6a632 --wait issue-24-complete
 ```
 
 After successful signaling, complete the #24 goal, finish the current turn and stop editing. The workflow waits for actual idle state with no pending requests, then independently checks closure, ownership acknowledgment, boundary validation and merged ancestry before launching #25. It alone launches #25, #26, #63 and #57 as sequential agent/worktree steps using project defaults. Successors create ticket-scoped goals and return the same Receipt schema through their agent step; they do not send the #24 signal or launch another writer.
@@ -39,11 +41,11 @@ After successful signaling, complete the #24 goal, finish the current turn and s
 On explicit owner STOP, cancel the native run as well as stopping the owning goal. The goal API exposes `paused`, not `cancelled`; record the stop using `update_goal(status: "paused")` without claiming completion. Cancel the run with:
 
 ```powershell
-& 'C:/Users/Gordo/.t3/runtime/versions/0.1.13/t3.exe' workflow cancel d59fb6fb30c68aca104851dd705c6b01 --reason 'Owner stopped playback progression'
+& 'C:/Users/Gordo/.t3/runtime/versions/0.1.13/t3.exe' workflow cancel fbc5e43bd2e53aea753c14557ad6a632 --reason 'Owner stopped playback progression'
 ```
 
 A pending product/listening decision holds the current ticket without a completion receipt. If verification pauses, inspect and correct real evidence before resuming the existing run. Preserve gates; do not reset state or create competing runs. Cancellation requires a newly authorized plan before a replacement run.
 
-The read-only probe `0b7056e67ac1bac9a33033c86264d6cb` verified durable wait, signal and live GitHub reading with #24 OPEN and zero successors launched. Production is waiting at #24. Actual #24 → #25 closure and agent launch remain untested until legitimate completion; no fake receipt or listening approval may test that boundary.
+The version 2 read-only probe `653658c26e91ecdf7fdd7e9298a28fcb` verifies durable wait/signal, live GitHub reading and real T3 thread-state RPC calls. Production is waiting at #24. Actual #24 → #25 closure and agent launch remain untested until legitimate completion; no fake receipt or listening approval may test that boundary.
 
 An explicit user stop or a pending owner product/listening decision holds the sequence at the current ticket. Completion of this sequence ends automatic continuation.
