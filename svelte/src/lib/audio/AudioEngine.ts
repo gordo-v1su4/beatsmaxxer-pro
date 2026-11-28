@@ -694,6 +694,24 @@ export class AudioEngine implements IAudioEngine {
     };
   }
 
+  getTimingExportSong() {
+    const media = this.mediaElement;
+    const url = media?.currentSrc || media?.src;
+    if (!media || !url || !this.ctx) return null;
+    const rate = media.playbackRate;
+    const pitch = this._pitchSemitones;
+    const key = this._keyShift;
+    const volume = this._volume;
+    const worklet = this.soundTouchNode;
+    return {
+      url, rate, volume, sampleRate: this.ctx.sampleRate,
+      pitchCorrection: worklet ? 2 ** ((pitch + key) / 12) / rate : 1,
+      isCurrent: () => this.mediaElement === media && (media.currentSrc || media.src) === url &&
+        media.playbackRate === rate && this._pitchSemitones === pitch && this._keyShift === key &&
+        this._volume === volume && this.soundTouchNode === worklet,
+    };
+  }
+
   setBPM(bpm: number) {
     const target = Math.max(60, Math.min(200, bpm));
     const ratio = target / this._analysisBpm;

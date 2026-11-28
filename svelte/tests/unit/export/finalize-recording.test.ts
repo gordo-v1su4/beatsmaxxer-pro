@@ -1,15 +1,43 @@
 import {expect,test,vi} from 'vitest';
 
-const fixture=vi.hoisted(()=>({dispose:vi.fn(),init:vi.fn(),cancelOutput:vi.fn(),videoDuration:0,audioSample:null as any,audioSamples:[] as any[],packetTimes:null as number[]|null}));
+const fixture=vi.hoisted(()=>({dispose:vi.fn(),init:vi.fn(),cancelOutput:vi.fn(),addAudio:vi.fn(),canEncodeAudio:vi.fn(),videoDuration:0,audioSample:null as any,audioSamples:[] as any[],packetTimes:null as number[]|null}));
 vi.mock('mediabunny',()=>({
   ALL_FORMATS:[],BlobSource:class{},BufferTarget:class{buffer=new ArrayBuffer(8);},
   Input:class{dispose=fixture.dispose;async getPrimaryVideoTrack(){return {computeDuration:async()=>fixture.videoDuration};}async getPrimaryAudioTrack(){return {computeDuration:async()=>fixture.audioSample?.timestamp??0};}},
   AudioSampleSink:class{async getSample(){return fixture.audioSample;}async *samples(){yield* fixture.audioSamples;}},
+  AudioBufferSource:class{add=fixture.addAudio;close(){}},canEncodeAudio:fixture.canEncodeAudio,
   EncodedPacketSink:class{async *packets(){yield* fixture.packetTimes?.map(timestamp=>({timestamp}))??fixture.audioSamples;}},
-  Output:class{target={buffer:new ArrayBuffer(8)};cancel=fixture.cancelOutput;},
+  Output:class{target={buffer:new ArrayBuffer(8)};state='pending';cancel=fixture.cancelOutput;
+    addAudioTrack(){}async start(){this.state='started';}async finalize(){this.state='finalized';}},
   Mp4OutputFormat:class{},WebMOutputFormat:class{},Conversion:{init:fixture.init},
 }));
 import {finalizeRecording} from '$lib/export/finalizeRecording';
+
+test.each([true,false])('uses the exact song duration when native audio can encode (%s)',async(canEncode)=>{
+  vi.clearAllMocks();fixture.videoDuration=.08;
+  fixture.audioSample={timestamp:.08,duration:.06,close:vi.fn()};
+  fixture.canEncodeAudio.mockResolvedValue(canEncode);
+  fixture.addAudio.mockResolvedValue(undefined);
+  fixture.init.mockResolvedValue({state:'done',isValid:true,discardedTracks:canEncode?[{track:{type:'audio'}}]:[],execute:vi.fn(async()=>{}),cancel:vi.fn()});
+  const frame=vi.fn(async(timestamp:number,duration:number)=>({timestamp,duration}));
+  const nativeAudio={duration:.12,sampleRate:48000,numberOfChannels:2} as AudioBuffer;
+  try{
+    await finalizeRecording(new Blob(['raw recording'],{type:'video/webm'}),24,{
+      signal:new AbortController().signal,onProgress:()=>{},nativeVideo:{width:1280,height:720,frame} as any,nativeAudio});
+    const config=fixture.init.mock.calls[0][0];
+    const output=await config.video.process({timestamp:1/24,duration:1/24});
+    if(canEncode){
+      expect(config.composable).toBe(true);
+      expect(config.audio).toEqual({discard:true});
+      expect(fixture.addAudio).toHaveBeenCalledWith(nativeAudio);
+      expect(output.map((sample:any)=>sample.timestamp)).toEqual([0,1/24,2/24]);
+    }else{
+      expect(config.audio).toBeUndefined();
+      expect(fixture.addAudio).not.toHaveBeenCalled();
+      expect(output.map((sample:any)=>sample.timestamp)).toEqual([0,1/24,2/24,3/24]);
+    }
+  }finally{fixture.videoDuration=0;fixture.audioSample=null;}
+});
 
 test.each([[854,480],[1280,720],[1920,1080]])('finalizes %ix%i native frames at every output timestamp, including the audio tail',async(width,height)=>{
   vi.clearAllMocks();fixture.videoDuration=.08;
