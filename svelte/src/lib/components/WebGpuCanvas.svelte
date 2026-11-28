@@ -3,6 +3,7 @@
   import { getModuleDef } from '$lib/modules/catalog';
   import { PGM_MONITOR_ID, webGpuEngine } from '$lib/rendering/webgpu/WebGpuEngine';
   import { renderScale } from '$lib/runtime/renderBudget';
+  import { isMobileShell } from '$lib/mobile/mobileEnv';
   import { SHADER_EFFECT_MODE } from '$lib/rendering/webgpu/shaders/moduleFx.wgsl';
 
   interface Props {
@@ -37,6 +38,7 @@
    * to be judged for sharpness. PGM renders at true device resolution.
    */
   const PREVIEW_SIZE = { width: 320, height: 180 };
+  const DESKTOP_PROGRAM_MIN_SIZE = { width: 854, height: 480 };
   /**
    * 720p, not 1080p.
    *
@@ -59,8 +61,11 @@
 
   function targetSize() {
     if (id !== 'pgm' && id !== PGM_MONITOR_ID) return PREVIEW_SIZE;
+    const minimum = $isMobileShell ? PREVIEW_SIZE : DESKTOP_PROGRAM_MIN_SIZE;
     const rect = canvas.getBoundingClientRect();
-    if (rect.width < 1 || rect.height < 1) return PREVIEW_SIZE;
+    // Arrange mirrors PGM while its Perform canvas is hidden. Keep that
+    // backing store at Program quality even when it has no layout box.
+    if (rect.width < 1 || rect.height < 1) return minimum;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const scale = Math.min(1, PGM_MAX_WIDTH / (rect.width * dpr));
     // The measured budget, which is 1 everywhere except a phone that is not
@@ -68,8 +73,8 @@
     // a size that depends on how the device felt would be nondeterministic).
     const budget = $renderScale;
     return {
-      width: Math.max(320, Math.round(rect.width * dpr * scale * budget)),
-      height: Math.max(180, Math.round(rect.height * dpr * scale * budget))
+      width: Math.max(minimum.width, Math.round(rect.width * dpr * scale * budget)),
+      height: Math.max(minimum.height, Math.round(rect.height * dpr * scale * budget))
     };
   }
 
