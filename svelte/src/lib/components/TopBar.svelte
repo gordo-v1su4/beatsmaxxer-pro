@@ -2,6 +2,7 @@
   import { serviceUnlockRequested, hostedServicesUnlocked, requireHostedAccess, openProtectedFilePicker } from '$lib/access/accessGate';
   import { timingPreparationBlocked } from "$lib/runtime/timing/readiness";
   import { performPreparationBlocked, performSamplerStatus } from '$lib/runtime/PerformTimeSamplerFrames';
+  import { songAudioPending } from '$lib/audio/songReadiness';
   import { Upload, Play, Square, Music4, Disc3, Pause, Film, X, Undo2, Redo2, Shuffle, ChevronsDownUp, ChevronsUpDown, ListMusic } from '@lucide/svelte';
   import { audioEngine } from '$lib/audio';
   import { canRedo, canUndo, fxHold, rackBottom, rackTop, redoRackParams, undoRackParams } from '$lib/stores/rack';
@@ -327,7 +328,7 @@
 
     <div class="divider"></div>
 
-    <button type="button" onclick={togglePlay} class="transport-btn" data-playing={td.playing} disabled={!td.playing&&($timingPreparationBlocked||$performPreparationBlocked)} title={($timingPreparationBlocked||$performPreparationBlocked)?"Finish preparing clips before playback":undefined}>
+    <button type="button" onclick={togglePlay} class="transport-btn" data-playing={td.playing} disabled={!td.playing&&($timingPreparationBlocked||$performPreparationBlocked||$songAudioPending)} title={$songAudioPending?'Preparing song audio':($timingPreparationBlocked||$performPreparationBlocked)?"Finish preparing clips before playback":undefined}>
       {#if td.playing}<Square size={9} />{:else}<Play size={9} />{/if}
       {td.playing ? 'STOP' : 'PLAY'}
     </button>

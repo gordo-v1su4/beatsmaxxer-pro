@@ -40,6 +40,8 @@ export interface TimelineFrame extends BeatGridSample {
 export interface AudioTimelineContext {
   readonly currentTime: number;
   readonly sampleRate: number;
+  readonly outputLatency?:number;
+  getOutputTimestamp?():{contextTime?:number};
 }
 
 export interface TimelineSourceConfig {
@@ -64,6 +66,7 @@ const finiteNonNegative = (value: number) =>
  */
 export class AudioTimeline {
   private context: AudioTimelineContext | null = null;
+  private outputPresentation=false;
   private beatGrid = new BeatGrid([], DEFAULT_BPM);
   private bpm = DEFAULT_BPM;
   private sourceId: string | null = null;
@@ -111,12 +114,12 @@ export class AudioTimeline {
     this.reanchor(position,now);
   }
 
-  play(positionSeconds?: number) {
+  play(positionSeconds?: number, sourceContextTimeSeconds?:number) {
     const now = this.readContextTime();
     const from = this.positionAt(now);
     const to = positionSeconds === undefined ? from : finiteNonNegative(positionSeconds);
-    if (this.playing && to === from) return;
-    this.anchorContextTimeSeconds = now;
+    if (this.playing && to === from && sourceContextTimeSeconds===undefined) return;
+    this.anchorContextTimeSeconds = sourceContextTimeSeconds === undefined ? now : finiteNonNegative(sourceContextTimeSeconds);
     this.anchorPositionSeconds = to;
     this.playing = true;
     this.mutate("play", from, to, true);
@@ -274,14 +277,21 @@ export class AudioTimeline {
   }
 
   private readContextTime() {
-    return finiteNonNegative(this.context?.currentTime ?? 0);
+    const processing=this.getAudioSchedulingTime();
+    if(!this.outputPresentation)return processing;
+    const output=this.context?.getOutputTimestamp?.().contextTime;
+    return output&&output>0?output:Math.max(0,processing-(this.context?.outputLatency??0));
   }
+
+  /** Hardware scheduling and audible presentation are two readings of this clock. */
+  getAudioSchedulingTime(){return finiteNonNegative(this.context?.currentTime??0);}
+  setOutputPresentation(enabled:boolean){this.outputPresentation=enabled;}
 
   private positionAt(contextTimeSeconds: number) {
     if (!this.playing) return this.anchorPositionSeconds;
     return finiteNonNegative(
       this.anchorPositionSeconds +
-        (contextTimeSeconds - this.anchorContextTimeSeconds) * this.playbackRate,
+        Math.max(0,contextTimeSeconds - this.anchorContextTimeSeconds) * this.playbackRate,
     );
   }
 

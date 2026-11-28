@@ -2,7 +2,8 @@
  * AudioEngine — user-audio upload + BPM / FFT analysis
  *
  * Supports:
- * - Uploaded audio files via HTMLMediaElement + MediaElementSourceNode
+ * - Prepared desktop Perform audio via AudioBufferSourceNode at neutral settings
+ * - HTMLMediaElement + SoundTouch for pitch/tempo processing and other surfaces
  * - Silent beat transport when no song is loaded (no demo audio)
  * - Realtime RMS / bass / high energy + 8-band FFT extraction
  * - Lightweight onset-based BPM estimation from bass energy
@@ -18,6 +19,8 @@ import type {
 import { fetchEssentiaRhythmAnalysis } from "$lib/audio/essentia";
 import { timingPreparationBlocked } from "$lib/runtime/timing/readiness";
 import { performPreparationBlocked } from "$lib/runtime/PerformTimeSamplerFrames";
+import { songAudioPending } from './songReadiness';
+import { playbackWorkspace } from '$lib/stores/rackUi';
 import {
   applyStructureToArrangement,
   arrangementStructureStatus,
@@ -135,6 +138,8 @@ export class AudioEngine implements IAudioEngine {
   private soundTouchReady = false;
 
   private sourceNode: AudioBufferSourceNode | null = null;
+  private decodedSong:AudioBuffer|null=null;
+  private decodedSourceActive=false;
   private mediaElement: HTMLAudioElement | null = null;
   private mediaSource: MediaElementAudioSourceNode | null = null;
   private mediaTimelineAbort: AbortController | null = null;
@@ -248,7 +253,7 @@ export class AudioEngine implements IAudioEngine {
   }
 
   async start() {
-    if(get(timingPreparationBlocked)||get(performPreparationBlocked))return;
+    if(get(timingPreparationBlocked)||get(performPreparationBlocked)||get(songAudioPending))return;
     if (this.activePlaybackStartGeneration !== null) return;
 
     // A decoded upload is the only playable source. Never let a missing or
@@ -329,7 +334,10 @@ export class AudioEngine implements IAudioEngine {
 
       this.uploadedPlaybackValidated = true;
       this._playing = true;
-      audioTimeline.play(mediaElement.currentTime);
+      const position=mediaElement.currentTime;
+      const sourceStart=this.startDecodedSong(position);
+      if(sourceStart===null)audioTimeline.play(mediaElement.currentTime);
+      else audioTimeline.play(position,sourceStart);
       audioTimeline.publishFrame();
       this.onsetHistory = [];
       this.prevEnergy = 0;
@@ -385,6 +393,7 @@ export class AudioEngine implements IAudioEngine {
       this.sourceNode.disconnect();
       this.sourceNode = null;
     }
+    this.restoreMediaAudio();
 
     this._beat = 0;
     this._beatPhase = 0;
@@ -409,6 +418,9 @@ export class AudioEngine implements IAudioEngine {
     this.prepareUploadedTrack(file.name, options.hostedAnalysis === true);
     resetArrangement();
     this.uploadedTrackLoadGeneration += 1;
+    const loadedGeneration=this.uploadedTrackLoadGeneration;
+    await this.prepareDecodedSong(file);
+    if(this.uploadedTrackLoadGeneration!==loadedGeneration)return;
 
     if (options.hostedAnalysis !== true) {
       this.analysisRequestId += 1;
@@ -442,6 +454,7 @@ export class AudioEngine implements IAudioEngine {
     this.attachMediaElement(url, trackName);
     this.prepareUploadedTrack(trackName, false);
     this.uploadedTrackLoadGeneration += 1;
+    await this.prepareDecodedSong(url);
   }
 
   clearUploadedTrack() {
@@ -500,6 +513,7 @@ export class AudioEngine implements IAudioEngine {
     let previousMediaTime = 0;
     const resync = (event: Event) => {
       if (this.mediaElement !== audio || !this._usingUploadedTrack) return;
+      if(this.decodedSourceActive)return;
       const action = mediaTimelineResyncAction(
         event.type as MediaTimelineEvent,
         audio.currentTime,
@@ -553,7 +567,57 @@ export class AudioEngine implements IAudioEngine {
     }
   }
 
+  private async prepareDecodedSong(source:Blob|string){
+    const context=this.ctx,media=this.mediaElement;
+    if(!context||!media||get(isMobileShell))return;
+    songAudioPending.set(true);
+    try{
+      const bytes=typeof source==='string'?await (await fetch(source)).arrayBuffer():await source.arrayBuffer();
+      const decoded=await context.decodeAudioData(bytes);
+      if(this.mediaElement===media)this.decodedSong=decoded;
+    }catch{
+      // Unsupported audio retains the established media-element route.
+      if(this.mediaElement===media)this.decodedSong=null;
+    }finally{if(this.mediaElement===media)songAudioPending.set(false);}
+  }
+
+  private canUseDecodedSong(){
+    return !!this.decodedSong&&this._tempo===1&&this._pitchSemitones+this._keyShift===0
+      &&get(playbackWorkspace)==='perform'&&!get(isMobileShell);
+  }
+
+  private startDecodedSong(position:number):number|null{
+    if(!this.canUseDecodedSong()||!this.ctx||!this.gainNode||!this.mediaElement)return null;
+    const source=this.ctx.createBufferSource();source.buffer=this.decodedSong;
+    source.loop=this.mediaElement.loop;
+    source.connect(this.gainNode);
+    this.mediaSource?.disconnect();this.soundTouchNode?.disconnect();
+    const start=audioTimeline.getAudioSchedulingTime();
+    source.start(start,position%this.decodedSong!.duration);
+    this.sourceNode=source;this.decodedSourceActive=true;
+    audioTimeline.setOutputPresentation(true);
+    return start;
+  }
+
+  private restoreMediaAudio(){
+    if(!this.decodedSourceActive)return;
+    this.decodedSourceActive=false;
+    audioTimeline.setOutputPresentation(false);
+    if(this.soundTouchNode&&this.gainNode)this.soundTouchNode.connect(this.gainNode);
+    if(this.mediaSource){this.mediaSource.disconnect();this.connectSourceToOutput(this.mediaSource);}
+  }
+
   private syncSoundTouch() {
+    if(this.decodedSourceActive&&!this.canUseDecodedSong()){
+      const position=audioTimeline.getPositionSeconds();
+      this.sourceNode?.stop();this.sourceNode?.disconnect();this.sourceNode=null;
+      this.restoreMediaAudio();
+      if(this.mediaElement)this.mediaElement.currentTime=position;
+      audioTimeline.play(position);
+    }else if(this._playing&&!this.decodedSourceActive&&this.canUseDecodedSong()){
+      const position=audioTimeline.getPositionSeconds(),start=this.startDecodedSong(position);
+      if(start!==null)audioTimeline.play(position,start);
+    }
     applySoundTouchParams(this.soundTouchNode, {
       tempo: this._tempo,
       pitch: Math.pow(2, this._pitchSemitones / 12),
@@ -593,6 +657,7 @@ export class AudioEngine implements IAudioEngine {
   }
 
   private disposeMediaElement() {
+    this.decodedSong=null;songAudioPending.set(false);
     this.invalidatePlaybackStart();
     this.mediaTimelineAbort?.abort();
     this.mediaTimelineAbort = null;
@@ -836,6 +901,12 @@ export class AudioEngine implements IAudioEngine {
     const media = this.mediaElement;
     if (!media || !Number.isFinite(media.duration) || media.duration <= 0) return;
     media.currentTime = Math.max(0, Math.min(media.duration, seconds));
+    if(this.decodedSourceActive){
+      this.sourceNode?.stop();this.sourceNode?.disconnect();this.sourceNode=null;
+      const position=media.currentTime,start=this.startDecodedSong(position);
+      audioTimeline.seek(position);
+      if(start!==null)audioTimeline.play(position,start);
+    }
   }
 
   isRhythmReady() {
@@ -887,6 +958,7 @@ export class AudioEngine implements IAudioEngine {
     }
     return {
       contextState: this.ctx?.state ?? 'uninitialized',
+      sourceKind:this.decodedSourceActive?'decoded-buffer':'media-element',
       contextCurrentTime: audioTimeline.getLastFrame()?.contextTimeSeconds ?? 0,
       mediaCurrentTime: this.mediaElement?.currentTime ?? 0,
       mediaDurationSeconds: this.mediaElement?.duration ?? 0,
