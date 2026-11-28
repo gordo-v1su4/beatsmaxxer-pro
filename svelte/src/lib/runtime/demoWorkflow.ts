@@ -4,7 +4,7 @@ import { audioEngine } from '$lib/audio';
 import { addClipsToLibrary } from '$lib/stores/clipLibrary';
 import { rackTop, rackBottom, moduleParams, bypassed, midiLayers } from '$lib/stores/rack';
 import { viewMode, midiUiOpen } from '$lib/stores/rackUi';
-import { restoreMidiChannels } from '$lib/stores/midiChannels';
+import { loadBundledMidiChannels, restoreMidiChannels } from '$lib/stores/midiChannels';
 import { triggerSource, triggerMidiModule } from '$lib/stores/triggerLane';
 import { timingSettings, parseTimingSettings } from '$lib/stores/timing';
 import { loadTimingBundle } from '$lib/stores/timingSignals';
@@ -71,12 +71,12 @@ export async function loadCompleteDemo(workspace: 'perform' | 'timing' = 'perfor
     moduleParams.set(Object.fromEntries(modules.map(def => [def.id, { ...def.params }])));
     const triggerSources = Object.fromEntries(modules.map(def => [def.id, 'audio' as const]));
     moduleTriggerSource.set(triggerSources);
-    // A demo replaces the previous song's MIDI routing too. Timing imports its
-    // matching Redline events below, independently of Perform's card channels.
+    // A demo replaces the previous song's MIDI routing.
     restoreMidiChannels([], null); midiLayers.set({}); midiUiOpen.set(false);
     triggerSource.set('audio'); triggerMidiModule.set(null);
     bypassed.set(Object.fromEntries(modules.map(def => [def.id, false])));
-    setClipOrder('random'); intervalBeats.set(4); feel.set(0);
+    setClipOrder(workspace === 'perform' ? 'linear' : 'random');
+    intervalBeats.set(workspace === 'perform' ? 1 : 4); feel.set(0);
     applySectionBank({ ...DEFAULT_ARRANGEMENT[0], bank });
     viewMode.set(workspace);
     const timing = parseTimingSettings(null);
@@ -117,6 +117,8 @@ export async function loadCompleteDemo(workspace: 'perform' | 'timing' = 'perfor
     const recalled = await recallScene(sections[0].scene!);
     if (recalled.failed.length) throw new Error(`Demo clips did not load: ${recalled.failed.join(', ')}`);
     commitPgmCut(bank.top[0]);
+    const demoStems = new Set(['vocals', 'synth', 'bass']);
+    loadBundledMidiChannels((midi.stems ?? []).filter((stem: { name: string }) => demoStems.has(stem.name)));
     loadedDemo = { id: manifest.id, generation: audioEngine.getUploadedTrackLoadGeneration() };
     workflowLoadStatus.set(`${manifest.title} · ${sections.length} sections · 2 clip banks · ${workspace === 'timing' ? 'loaded; Ramp preparation may still be running' : 'ready'}`);
     return manifest;

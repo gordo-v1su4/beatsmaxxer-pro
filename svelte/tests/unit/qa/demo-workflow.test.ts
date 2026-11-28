@@ -12,7 +12,7 @@ import * as persistence from '$lib/arrangement/persistence';
 import * as scenes from '$lib/arrangement/sectionScenes';
 import { midiLayers } from '$lib/stores/rack';
 import { midiUiOpen } from '$lib/stores/rackUi';
-import { midiChannels, activeChannelId, restoreMidiChannels } from '$lib/stores/midiChannels';
+import { midiChannels, activeChannelId, pgmMidiChannelIds, restoreMidiChannels } from '$lib/stores/midiChannels';
 import { triggerSource, triggerMidiModule } from '$lib/stores/triggerLane';
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -46,7 +46,8 @@ test('the complete Perform demo replaces stale custom MIDI routing without erasi
   const song=asset('redline.mp3','song bytes','mp3'),beats=Array.from({length:60},(_,i)=>i/2);
   const analysis={sourceSha256:song.sha256,beats,bpm:120};
   const structure={sourceSha256:song.sha256,result:{structure:{sections:[{start:0,end:15,label:'verse'},{start:15,end:30,label:'chorus'}]}}};
-  const manifest={version:1,id:'redline-complete-v1',title:'Demo',song,analysis:asset('analysis.json',JSON.stringify(analysis),'json'),midi:asset('midi.json',JSON.stringify({sourceSha256:song.sha256}),'json'),structure:asset('structure.json',JSON.stringify(structure),'json'),clips:Array.from({length:10},(_,i)=>asset(`clip ${i}.mp4`,`clip ${i}`,'mp4'))};
+  const stems=['vocals','synth','bass','drums'].map((name,index)=>({name,notes:[{time:index+1,note:60,velocity:100}]}));
+  const manifest={version:1,id:'redline-complete-v1',title:'Demo',song,analysis:asset('analysis.json',JSON.stringify(analysis),'json'),midi:asset('midi.json',JSON.stringify({sourceSha256:song.sha256,stems}),'json'),structure:asset('structure.json',JSON.stringify(structure),'json'),clips:Array.from({length:10},(_,i)=>asset(`clip ${i}.mp4`,`clip ${i}`,'mp4'))};
   vi.stubGlobal('fetch',vi.fn(async(path:string)=>new Response(path==='/demo-media/manifest.json'?JSON.stringify(manifest):files.get(path))));
   await fetchDemoCatalog();
   const notes=[{time:1,note:60,velocity:100}];
@@ -58,7 +59,11 @@ test('the complete Perform demo replaces stale custom MIDI routing without erasi
   vi.spyOn(persistence,'waitForArrangementRestore').mockResolvedValue();
   vi.spyOn(scenes,'recallScene').mockResolvedValue({failed:[]} as never);
   await loadCompleteDemo('perform');
-  expect(get(triggerSource)).toBe('audio');expect(get(triggerMidiModule)).toBeNull();expect(get(midiChannels)).toEqual([]);expect(get(activeChannelId)).toBeNull();
+  expect(get(triggerSource)).toBe('audio');expect(get(triggerMidiModule)).toBeNull();
+  const channels=get(midiChannels);
+  expect(channels.map(channel=>channel.name)).toEqual(['VOCALS','SYNTH','BASS']);
+  expect(get(activeChannelId)).toBe(channels[0].id);
+  expect(get(pgmMidiChannelIds)).toEqual(channels.map(channel=>channel.id));
   expect(get(midiLayers)).toEqual({});expect(get(midiUiOpen)).toBe(false);
   expect(get(signals.timingInput)?.midi[0].events).toEqual([{time:2,strength:1}]);
   expect(get(arrangement).map(section=>section.clipGroupId)).toEqual(['demo-verse','demo-chorus']);

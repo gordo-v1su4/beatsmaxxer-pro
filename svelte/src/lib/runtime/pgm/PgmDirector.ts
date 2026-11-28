@@ -22,6 +22,7 @@ import {
 } from '$lib/stores/rack';
 import { playbackWorkspace } from '$lib/stores/rackUi';
 import { timingStatus, timingSettings, timingPgmFollowsTriggers } from '$lib/stores/timing';
+import { pgmMidiNotes } from '$lib/stores/midiChannels';
 import { arrangementMode } from '$lib/arrangement/transportMode';
 
 /** Beat-quantized PGM cuts via AudioEngine live schedule — no React rAF promotion. */
@@ -59,6 +60,7 @@ class PgmDirector {
       timingStatus.subscribe(sync),
       timingSettings.subscribe(sync),
       arrangementMode.subscribe(sync),
+      pgmMidiNotes.subscribe(sync),
       bypassed.subscribe(sync),
       videoLayers.subscribe(sync),
       rackTop.subscribe(sync),
@@ -96,12 +98,14 @@ class PgmDirector {
       && timingPgmFollowsTriggers(get(timingSettings), sources.flatMap(source => {
         const slot = currentRackSlotForModule(source); return slot ? [slot] : [];
       }));
+    const canAdvance = get(arrangementMode) !== 'play' && !timingOwnsPgm;
     audioEngine.configurePgmSchedule({
       active,
       sources,
       queued: queued && sources.includes(queued) ? queued : null,
-      autoRandom: get(arrangementMode)!=='play' && get(autoRandom) && !timingOwnsPgm,
-      linear: get(arrangementMode)!=='play' && get(linearOrder) && !timingOwnsPgm,
+      autoRandom: canAdvance && get(autoRandom),
+      linear: canAdvance && get(linearOrder),
+      midiNotes: canAdvance && get(playbackWorkspace) === 'perform' ? get(pgmMidiNotes) : undefined,
       intervalBeats: get(intervalBeats),
       queueIntervalBeats: PGM_LAUNCH_QUANTIZE_BEATS,
       feel: get(feel)

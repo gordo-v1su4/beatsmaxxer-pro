@@ -15,6 +15,7 @@
   import WorkflowHelp from '$lib/components/WorkflowHelp.svelte';
   import { workflowHelpOpen, openWorkflowHelp } from '$lib/stores/workflowHelp';
   import { autoRandom, linearOrder, setClipOrder, type ClipOrder } from '$lib/stores/pgm';
+  import { midiChannels, pgmMidiChannelIds } from '$lib/stores/midiChannels';
   import { isHostedAnalysisEnabled } from '$lib/audio/essentia';
   import { isTauriRuntime } from '$lib/platform/runtime';
   import { planAudioUpload } from '$lib/audio/hostedAnalysisDecision';
@@ -454,6 +455,25 @@
       <ListMusic size={10} />
       {arrangementBadge.label}
     </div>
+
+    {#if $viewMode === 'perform'}
+      {#if $midiChannels.length === 0}
+        <div class="rhy-badge" data-tone="error" role="status" title="No MIDI stems loaded for Perform" style="border-color:#ef444455;color:#ef4444">
+          <Music4 size={10} /> MIDI MISSING
+        </div>
+      {:else}
+        <TopMenu id="pgm-midi" label={`MIDI · ${$pgmMidiChannelIds.length}/${$midiChannels.length}`} openId={openMenu}
+          onOpen={(id) => (openMenu = id)} active={$pgmMidiChannelIds.length > 0} title="MIDI stems that advance Program">
+          <div class="menu-section-label">MIDI CUT SOURCES</div>
+          {#each $midiChannels as channel (channel.id)}
+            {@const selected = $pgmMidiChannelIds.includes(channel.id)}
+            <TopBtn label={channel.name} active={selected} accent
+              title={`${selected ? 'Mute' : 'Use'} ${channel.name} for Program cuts`}
+              onclick={() => pgmMidiChannelIds.update(ids => selected ? ids.filter(id => id !== channel.id) : [...ids, channel.id])} />
+          {/each}
+        </TopMenu>
+      {/if}
+    {/if}
 
     <button type="button" onclick={handleTap} class="tap-btn" data-flash={tapFlash}>TAP</button>
 

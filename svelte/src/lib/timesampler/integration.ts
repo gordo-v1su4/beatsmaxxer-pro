@@ -1,4 +1,4 @@
-import { nextGrooveBeat } from "$lib/runtime/groove";
+import { grooveSegment, nextGrooveBeat } from "$lib/runtime/groove";
 import type { TransportSample } from "$lib/transport";
 import type { TransportEvent } from "$lib/transport/events";
 import { randomSlice } from "./random";
@@ -45,6 +45,8 @@ export interface PgmScheduleInput<T> {
   queued: T | null;
   autoRandom: boolean;
   linear?: boolean;
+  /** Selected Perform MIDI note-ons. An absent list uses the beat grid. */
+  midiNotes?: readonly { time: number }[];
   /** Cadence for RAND / LINEAR auto-advance. */
   intervalBeats: number;
   /**
@@ -58,6 +60,7 @@ export interface PgmScheduleInput<T> {
 
 export interface PgmScheduleOutput<T> {
   selected: T | null;
+  midiCueSeconds?: number;
   consumedQueued: boolean;
   nextBoundaryBeat: number | null;
   /** Beat the queued source will land on, while one is queued. */
@@ -232,6 +235,8 @@ export class LiveScheduleRuntime<T = string> {
   private pgmQueuedFor: T | null = null;
   /** Beat of the previous advance — a queue set between frames was set then. */
   private pgmLastBeat: number | null = null;
+  private pgmLastSeconds: number | null = null;
+  private pgmMidiNotes: PgmScheduleInput<T>["midiNotes"];
   private pgmConfigurationKey = "";
   private pgmRandomState: number;
   private accent: LiveTimeSamplerAccent | null = null;
@@ -400,6 +405,18 @@ export class LiveScheduleRuntime<T = string> {
     };
   }
 
+  private nextAutoPgmSource(input: PgmScheduleInput<T>, active: T): T | null {
+    if (input.linear && !input.autoRandom && input.sources.length > 1) {
+      return input.sources[(input.sources.indexOf(active) + 1) % input.sources.length];
+    }
+    if (!input.autoRandom) return null;
+    const candidates = input.sources.filter(source => source !== active);
+    if (candidates.length === 0) return null;
+    const random = randomSlice(this.pgmRandomState, candidates.length, -1);
+    this.pgmRandomState = random.state;
+    return candidates[random.slice] ?? null;
+  }
+
   private advancePgm(transport: TransportSample): PgmScheduleOutput<T> {
     const input = this.pgmInput;
     if (input === null || !transport.playing) {
@@ -407,6 +424,7 @@ export class LiveScheduleRuntime<T = string> {
       this.pgmQueueBoundary = null;
       this.pgmQueuedFor = null;
       this.pgmLastBeat = null;
+      this.pgmLastSeconds = null;
       return {
         selected: null,
         consumedQueued: false,
@@ -420,10 +438,11 @@ export class LiveScheduleRuntime<T = string> {
     const discontinuity =
       this.pgmGeneration !== transport.discontinuityGeneration;
     const configurationChanged =
-      configurationKey !== this.pgmConfigurationKey;
+      configurationKey !== this.pgmConfigurationKey || input.midiNotes !== this.pgmMidiNotes;
 
     this.pgmGeneration = transport.discontinuityGeneration;
     this.pgmConfigurationKey = configurationKey;
+    this.pgmMidiNotes = input.midiNotes;
 
     if (
       this.pgmNextBoundary === null ||
@@ -431,7 +450,7 @@ export class LiveScheduleRuntime<T = string> {
       configurationChanged
     ) {
       this.pgmCadenceOrigin = 0;
-      this.pgmNextBoundary = nextQuantizedBeat(
+      this.pgmNextBoundary = input.midiNotes ? transport.beatPosition : nextQuantizedBeat(
         transport.beatPosition,
         input.intervalBeats,
         input.feel,
@@ -467,6 +486,27 @@ export class LiveScheduleRuntime<T = string> {
     }
     const queuePending = input.queued !== null && !consumedQueued;
     this.pgmLastBeat = transport.beatPosition;
+    const previousSeconds = this.pgmLastSeconds;
+    this.pgmLastSeconds = transport.transportSeconds;
+
+    if (input.midiNotes) {
+      let midiCueSeconds: number | undefined;
+      if (!queuePending && !consumedQueued && previousSeconds !== null && !discontinuity && !configurationChanged &&
+          transport.beatPosition >= this.pgmNextBoundary!) {
+        const earliest = transport.transportSecondsAtBeat(this.pgmNextBoundary!);
+        const note = nextMidiNoteTime(input.midiNotes, Math.max(previousSeconds, earliest - 1e-9), transport.transportSeconds);
+        if (note !== null) {
+          selected = this.nextAutoPgmSource(input, input.active);
+          if (selected !== null) {
+            midiCueSeconds = note;
+            const noteBeat = transport.beatPosition - (transport.transportSeconds - note) / transport.beatIntervalSeconds;
+            this.pgmNextBoundary = noteBeat + grooveSegment(noteBeat, input.intervalBeats, input.feel).length;
+          }
+        }
+      }
+      return { selected, midiCueSeconds, consumedQueued, nextBoundaryBeat: this.pgmNextBoundary,
+        queuedBoundaryBeat: queuePending ? this.pgmQueueBoundary : null };
+    }
 
     while (
       this.pgmNextBoundary !== null &&
@@ -474,24 +514,7 @@ export class LiveScheduleRuntime<T = string> {
     ) {
       // A hand cut owns the program while it is queued or just landed; the
       // cadence only advances its clock.
-      if (queuePending || consumedQueued) {
-        // no auto-advance
-      } else if (input.linear && !input.autoRandom && input.sources.length > 1) {
-        selected = input.sources[(input.sources.indexOf(selected ?? input.active)+1)%input.sources.length];
-      } else if (input.autoRandom) {
-        const candidates = input.sources.filter(
-          (source) => source !== (selected ?? input.active),
-        );
-        if (candidates.length > 0) {
-          const random = randomSlice(
-            this.pgmRandomState,
-            candidates.length,
-            -1,
-          );
-          this.pgmRandomState = random.state;
-          selected = candidates[random.slice] ?? null;
-        }
-      }
+      if (!queuePending && !consumedQueued) selected = this.nextAutoPgmSource(input, selected ?? input.active) ?? selected;
 
       this.pgmNextBoundary = this.pgmCadenceOrigin + nextQuantizedBeat(
         this.pgmNextBoundary - this.pgmCadenceOrigin + 1e-4,

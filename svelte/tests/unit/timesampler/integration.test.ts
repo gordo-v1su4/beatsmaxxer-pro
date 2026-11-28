@@ -42,6 +42,20 @@ const CONTROLS = {
   accent: 0,
 };
 
+test("Perform advances on selected MIDI notes and holds for a beat after each cut", () => {
+  const runtime = new LiveScheduleRuntime<string>();
+  const input = { active: "a", sources: ["a", "b", "c"], queued: null, autoRandom: false, linear: true,
+    intervalBeats: 1, feel: 0 as const, midiNotes: [{ time: .23 }, { time: .4 }, { time: .75 }, { time: 3 }] };
+  runtime.configurePgm(input);
+  expect(runtime.advance(transport(0), []).pgm.selected).toBeNull();
+  expect(runtime.advance(transport(.46), []).pgm.selected).toBe("b");
+  runtime.configurePgm({ ...input, active: "b" });
+  expect(runtime.advance(transport(.8), []).pgm.selected).toBeNull();
+  expect(runtime.advance(transport(1.46), []).pgm.selected).toBeNull();
+  expect(runtime.advance(transport(1.5), []).pgm.selected).toBe("c");
+  expect(runtime.advance(transport(7, { discontinuityGeneration: 1 }), []).pgm.selected).toBeNull();
+});
+
 function triggerEvents(
   events: ReturnType<LiveScheduleRuntime["generatedTriggerEvents"]>,
 ): TransportEvent[] {

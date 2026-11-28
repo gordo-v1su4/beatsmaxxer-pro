@@ -78,6 +78,11 @@ const CHANNEL_COLORS = [
 ];
 
 export const midiChannels = writable<MidiChannel[]>([]);
+export const pgmMidiChannelIds = writable<string[]>([]);
+export const pgmMidiNotes = derived([midiChannels, pgmMidiChannelIds], ([channels, selected]) => {
+  const onsets = collapseToOnsets(channels.filter(channel => selected.includes(channel.id)).flatMap(channel => channel.onsets));
+  return onsets.length ? onsets.map(time => ({ time })) : undefined;
+});
 
 /** Which channel the trigger lane and the FX trigger route are reading. */
 export const activeChannelId = writable<string | null>(null);
@@ -96,6 +101,19 @@ export function restoreMidiChannels(channels: MidiChannel[], activeId: string | 
     if(match&&Number.isSafeInteger(Number(match[1])+1))channelSeq=Math.max(channelSeq,Number(match[1])+1);
   }
   midiChannels.set(channels); activeChannelId.set(activeId);
+  pgmMidiChannelIds.set([]);
+}
+
+export function loadBundledMidiChannels(stems: readonly { name: string; notes?: MidiLayer['notes'] }[]) {
+  const channels = stems.flatMap(({ name, notes = [] }, index) => {
+    const noteOns = notes.filter(note => Number.isFinite(note.time) && note.time >= 0 && note.velocity > 0);
+    const onsets = collapseToOnsets(noteOns.map(note => note.time));
+    if (onsets.length === 0) return [];
+    return [{ id: `demo-midi-${index}`, name: name.toUpperCase(), onsets, notes: noteOns,
+      noteCount: noteOns.length, firstOnset: onsets[0], duration: onsets.at(-1)!, color: CHANNEL_COLORS[index % CHANNEL_COLORS.length] }];
+  });
+  restoreMidiChannels(channels, channels[0]?.id ?? null);
+  pgmMidiChannelIds.set(channels.map(channel => channel.id));
 }
 
 export async function addMidiChannels(files: File[]): Promise<MidiChannel[]> {
@@ -132,12 +150,12 @@ export async function addMidiChannels(files: File[]): Promise<MidiChannel[]> {
 
 export function removeMidiChannel(id: string) {
   midiChannels.update((list) => list.filter((c) => c.id !== id));
+  pgmMidiChannelIds.update(ids => ids.filter(selected => selected !== id));
   if (get(activeChannelId) === id) {
     activeChannelId.set(get(midiChannels)[0]?.id ?? null);
   }
 }
 
 export function clearMidiChannels() {
-  midiChannels.set([]);
-  activeChannelId.set(null);
+  restoreMidiChannels([], null);
 }
