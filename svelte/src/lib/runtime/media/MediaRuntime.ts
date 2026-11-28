@@ -365,7 +365,9 @@ export class MediaRuntime {
 
   async prewarmModule(moduleId: string) {
     if (getVideoSourcePort().kind === 'tauri-native') return;
-    await this.pool.prewarm(this.resolveSourceId(moduleId));
+    const slot=this.resolveSourceId(moduleId),clip=this.clipRegistry.get(slot);
+    if(clip&&this.residentFactor?.(clip.file??clip.url)!=null)return;
+    await this.pool.prewarm(slot);
   }
 
   async removeModuleClip(moduleId: string) {

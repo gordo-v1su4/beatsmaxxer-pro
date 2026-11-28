@@ -22,6 +22,19 @@
       {(status.bytes ?? 0)>0 ? `${status.frames} RESIDENT FRAMES` : 'STREAMING ORIGINAL'} · {status.fps?.toFixed(1)} FPS SOURCE
     {:else}{$videoLayers[$selectedTimingSlot] ? 'PREPARING CLIP…' : 'LOAD CLIPS FROM THE TOP BAR OR CLIPS BROWSER'}{/if}
   </span>
+  {#if !timing && $performSamplerStatus.assets.length}
+    <details class="frame-progress">
+      <summary>GPU CLIPS · {$performSamplerStatus.assets.length}</summary>
+      <div class="frame-progress-panel">
+        {#each $performSamplerStatus.assets as asset (asset.id)}
+          <div title={asset.error??asset.name}>
+            <span>{asset.name}</span>
+            <strong>{asset.error?'BLOCKED':!asset.loading?'READY':asset.total?`${asset.frames}/${asset.total} frames`:'QUEUED'}</strong>
+          </div>
+        {/each}
+      </div>
+    </details>
+  {/if}
   {#if timing && sceneError}<button onclick={()=>void timingRuntime.retryScenes()} title="Retry failed preparation for clips in other sections, including failed GPU jobs.">RETRY SECTION CLIPS</button>{/if}
   {#if !timing && $performSamplerStatus.error}<button onclick={()=>performTimeSamplerFrames.retryFailed()} title="Reload failed GPU clip banks while keeping ready banks.">RETRY GPU CACHE</button>{/if}
   <TimingFooterMenu label={timing ? 'OUTPUT' : 'TIMING OUTPUT'} value={$timingSettings.outputFps} options={[24,30,60].map(fps => ({value:fps,label:`${fps} FPS`}))} onchange={value => timingSettings.update(s => ({ ...s, outputFps: Number(value) }))} />
@@ -30,6 +43,12 @@
   <TimingFooterMenu label="GPU CAPACITY" value={$timingSettings.budgetGiB} options={TIMING_BUDGET_OPTIONS.map(gb => ({value:gb,label:`${gb} GiB`}))} onchange={value => timingSettings.update(s => ({ ...s, budgetGiB: Number(value) }))} />
 </footer>
 <style>
+  .frame-progress { position:relative; flex-shrink:0; }
+  .frame-progress summary { cursor:pointer; font:8px var(--font-ui); color:#7faaa3; padding:4px 6px; }
+  .frame-progress-panel { position:absolute; bottom:calc(100% + 10px); right:0; z-index:50; width:320px; max-height:280px; overflow:auto; padding:8px; background:#131416; border:1px solid #25282c; box-shadow:0 10px 28px #000a; }
+  .frame-progress-panel > div { display:flex; justify-content:space-between; gap:12px; padding:5px 3px; font:8px var(--font-mono); }
+  .frame-progress-panel span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .frame-progress-panel strong { color:#7faaa3; white-space:nowrap; font-weight:400; }
   .timing-footer { display:flex; align-items:center; gap:10px; min-height:28px; padding:4px 8px; border-top:1px solid #1e2226; background:#131416; font:7px var(--font-mono); color:#6a7a8a; flex-wrap:wrap; }
   .timing-footer > span:first-child { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .timing-footer button { font:8px var(--font-ui); color:#7faaa3; background:linear-gradient(#1a1c1f,#131517); border:1px solid #1e2226; border-radius:2px; padding:3px 6px; letter-spacing:.06em; }

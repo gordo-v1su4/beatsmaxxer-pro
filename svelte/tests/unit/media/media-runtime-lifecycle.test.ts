@@ -267,6 +267,8 @@ describe('MediaRuntime clip transactions', () => {
     await expect(runtime.registerModuleFileClip('top-1',new File(['a'],'a.mp4'))).resolves.toMatchObject({status:'success'});
     await expect(runtime.registerModuleFileClip('top-1',new File(['b'],'b.mp4'))).resolves.toMatchObject({status:'success'});
     expect(pool.prepare).not.toHaveBeenCalled();
+    await runtime.prewarmModule('top-1');
+    expect(pool.prewarm).not.toHaveBeenCalled();
     expect(published).toHaveLength(2);
     expect(runtime.clipRegistry.get('top-1')?.name).toBe('b.mp4');
     expect(revoke).toHaveBeenCalledExactlyOnceWith('blob:runtime-1');

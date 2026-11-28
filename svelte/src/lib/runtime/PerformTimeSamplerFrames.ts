@@ -4,11 +4,15 @@ import type { OwnedVideoFrame } from '$lib/rendering/webgpu/OwnedVideoFrame';
 export const performPreparationBlocked = writable(false);
 
 export interface SamplerFrameSource { name: string; url: string; file?: File }
-type Entry = { source:SamplerFrameSource; bank:ResidentFrameBank; loading:boolean; error:string|null; frames:number; total:number };
+type Entry = { id:number; source:SamplerFrameSource; bank:ResidentFrameBank; loading:boolean; error:string|null; frames:number; total:number };
+interface FramePreparationStatus {
+  pending:number;usedBytes:number;frames:number;total:number;error:string|null;
+  assets:Array<{id:number;name:string;loading:boolean;frames:number;total:number;error:string|null}>;
+}
 
-/** Perform's slice jumps select original GPU-resident frames, without RIFE. */
+/** Shared resident assets with independent selections for every Perform slot. */
 export class PerformTimeSamplerFrames {
-  readonly status = writable({pending:0,usedBytes:0,frames:0,total:0,error:null as string|null});
+  readonly status = writable<FramePreparationStatus>({pending:0,usedBytes:0,frames:0,total:0,error:null,assets:[]});
   private device:GPUDevice|null=null;
   private budget:ResidentMemoryBudget|null=null;
   private height=-1;
@@ -19,7 +23,8 @@ export class PerformTimeSamplerFrames {
   private slot:string|null=null;
   private revision=0;
   private selections=new Map<string,{key:File|string;frame:OwnedVideoFrame}>();
-  private published={pending:0,usedBytes:0,frames:0,total:0,error:null as string|null};
+  private nextId=0;
+  private published:FramePreparationStatus={pending:0,usedBytes:0,frames:0,total:0,error:null,assets:[]};
 
   readonly textureFor = (slot:string, source:SamplerFrameSource|null) => {
     const selected=this.selections.get(slot);
@@ -44,7 +49,7 @@ export class PerformTimeSamplerFrames {
     for(const source of sources) {
       const key=source.file??source.url;
       if(!key||this.entries.has(key))continue;
-      const entry:Entry={source,bank:new ResidentFrameBank(device,this.budget),loading:true,error:null,frames:0,total:0};
+      const entry:Entry={id:++this.nextId,source,bank:new ResidentFrameBank(device,this.budget),loading:true,error:null,frames:0,total:0};
       this.entries.set(key,entry);
       void entry.bank.load(key,p=>{
         if(this.entries.get(key)===entry){entry.frames=p.frames;entry.total=p.total;this.publish();}
@@ -76,6 +81,7 @@ export class PerformTimeSamplerFrames {
   get diagnostics() {
     return {usedBytes:this.budget?.used??0,limit:this.limit,
       assets:[...this.entries.values()].map(e=>({name:e.source.name,loading:e.loading,error:e.error,...e.bank.stats})),
+      selections:[...this.selections].map(([slot,s])=>({slot,name:this.entries.get(s.key)?.source.name,pts:s.frame.pts,frameId:s.frame.frameId})),
       selected:this.selected?{slot:this.slot,pts:this.selected.pts,frameId:this.selected.frameId}:null};
   }
 
@@ -99,9 +105,10 @@ export class PerformTimeSamplerFrames {
     performPreparationBlocked.set(this.active && [...this.entries.values()].some(e=>e.loading||!!e.error));
     const entries=[...this.entries.values()];
     const next={pending:entries.filter(e=>e.loading).length,
+      assets:entries.map(e=>({id:e.id,name:e.source.name,loading:e.loading,frames:e.frames,total:e.total,error:e.error})),
       frames:entries.reduce((sum,e)=>sum+e.frames,0),total:entries.reduce((sum,e)=>sum+e.total,0),
       usedBytes:this.budget?.used??0,error:[...this.entries.values()].find(e=>e.error)?.error??null};
-    if(next.pending!==this.published.pending||next.usedBytes!==this.published.usedBytes||next.error!==this.published.error||next.frames!==this.published.frames||next.total!==this.published.total) {
+    if(next.pending!==this.published.pending||next.usedBytes!==this.published.usedBytes||next.error!==this.published.error||next.frames!==this.published.frames||next.total!==this.published.total||next.assets.length!==this.published.assets.length||next.assets.some((a,i)=>a.id!==this.published.assets[i]?.id||a.loading!==this.published.assets[i]?.loading)) {
       this.published=next;this.status.set(next);
     }
   }
