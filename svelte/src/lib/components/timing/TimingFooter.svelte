@@ -5,6 +5,12 @@
   import TimingFooterMenu from './TimingFooterMenu.svelte';
   import { playbackWorkspace } from '$lib/stores/rackUi';
   import { performSamplerStatus,performTimeSamplerFrames } from '$lib/runtime/PerformTimeSamplerFrames';
+  import PerformRemapping from './PerformRemapping.svelte';
+  import PerformCutControls from './PerformCutControls.svelte';
+  import {performCutStatus} from '$lib/runtime/pgm/PerformCutCues';
+  import {transportDisplay} from '$lib/stores/transportDisplay';
+  let remappingOpen=$state(false);
+  let cutsOpen=$state(false);
   const timing = $derived($playbackWorkspace === 'timing');
   const status = $derived($timingStatus[$selectedTimingSlot]);
   const sceneError=$derived(Object.entries($timingSceneErrors)[0]);
@@ -36,13 +42,29 @@
     </details>
   {/if}
   {#if timing && sceneError}<button onclick={()=>void timingRuntime.retryScenes()} title="Retry failed preparation for clips in other sections, including failed GPU jobs.">RETRY SECTION CLIPS</button>{/if}
+  {#if !timing}
+    <button aria-expanded={cutsOpen} title={$performCutStatus.missing??$performCutStatus.label} onclick={()=>cutsOpen=!cutsOpen}>CUTS &amp; TIMING · {$performCutStatus.missing?'NO DATA':$performCutStatus.label}</button>
+    <button aria-expanded={remappingOpen} onclick={()=>remappingOpen=!remappingOpen}>TIME REMAPPING{$timingSettings.performRemapping?' · ON':''}</button>
+  {/if}
   {#if !timing && $performSamplerStatus.error}<button onclick={()=>performTimeSamplerFrames.retryFailed()} title="Reload failed GPU clip banks while keeping ready banks.">RETRY GPU CACHE</button>{/if}
   <TimingFooterMenu label={timing ? 'OUTPUT' : 'TIMING OUTPUT'} value={$timingSettings.outputFps} options={[24,30,60].map(fps => ({value:fps,label:`${fps} FPS`}))} onchange={value => timingSettings.update(s => ({ ...s, outputFps: Number(value) }))} />
-  <TimingFooterMenu label="PRELOAD" value={$timingSettings.preloadHeight} options={[{value:0,label:'NATIVE'},{value:720,label:'720p'},{value:540,label:'540p'},{value:360,label:'360p'},{value:270,label:'270p'}]} onchange={value => timingSettings.update(s => ({ ...s, preloadHeight: Number(value) }))} />
-  <button title="GPU preload preset: 540p frame banks, shared 8 GiB cap, 24 FPS Timing output." onclick={() => timingSettings.update(s => ({ ...s, preloadHeight: 540, budgetGiB: 8, outputFps: 24 }))}>LAPTOP · 540p</button>
-  <TimingFooterMenu label="GPU CAPACITY" value={$timingSettings.budgetGiB} options={TIMING_BUDGET_OPTIONS.map(gb => ({value:gb,label:`${gb} GiB`}))} onchange={value => timingSettings.update(s => ({ ...s, budgetGiB: Number(value) }))} />
+  <TimingFooterMenu label="PRELOAD" disabled={$transportDisplay.playing} value={$timingSettings.preloadHeight} options={[{value:0,label:'NATIVE'},{value:720,label:'720p'},{value:540,label:'540p'},{value:360,label:'360p'},{value:270,label:'270p'}]} onchange={value => timingSettings.update(s => ({ ...s, preloadHeight: Number(value) }))} />
+  <button disabled={$transportDisplay.playing} title="GPU preload preset: 540p frame banks, shared 8 GiB cap, 24 FPS Timing output." onclick={() => timingSettings.update(s => ({ ...s, preloadHeight: 540, budgetGiB: 8, outputFps: 24 }))}>LAPTOP · 540p</button>
+  <TimingFooterMenu label="GPU CAPACITY" disabled={$transportDisplay.playing} value={$timingSettings.budgetGiB} options={TIMING_BUDGET_OPTIONS.map(gb => ({value:gb,label:`${gb} GiB`}))} onchange={value => timingSettings.update(s => ({ ...s, budgetGiB: Number(value) }))} />
 </footer>
+{#if !timing && remappingOpen}<PerformRemapping onclose={()=>remappingOpen=false}/>{/if}
+{#if !timing && cutsOpen}
+  <section class="perform-cut-panel" aria-label="Perform cuts and timing">
+    <header>CUTS &amp; TIMING <button aria-label="Close Cuts and Timing" onclick={()=>cutsOpen=false}>×</button></header>
+    <PerformCutControls/>
+    <p>The rail sets the minimum hold. Manual picks launch on the next bar.</p>
+  </section>
+{/if}
 <style>
+  .perform-cut-panel { position:fixed;bottom:42px;left:12px;z-index:1050;width:320px;padding:12px;background:#131416;border:1px solid #25282c;box-shadow:0 10px 32px #000b;color:#8d9ca9; }
+  .perform-cut-panel header { display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;font:10px var(--font-ui);letter-spacing:.1em; }
+  .perform-cut-panel button { background:#191b1d;border:1px solid #303438;color:#9ab8b2;padding:4px 7px;cursor:pointer; }
+  .perform-cut-panel p { font:8px/1.5 var(--font-mono);color:#6a7a8a;margin:10px 0 0; }
   .frame-progress { position:relative; flex-shrink:0; }
   .frame-progress summary { cursor:pointer; font:8px var(--font-ui); color:#7faaa3; padding:4px 6px; }
   .frame-progress-panel { position:absolute; bottom:calc(100% + 10px); right:0; z-index:50; width:320px; max-height:280px; overflow:auto; padding:8px; background:#131416; border:1px solid #25282c; box-shadow:0 10px 28px #000a; }

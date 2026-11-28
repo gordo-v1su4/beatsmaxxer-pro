@@ -130,7 +130,7 @@
       </div>
 
       <span class="font-mono text-[7px] tracking-wide text-[#33383f]">
-        {triggerDriven?'PGM FOLLOWS TIMING TRIGGERS':`CUTS ON NEXT ${quantizeLabel}`}
+        {triggerDriven?'PGM FOLLOWS TIMING TRIGGERS':$playbackWorkspace==='perform'&&$timingSettings.performCutSource!=='beat'?`MIN HOLD ${quantizeLabel}`:`CUTS ON NEXT ${quantizeLabel}`}
       </span>
 
       <div class="mt-0.5 flex flex-col gap-1">

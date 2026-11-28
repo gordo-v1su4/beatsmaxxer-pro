@@ -3,7 +3,7 @@
   import { ChevronDown } from '@lucide/svelte';
 
   type Option = { value: string | number; label: string };
-  let { label, value, options, onchange }: { label: string; value: string | number; options: Option[]; onchange: (value: string | number) => void } = $props();
+  let { label, value, options, onchange, disabled=false }: { label: string; value: string | number; options: Option[]; onchange: (value: string | number) => void; disabled?:boolean } = $props();
   let open = $state(false);
   let root = $state<HTMLDivElement>();
   const selectedLabel = $derived(options.find(option => String(option.value) === String(value))?.label ?? String(value));
@@ -19,13 +19,13 @@
 
 <div class="footer-menu" bind:this={root} data-open={open}>
   <span class="footer-menu-label">{label}</span>
-  <button type="button" class="footer-menu-btn" aria-haspopup="menu" aria-expanded={open} aria-label={label} onclick={() => open = !open}>
+  <button type="button" class="footer-menu-btn" {disabled} title={disabled?'Stop playback to change preload settings':undefined} aria-haspopup="menu" aria-expanded={open} aria-label={label} onclick={() => open = !open}>
     {selectedLabel}<ChevronDown size={9} />
   </button>
   {#if open}
     <div class="footer-menu-panel" role="menu">
       {#each options as option (option.value)}
-        <button type="button" role="menuitemradio" aria-checked={String(option.value) === String(value)} class:selected={String(option.value) === String(value)} onclick={() => { onchange(option.value); open = false; }}>{option.label}</button>
+        <button type="button" role="menuitemradio" {disabled} aria-checked={String(option.value) === String(value)} class:selected={String(option.value) === String(value)} onclick={() => { onchange(option.value); open = false; }}>{option.label}</button>
       {/each}
     </div>
   {/if}

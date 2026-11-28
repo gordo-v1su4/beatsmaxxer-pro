@@ -7,6 +7,7 @@ import { get } from 'svelte/store';
 import { playbackWorkspace } from '$lib/stores/rackUi';
 import { timingRuntime } from '$lib/runtime/timing/TimingRuntime';
 import { performTimeSamplerFrames, type SamplerFrameSource } from './PerformTimeSamplerFrames';
+import {performRampClocks} from './PerformRampClocks';
 import { timingSettings, timingCacheCapacity } from '$lib/stores/timing';
 import { audioEngine } from '$lib/audio';
 import { webGpuEngine } from '$lib/rendering/webgpu/WebGpuEngine';
@@ -513,6 +514,8 @@ function syncControlledVideos(
 ) {
   const live = audioEngine.getLiveScheduleFrame();
   const timeSamplerSlot = assignments.find(({ moduleId }) => moduleId === 'timesampler')?.slotId;
+  const settings=get(timingSettings),ramped=new Set<string>();
+  if(settings.performRemapping)performRampClocks.begin();else performRampClocks.reset();
   {
     const sources:SamplerFrameSource[]=Object.values(get(videoLayers)).filter((s):s is NonNullable<typeof s>=>!!s);
     const replay=get(arrangementMode)==='play';
@@ -520,15 +523,21 @@ function syncControlledVideos(
       const scene=replay?section.deckSnapshot?.scene??section.scene:section.scene??section.deckSnapshot?.scene;
       for(const source of Object.values(scene?.slots??{}))if(source)sources.push(source);
     }
-    const settings=get(timingSettings);
     performTimeSamplerFrames.update(webGpuEngine.getDevice(),sources,settings.preloadHeight,
       settings.budgetGiB*2**30);
-    for(const {slotId} of assignments) {
-      performTimeSamplerFrames.select(slotId,get(videoLayers)[slotId]??null,frame.positionSeconds);
+    for(const {slotId,moduleId} of assignments) {
+      const source=get(videoLayers)[slotId]??null,ramp=settings.performRamps?.[slotId];
+      const duration=source?performTimeSamplerFrames.sourceDuration(source):0;
+      const clock=settings.performRemapping&&ramp?.enabled&&source&&duration>0
+        ?performRampClocks.sample(slotId,source.file??source.url,duration,frame,ramp.ramp):null;
+      if(clock)ramped.add(slotId);
+      if(clock&&moduleId==='speedramp')lastSpeedRampAux={aux1:clock.rate,aux2:clock.phase};
+      performTimeSamplerFrames.select(slotId,source,clock?.sourceSeconds??frame.positionSeconds);
       videoPool.get(slotId)?.pause();
     }
   }
-  if (timeSamplerSlot && live?.timeSampler) {
+  if(settings.performRemapping)performRampClocks.publish(frame);
+  if (timeSamplerSlot && live?.timeSampler && !ramped.has(timeSamplerSlot)) {
     const ts = live.timeSampler;
     const seconds=timeSamplerVideoTarget(frame,ts.sourceTimestampSeconds);
     const resident=performTimeSamplerFrames.select(timeSamplerSlot,get(videoLayers)[timeSamplerSlot]??null,seconds);
@@ -539,7 +548,7 @@ function syncControlledVideos(
   }
 
   const speedRampSlot = assignments.find(({ moduleId }) => moduleId === 'speedramp')?.slotId;
-  if (speedRampSlot) {
+  if (speedRampSlot && !ramped.has(speedRampSlot)) {
     const sr = params.speedramp ?? {};
     const mapped = advanceSpeedRampSource(
       speedRampSourceState,
@@ -621,11 +630,12 @@ function configureTimeSampler() {
         }
       : null;
   })();
-  const tsDuration = timeSamplerSlot ? videoPool.getDuration(timeSamplerSlot) || 120 : 120;
+  const samplerSource=timeSamplerSlot?get(videoLayers)[timeSamplerSlot]:null;
+  const tsDuration = samplerSource?performTimeSamplerFrames.sourceDuration(samplerSource)||videoPool.getDuration(timeSamplerSlot!)||120:120;
   audioEngine.configureTimeSampler({
     sourceDurationSeconds: tsDuration,
     sourceKey: timeSamplerSlot
-      ? `${timeSamplerSlot}:${videoPool.get(timeSamplerSlot)?.currentSrc || videoPool.get(timeSamplerSlot)?.src || ''}`
+      ? `${timeSamplerSlot}:${samplerSource?performTimeSamplerFrames.sourceIdentity(samplerSource):''}`
       : 'timesampler-off-rack',
     triggerKey: tsMidi?.triggerKey ?? 'audio',
     controls: {
@@ -771,10 +781,12 @@ export function startAppLoop() {
     runSequencer(frame);
     // A resident bank can publish synchronously at this section boundary.
     // Select its first frame before rendering this same presentation tick.
+    let residentSourceChanged=false;
     for(const {slotId} of currentRackAssignments(get(rackTop),get(rackBottom))){
       const source=get(videoLayers)[slotId]??null;
-      if(source&&!performTimeSamplerFrames.textureFor(slotId,source))performTimeSamplerFrames.select(slotId,source,frame.positionSeconds);
+      if(source&&!performTimeSamplerFrames.textureFor(slotId,source))residentSourceChanged=true;
     }
+    if(residentSourceChanged)syncControlledVideos(currentRackAssignments(get(rackTop),get(rackBottom)),params,frame);
     // A bank may move a controlled effect to another slot. Apply the new
     // ownership before asynchronous clip transactions warm their candidates.
     syncVideoModes(currentRackAssignments(get(rackTop), get(rackBottom)));
@@ -816,6 +828,7 @@ export function stopAppLoop() {
   videoPool.setCandidateClockResolver(null);
   webGpuEngine.setOwnedVideoFrames(null);
   performTimeSamplerFrames.dispose();
+  performRampClocks.reset();
   timingRuntime.dispose();
   webGpuEngine.setTimingTextures(null);
   stopRenderBudget();

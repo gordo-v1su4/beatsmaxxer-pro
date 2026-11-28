@@ -24,6 +24,9 @@ import { playbackWorkspace } from '$lib/stores/rackUi';
 import { timingStatus, timingSettings, timingPgmFollowsTriggers } from '$lib/stores/timing';
 import { pgmMidiNotes, midiChannels, pgmMidiChannelIds } from '$lib/stores/midiChannels';
 import { musicalAccentCues } from './musicalAccents';
+import {compilePerformCutCues,performMidiSignal,performCutStatus} from './PerformCutCues';
+import {timingInput,resolveTimingSignal} from '$lib/stores/timingSignals';
+import {analysisOnsets} from '$lib/stores/triggerLane';
 import { arrangementMode } from '$lib/arrangement/transportMode';
 import { arrangement, autoClips } from '$lib/stores/arrangement';
 
@@ -67,6 +70,8 @@ class PgmDirector {
       pgmMidiNotes.subscribe(sync),
       arrangement.subscribe(sync),
       autoClips.subscribe(sync),
+      timingInput.subscribe(sync),
+      analysisOnsets.subscribe(sync),
       bypassed.subscribe(sync),
       videoLayers.subscribe(sync),
       rackTop.subscribe(sync),
@@ -108,7 +113,8 @@ class PgmDirector {
     const notes=get(pgmMidiNotes);
     const hold=Math.max(1,get(intervalBeats))*60/audioEngine.getAnalysisBpm();
     const sections=get(arrangement),automatic=get(autoClips);
-    const accentKey=[notes,hold,sections,automatic];
+    const settings=get(timingSettings),source=settings.performCutSource??'midi';
+    const accentKey=[notes,hold,sections,automatic,source,settings.performCutDensity,settings.performCutThreshold,get(timingInput),get(analysisOnsets)];
     if(accentKey.some((value,index)=>value!==this.accentKey[index])){
       this.accentKey=accentKey;
       const selected=get(pgmMidiChannelIds);
@@ -120,7 +126,11 @@ class PgmDirector {
         });
         return changed?[section.timeStartS]:[];
       });
-      this.accentCues=notes?musicalAccentCues(get(midiChannels).filter(c=>selected.includes(c.id)),hold,changes):undefined;
+      const signal=source==='midi'?null:resolveTimingSignal({...settings.trigger,source,channel:'all'},audioEngine.getAnalysisBpm(),300);
+      const channels=source==='midi'?performMidiSignal(get(midiChannels).filter(c=>selected.includes(c.id))):signal?.channels??[];
+      this.accentCues=source==='beat'?undefined:compilePerformCutCues(channels,hold,changes,settings.performCutDensity??100,settings.performCutThreshold??0);
+      performCutStatus.set({label:source.toUpperCase().replaceAll('-',' '),count:this.accentCues?.length??0,
+        missing:source==='beat'?undefined:source==='midi'&&!channels.length?'MIDI MISSING':signal?.missing??(!this.accentCues?.length?'NO ELIGIBLE ACCENTS':undefined)});
     }
     audioEngine.configurePgmSchedule({
       active,

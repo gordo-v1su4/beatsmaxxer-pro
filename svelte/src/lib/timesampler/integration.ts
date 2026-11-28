@@ -45,7 +45,7 @@ export interface PgmScheduleInput<T> {
   queued: T | null;
   autoRandom: boolean;
   linear?: boolean;
-  /** Selected Perform MIDI note-ons. An absent list uses the beat grid. */
+  /** Selected Perform musical accents (MIDI or analysis). Absent uses the beat grid. */
   midiNotes?: readonly { time: number }[];
   /** Cadence for RAND / LINEAR auto-advance. */
   intervalBeats: number;
