@@ -1,4 +1,4 @@
-import { ALL_FORMATS, AudioSampleSink, BlobSource, BufferTarget, Conversion, EncodedPacketSink, Input, Mp4OutputFormat, Output, VideoSample, WebMOutputFormat } from 'mediabunny';
+import { ALL_FORMATS, AudioBufferSource, AudioSampleSink, BlobSource, BufferTarget, canEncodeAudio, Conversion, EncodedPacketSink, Input, Mp4OutputFormat, Output, VideoSample, WebMOutputFormat } from 'mediabunny';
 import { CaptureClock } from './captureClock';
 
 export interface NativeExportVideo {
@@ -7,21 +7,34 @@ export interface NativeExportVideo {
 }
 
 /** Canvas capture is variable-rate even when captureStream receives an FPS. */
-export async function finalizeRecording(recording:Blob,fps:24|30|60,options:{signal:AbortSignal;onProgress:(progress:number)=>void;nativeVideo?:NativeExportVideo}):Promise<Blob>{
+export async function finalizeRecording(recording:Blob,fps:24|30|60,options:{signal:AbortSignal;onProgress:(progress:number)=>void;nativeVideo?:NativeExportVideo;nativeAudio?:AudioBuffer}):Promise<Blob>{
   options.signal.throwIfAborted();
   const mp4=recording.type==='video/mp4';
   const input=new Input({formats:ALL_FORMATS,source:new BlobSource(recording)});
   const output=new Output({format:mp4?new Mp4OutputFormat():new WebMOutputFormat(),target:new BufferTarget()});
   let conversion:Conversion|undefined;
+  let songSource:AudioBufferSource|undefined;
   let previousFrame:VideoSample|undefined;
   let cancellation:Promise<void>|undefined;
-  const abort=()=>{cancellation??=conversion?.cancel();void cancellation?.catch(()=>{});};
+  const cancel=async()=>{
+    await conversion?.cancel();
+    if((songSource||!conversion)&&output.state!=='canceled'&&output.state!=='finalized')await output.cancel();
+  };
+  const abort=()=>{cancellation??=cancel();void cancellation.catch(()=>{});};
   options.signal.addEventListener('abort',abort,{once:true});
   try{
     const [videoTrack,audioTrack]=await Promise.all([input.getPrimaryVideoTrack(),input.getPrimaryAudioTrack()]);
     const videoEnd=videoTrack?await videoTrack.computeDuration():0;
-    let mediaEnd=videoEnd;
-    if(audioTrack){
+    const nativeAudio=options.nativeVideo?options.nativeAudio:undefined;
+    if(nativeAudio){
+      const codec=mp4?'aac':'opus';
+      const bitrate=256000;
+      if(await canEncodeAudio(codec,{bitrate,sampleRate:nativeAudio.sampleRate,numberOfChannels:nativeAudio.numberOfChannels})){
+        songSource=new AudioBufferSource({codec,bitrate});
+      }
+    }
+    let mediaEnd=songSource&&nativeAudio?nativeAudio.duration:videoEnd;
+    if(audioTrack&&!songSource){
       const last=await new AudioSampleSink(audioTrack).getSample(await audioTrack.computeDuration());
       if(last){try{mediaEnd=Math.max(mediaEnd,last.timestamp+last.duration);}finally{last.close();}}
     }
@@ -29,7 +42,7 @@ export async function finalizeRecording(recording:Blob,fps:24|30|60,options:{sig
     const clock=new CaptureClock();
     const audioDurations:number[]=[];
     let audioStart=0;
-    if(audioTrack){
+    if(audioTrack&&!songSource){
       for await(const sample of new AudioSampleSink(audioTrack).samples()){
         try{
           options.signal.throwIfAborted();
@@ -96,13 +109,21 @@ export async function finalizeRecording(recording:Blob,fps:24|30|60,options:{sig
       return frames;
     }:undefined;
     let audioTime=audioStart;
-    conversion=await Conversion.init({input,output,video:{frameRate:fps,bitrate:fps===60?16000000:10000000,process,
+    conversion=await Conversion.init({input,output,...(songSource?{composable:true}:{}),video:{frameRate:fps,bitrate:fps===60?16000000:10000000,process,
       ...(options.nativeVideo?{processedWidth:options.nativeVideo.width,processedHeight:options.nativeVideo.height}: {})},
-      audio:clock.drifted?{process:sample=>{sample.setTimestamp(audioTime);audioTime+=sample.duration;return sample;}}:undefined});
+      audio:songSource?{discard:true}:clock.drifted?{process:sample=>{sample.setTimestamp(audioTime);audioTime+=sample.duration;return sample;}}:undefined,
+      showWarnings:!songSource});
     options.signal.throwIfAborted();
-    if(!conversion.isValid||conversion.discardedTracks.length)throw new Error('This browser cannot finalize all recorded audio/video tracks. No incomplete export was saved.');
+    if(!conversion.isValid||!videoTrack||conversion.discardedTracks.some(({track})=>!songSource||track.type!=='audio'))throw new Error('This browser cannot finalize all recorded audio/video tracks. No incomplete export was saved.');
     conversion.onProgress=progress=>options.onProgress(Math.max(0,Math.min(1,progress)));
-    await conversion.execute();
+    if(songSource&&nativeAudio){
+      const source=songSource;
+      output.addAudioTrack(source);
+      await output.start();
+      await Promise.all([conversion.execute(),source.add(nativeAudio).then(()=>source.close())]);
+      options.signal.throwIfAborted();
+      await output.finalize();
+    }else await conversion.execute();
     options.signal.throwIfAborted();
     const buffer=output.target.buffer;
     if(!buffer?.byteLength)throw new Error('Video finalization returned an empty file.');
@@ -112,8 +133,7 @@ export async function finalizeRecording(recording:Blob,fps:24|30|60,options:{sig
     options.signal.removeEventListener('abort',abort);
     try{
       if(cancellation)await cancellation;
-      else if(conversion&&conversion.state!=='done'&&conversion.state!=='canceled')await conversion.cancel();
-      if(!conversion)await output.cancel();
+      else if(output.state!=='finalized'&&output.state!=='canceled')await cancel();
     }finally{input.dispose();}
   }
 }
