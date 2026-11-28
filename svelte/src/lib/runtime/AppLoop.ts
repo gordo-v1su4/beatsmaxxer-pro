@@ -706,7 +706,8 @@ export function startAppLoop() {
     const timing = get(playbackWorkspace) === 'timing';
     timingRuntime.setActive(timing, webGpuEngine.getDevice());
     if(timing && performTimeSamplerFrames.active)performTimeSamplerFrames.dispose();
-    webGpuEngine.setTimingTextures(timing ? timingRuntime.textureFor : null);
+    if (timing) webGpuEngine.setTimingTextures(timingRuntime.textureFor, get(timingSettings).outputFps);
+    else webGpuEngine.setTimingTextures(null);
     if (timing) {
       void mediaRuntime.clearUpcomingScene();
       // Timing owns each source: ramps use resident frames, while originals

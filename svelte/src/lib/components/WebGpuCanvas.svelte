@@ -41,7 +41,7 @@
    * 720p, not 1080p.
    *
    * PGM is where the pixels actually are. Ten preview canvases at a fixed
-   * 320x180 come to 576k pixels between them, are capped at previewTargetFps,
+   * 320x180 come to 576k pixels between them, are capped at 24 fps,
    * and are skipped entirely when off-screen or unchanged. PGM alone was up to
    * 1920x1080 — 2.07M pixels, roughly 3.6x the whole rack — and it is never
    * throttled. Every module's fragment cost is dominated by this one number.

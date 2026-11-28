@@ -1,17 +1,18 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { WebGpuEngine, type CanvasBinding } from '$lib/rendering/webgpu/WebGpuEngine';
 import type { TimelineFrame } from '$lib/transport';
-import { WEB_PREVIEW_TARGET_FPS } from '$lib/platform/desktopPerformance';
+import { PREVIEW_TARGET_FPS } from '$lib/platform/desktopPerformance';
 import { videoPool } from '$lib/media/VideoPool';
 
 afterEach(() => vi.restoreAllMocks());
 
-function frame(contextTimeSeconds: number, fixedStepIndex: number, generation = 1): TimelineFrame {
+function frame(contextTimeSeconds: number, fixedStepIndex: number, generation = 1, playing = false): TimelineFrame {
   return {
     contextTimeSeconds,
     positionSeconds: fixedStepIndex / 60,
     fixedStepIndex,
-    generation
+    generation,
+    playing
   } as TimelineFrame;
 }
 
@@ -64,25 +65,25 @@ describe('bounded WebGPU render scheduling', () => {
 
     const rendered = encodeBinding.mock.calls.map((call) => call[3] as string);
     expect(rendered.filter((id) => id === 'transition')).toHaveLength(
-      WEB_PREVIEW_TARGET_FPS
+      PREVIEW_TARGET_FPS
     );
     for (let slot = 0; slot < 8; slot++) {
       expect(rendered.filter((id) => id === `module-${slot}`)).toHaveLength(
-        WEB_PREVIEW_TARGET_FPS
+        PREVIEW_TARGET_FPS
       );
     }
 
     const cadence = engine.getRenderDiagnostics()['slot-0'];
-    expect(cadence).toMatchObject({ bindingId: 'slot-0', targetFps: WEB_PREVIEW_TARGET_FPS });
-    expect(cadence?.renderCount).toBe(WEB_PREVIEW_TARGET_FPS);
-    expect(cadence?.frameIntervalMs).toBeGreaterThanOrEqual(1000 / WEB_PREVIEW_TARGET_FPS);
+    expect(cadence).toMatchObject({ bindingId: 'slot-0', targetFps: PREVIEW_TARGET_FPS });
+    expect(cadence?.renderCount).toBe(PREVIEW_TARGET_FPS);
+    expect(cadence?.frameIntervalMs).toBeGreaterThanOrEqual(1000 / PREVIEW_TARGET_FPS);
     expect(cadence?.frameIntervalMs).toBeLessThanOrEqual(
-      1000 / WEB_PREVIEW_TARGET_FPS + 1000 / DISPLAY_FPS
+      1000 / PREVIEW_TARGET_FPS + 1000 / DISPLAY_FPS
     );
     expect(engine.getRenderDiagnostics().pgm).toMatchObject({
       bindingId: 'pgm',
-      targetFps: WEB_PREVIEW_TARGET_FPS,
-      renderCount: WEB_PREVIEW_TARGET_FPS
+      targetFps: PREVIEW_TARGET_FPS,
+      renderCount: PREVIEW_TARGET_FPS
     });
   });
 
@@ -91,6 +92,35 @@ describe('bounded WebGPU render scheduling', () => {
     engine.renderAll(frame(0, 0));
     expect(encodeBinding).toHaveBeenCalledTimes(9);
     expect(submit).toHaveBeenCalledTimes(1);
+  });
+
+  test('keeps changing effect and decode state within the 24 fps playing cadence', () => {
+    const { engine, encodeBinding } = scheduledEngine();
+    const video = { currentTime: 0 } as HTMLVideoElement;
+    let decoded = true;
+    vi.spyOn(videoPool, 'get').mockImplementation(id => id === 'slot-1' ? video : undefined);
+    vi.spyOn(videoPool, 'hasReadyFrame').mockImplementation(id => id === 'slot-1' && decoded);
+
+    for (let i = 0; i < 60; i++) {
+      decoded = i % 2 === 0;
+      engine.setModuleParams('transition', { triggerAge: i / 60 });
+      engine.renderAll(frame(i / 60, i, 1, true));
+    }
+
+    expect(encodeBinding.mock.calls.filter(call => call[3] === 'transition')).toHaveLength(24);
+    expect(encodeBinding.mock.calls.filter(call => call[4] === 'slot-1')).toHaveLength(24);
+  });
+
+  test('uses the selected Timing output cadence and restores 24 fps in Perform', () => {
+    const { engine, encodeBinding } = scheduledEngine();
+    engine.setTimingTextures(() => null, 30);
+    for (let i = 0; i < 60; i++) engine.renderAll(frame(i / 60, i, 1, true));
+    expect(encodeBinding.mock.calls.filter(call => call[3] === 'transition')).toHaveLength(30);
+
+    encodeBinding.mockClear();
+    engine.setTimingTextures(null);
+    for (let i = 60; i < 120; i++) engine.renderAll(frame(i / 60, i, 1, true));
+    expect(encodeBinding.mock.calls.filter(call => call[3] === 'transition')).toHaveLength(24);
   });
 
   test('renders sparse previews only after logical input changes', () => {
@@ -110,11 +140,11 @@ describe('bounded WebGPU render scheduling', () => {
 
   test('renders a PGM cut immediately even inside the cadence interval', () => {
     const { engine, encodeBinding } = scheduledEngine();
-    engine.renderAll(frame(0, 0));
+    engine.renderAll(frame(0, 0, 1, true));
 
     encodeBinding.mockClear();
     engine.setPgmLiveModule('module-4', 'slot-4');
-    engine.renderAll(frame(0.01, 1));
+    engine.renderAll(frame(0.01, 1, 1, true));
 
     expect(encodeBinding.mock.calls.map((call) => [call[3], call[4]])).toContainEqual([
       'module-4',
@@ -191,7 +221,7 @@ describe('bounded WebGPU render scheduling', () => {
       video.currentTime = i / 60;
       engine.renderAll(frame(i / 60, i));
     }
-    expect(encodeBinding.mock.calls.filter(call => call[4] === 'slot-0')).toHaveLength(WEB_PREVIEW_TARGET_FPS);
+    expect(encodeBinding.mock.calls.filter(call => call[4] === 'slot-0')).toHaveLength(PREVIEW_TARGET_FPS);
   });
 
   test('never encodes inactive bindings and avoids empty command submissions', () => {

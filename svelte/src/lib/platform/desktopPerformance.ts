@@ -1,15 +1,7 @@
 import { detectRuntime, type AppRuntime } from '$lib/platform/runtime';
 
-// Match the app's 24 fps media/output cadence. Higher rates repeat source
-// frames, adding six duplicate redraws per preview each second (72 passes
-// across a twelve-slot rack) plus duplicate full-resolution PGM passes.
-export const WEB_PREVIEW_TARGET_FPS = 24;
-export const DESKTOP_PREVIEW_TARGET_FPS = 60;
-
-/** Desktop uses the native display cadence; web keeps the proven preview budget. */
-export function previewTargetFps(runtime: AppRuntime = detectRuntime()) {
-  return runtime === 'tauri' ? DESKTOP_PREVIEW_TARGET_FPS : WEB_PREVIEW_TARGET_FPS;
-}
+// Perform previews and PGM follow the same cadence as the 24 fps source media.
+export const PREVIEW_TARGET_FPS = 24;
 
 /**
  * How much output buffer to ask the AudioContext for.

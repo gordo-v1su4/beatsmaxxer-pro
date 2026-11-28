@@ -2,7 +2,7 @@ import { buildVisualProofManifest, FIXED_VISUAL_PROOF_FIXTURE, FIXED_VISUAL_PROO
 import { createArtifactProvenance } from '$lib/qa/artifactProvenance';
 import { REDLINE_AUDIO_NAME, REDLINE_AUDIO_SOURCE_PATH, REDLINE_VIDEO_NAMES, REDLINE_VIDEO_SOURCE_PATHS } from '$lib/qa/redlineProofMedia';
 import { EIGHT_VIDEO_OBSERVATION_MS, EIGHT_VIDEO_WARMUP_MS, type EightVideoProofReport } from '$lib/qa/eightVideoProof';
-import { WEB_PREVIEW_TARGET_FPS } from '$lib/platform/desktopPerformance';
+import { PREVIEW_TARGET_FPS } from '$lib/platform/desktopPerformance';
 
 export function buildVisualProofMatrixReport(): VisualProofReport {
   const manifest = buildVisualProofManifest([
@@ -258,7 +258,7 @@ export function buildEightVideoMatrixReport(): EightVideoProofReport {
       frameId: 1,
       renderCount: 100,
       skippedRenderCount: 0,
-      targetFps: WEB_PREVIEW_TARGET_FPS,
+      targetFps: PREVIEW_TARGET_FPS,
       frameIntervalMs: 42
     }
   }));
