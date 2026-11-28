@@ -237,9 +237,10 @@ describe('MediaRuntime clip transactions', () => {
   });
 
   test('superseded resident publication cannot restore an older clip or leak pool URLs',async()=>{
-    const pending=deferred<HTMLVideoElement>();let calls=0;
-    const {runtime,pool,published}=createHarness(async()=>++calls===2?pending.promise:{} as HTMLVideoElement,()=>true);
+    const pending=deferred<HTMLVideoElement>();let calls=0,resident=false;
+    const {runtime,pool,published}=createHarness(async()=>++calls===2?pending.promise:{} as HTMLVideoElement,()=>resident);
     await runtime.registerModuleFileClip('top-1',new File(['old'],'old.mp4'));
+    resident=true;
     timingActive.set(true);
     const identify=vi.spyOn(interpolation,'identifyInterpolation').mockResolvedValue(1);
     try{
@@ -259,6 +260,18 @@ describe('MediaRuntime clip transactions', () => {
       expect(pool.discardCandidate).toHaveBeenCalledOnce();
       expect(revoke.mock.calls.map(call=>call[0]).sort()).toEqual(['blob:runtime-1','blob:runtime-2']);
     }finally{identify.mockRestore();timingActive.set(false);}
+  });
+
+  test('Perform publishes prepared banks without decoding at the section boundary',async()=>{
+    const {runtime,pool,published}=createHarness(async()=>{throw new Error('unexpected decoder');},()=>true);
+    await expect(runtime.registerModuleFileClip('top-1',new File(['a'],'a.mp4'))).resolves.toMatchObject({status:'success'});
+    await expect(runtime.registerModuleFileClip('top-1',new File(['b'],'b.mp4'))).resolves.toMatchObject({status:'success'});
+    expect(pool.prepare).not.toHaveBeenCalled();
+    expect(published).toHaveLength(2);
+    expect(runtime.clipRegistry.get('top-1')?.name).toBe('b.mp4');
+    expect(revoke).toHaveBeenCalledExactlyOnceWith('blob:runtime-1');
+    await runtime.dispose();
+    expect(revoke.mock.calls.map(call=>call[0])).toEqual(['blob:runtime-1','blob:runtime-2']);
   });
 
   test('clearing an early resident commit prevents late publication',async()=>{

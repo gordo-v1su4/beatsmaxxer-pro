@@ -286,7 +286,7 @@ export class MediaRuntime {
     let residentCommit:ReturnType<ClipRegistry['commit']>|undefined;
     let heldPrevious:RegisteredClip|null=null;
     try {
-      const cachedFactor=get(timingActive)?this.residentFactor?.(clip.file??clip.url):null;
+      const cachedFactor=this.residentFactor?.(clip.file??clip.url);
       const interpolationFactor=cachedFactor??(get(timingActive)
         ? await identifyInterpolation(clip.file??clip.url,96) : 1);
       if(!this.isFresh(moduleId,generation)){
@@ -295,7 +295,7 @@ export class MediaRuntime {
         return {status:'superseded',previous};
       }
       if(get(timingActive) && !allowTimingClip(moduleId,interpolationFactor))throw new Error(RIFE_RAMP_ONLY);
-      if(get(timingActive)&&this.residentFactor?.(clip.file??clip.url)!=null){
+      if(cachedFactor!=null){
         heldPrevious=this.clipRegistry.get(moduleId);
         if(heldPrevious)this.clipRegistry.retain(heldPrevious);
         residentCommit=this.clipRegistry.commit(clip);
@@ -304,6 +304,12 @@ export class MediaRuntime {
           console.warn(`[MediaRuntime] hot-deck bookkeeping failed for ${moduleId}:`,error);
         }
         setClipReady(moduleId,clip.name);
+        if(!get(timingActive)){
+          // Perform already owns every frame. A scheduled swap publishes the
+          // prepared asset now, without starting another browser decoder.
+          this.clipRegistry.releaseReference(clip);
+          return {status:'success',clip,previous:residentCommit.previous};
+        }
       }
       // HTML pool changes stay ordered, but a ready resident source must not
       // wait behind a previous decoder before landing at a section boundary.

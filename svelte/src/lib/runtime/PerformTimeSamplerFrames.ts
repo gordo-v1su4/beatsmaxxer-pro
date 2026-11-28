@@ -26,6 +26,7 @@ export class PerformTimeSamplerFrames {
     return source && selected?.key===(source.file??source.url)?selected.frame:null;
   };
   get active() { return this.device !== null; }
+  readonly sourceFactor=(source:File|string)=>this.entries.get(source)?.bank.stats.ready?1:null;
 
   update(device:GPUDevice|null,sources:readonly SamplerFrameSource[],height:number,limit:number) {
     limit=Math.max(1,Math.floor(limit));

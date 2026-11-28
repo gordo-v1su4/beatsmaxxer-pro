@@ -696,6 +696,7 @@ export function startAppLoop() {
     const timing = get(playbackWorkspace) === 'timing';
     if(timing)webGpuEngine.primeVideoFrames(RACK_SLOT_IDS);
     timingRuntime.setActive(timing, webGpuEngine.getDevice());
+    if(!timing)mediaRuntime.setResidentSourceFactor(performTimeSamplerFrames.sourceFactor);
     if(timing && performTimeSamplerFrames.active)performTimeSamplerFrames.dispose();
     if (timing) webGpuEngine.setTimingTextures(timingRuntime.textureFor, get(timingSettings).outputFps);
     else webGpuEngine.setTimingTextures(null);
@@ -768,10 +769,16 @@ export function startAppLoop() {
     tickArrangementRecorder(frame, moduleIds, triggerAges);
 
     runSequencer(frame);
+    // A resident bank can publish synchronously at this section boundary.
+    // Select its first frame before rendering this same presentation tick.
+    for(const {slotId} of currentRackAssignments(get(rackTop),get(rackBottom))){
+      const source=get(videoLayers)[slotId]??null;
+      if(source&&!performTimeSamplerFrames.textureFor(slotId,source))performTimeSamplerFrames.select(slotId,source,frame.positionSeconds);
+    }
     // A bank may move a controlled effect to another slot. Apply the new
     // ownership before asynchronous clip transactions warm their candidates.
     syncVideoModes(currentRackAssignments(get(rackTop), get(rackBottom)));
-    prepareUpcomingScene(frame, state.duration);
+    // Perform preloads every scheduled source itself; no HTML staging on its clock.
 
     const queued = get(queuedPgmSource);
     const queuedSlot = queued ? currentRackSlotForModule(queued) : null;
