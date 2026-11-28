@@ -1,7 +1,8 @@
 import {writable} from 'svelte/store';
 import type {TimelineFrame} from '$lib/transport';
 import type {SpeedRampSourceState} from './speedramp';
-import {advanceClipTiming} from './timing/clock';
+import {advanceClipTiming,timingOutputFrame} from './timing/clock';
+import {PREVIEW_TARGET_FPS} from '$lib/platform/desktopPerformance';
 import {defaultClipTiming,type ClipTiming,type RampConfig} from './timing/envelope';
 
 export interface PerformRampLive {rate:number;phase:number;sourceSeconds:number}
@@ -15,6 +16,7 @@ export class PerformRampClocks {
   private generation=-1;
   begin(){this.pending={};}
   sample(slot:string,source:File|string,duration:number,frame:TimelineFrame,ramp:RampConfig){
+    frame=timingOutputFrame(frame,PREVIEW_TARGET_FPS);
     let entry=this.clocks.get(slot);
     if(!entry||entry.source!==source||entry.ramp!==ramp){
       entry={source,ramp,config:{...defaultClipTiming(slot),effect:'ramp',ramp},state:null};

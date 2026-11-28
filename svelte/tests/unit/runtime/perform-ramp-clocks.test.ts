@@ -24,3 +24,15 @@ test('Perform ramp presets survive parsing and reject unrelated slot keys',()=>{
   expect(Object.keys(settings.performRamps??{})).toEqual(['top-0']);
   expect(settings.performRamps?.['top-0'].ramp.points).toEqual(defaultClipTiming().ramp.points);
 });
+
+test('quarter-speed resident ramps select consecutive 96fps samples despite callback jitter',()=>{
+  const clocks=new PerformRampClocks();
+  const ramp={...defaultClipTiming().ramp,points:defaultClipTiming().ramp.points.map(p=>({...p,y:rateToY(.25)}))};
+  const first=qaTimelineFrame(.006);
+  clocks.begin();clocks.sample('top-0','rife',20,first,ramp);
+  for(let n=1;n<=48;n++){
+    const frame={...qaTimelineFrame(n/24+(n%3)*.005),generation:first.generation};
+    clocks.begin();const sample=clocks.sample('top-0','rife',20,frame,ramp);
+    expect(sample.sourceSeconds).toBeCloseTo(n/96,9);
+  }
+});
