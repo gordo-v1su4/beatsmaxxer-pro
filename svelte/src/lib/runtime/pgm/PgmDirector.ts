@@ -126,7 +126,7 @@ class PgmDirector {
         });
         return changed?[section.timeStartS]:[];
       });
-      const signal=source==='midi'?null:resolveTimingSignal({...settings.trigger,source,channel:'all'},audioEngine.getAnalysisBpm(),300);
+      const signal=source==='midi'||source==='beat'?null:resolveTimingSignal({...settings.trigger,source,channel:'all'},audioEngine.getAnalysisBpm(),300);
       const channels=source==='midi'?performMidiSignal(get(midiChannels).filter(c=>selected.includes(c.id))):signal?.channels??[];
       this.accentCues=source==='beat'?undefined:compilePerformCutCues(channels,hold,changes,settings.performCutDensity??100,settings.performCutThreshold??0);
       performCutStatus.set({label:source.toUpperCase().replaceAll('-',' '),count:this.accentCues?.length??0,
@@ -141,7 +141,7 @@ class PgmDirector {
       midiNotes: canAdvance && get(playbackWorkspace) === 'perform' ? this.accentCues : undefined,
       intervalBeats: get(intervalBeats),
       queueIntervalBeats: PGM_LAUNCH_QUANTIZE_BEATS,
-      feel: get(feel)
+      feel: get(playbackWorkspace)==='perform'&&source!=='beat'?0:get(feel)
     });
   }
 

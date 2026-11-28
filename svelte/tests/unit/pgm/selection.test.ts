@@ -15,10 +15,10 @@ vi.mock('$lib/stores/transportDisplay', async () => {
 });
 
 import { pgmDirector } from '$lib/runtime/pgm/PgmDirector';
-import { cutImmediate, pgmSource, queuedPgmSource, selectPgmSource } from '$lib/stores/pgm';
+import { cutImmediate, pgmSource, queuedPgmSource, selectPgmSource,feel } from '$lib/stores/pgm';
 import { rackTop, rackBottom, videoLayers } from '$lib/stores/rack';
 import { viewMode } from '$lib/stores/rackUi';
-import { selectedTimingSlot, timingStatus } from '$lib/stores/timing';
+import { selectedTimingSlot, timingStatus,timingSettings } from '$lib/stores/timing';
 import { transportDisplay } from '$lib/stores/transportDisplay';
 import { canSelectRackSource, selectRackSource } from '$lib/runtime/pgm/selection';
 
@@ -34,6 +34,17 @@ beforeEach(() => {
   vi.clearAllMocks(); pgmDirector.start();
 });
 afterEach(() => pgmDirector.stop());
+
+test('musical inputs use original event timing while beat-grid mode retains its groove setting',()=>{
+  const previous=get(timingSettings),previousFeel=get(feel);
+  try{
+    viewMode.set('perform');feel.set(2);
+    timingSettings.update(s=>({...s,performCutSource:'midi'}));
+    expect(mocks.schedule).toHaveBeenLastCalledWith(expect.objectContaining({feel:0,midiNotes:[]}));
+    timingSettings.update(s=>({...s,performCutSource:'beat'}));
+    expect(mocks.schedule).toHaveBeenLastCalledWith(expect.objectContaining({feel:2,midiNotes:undefined}));
+  }finally{feel.set(previousFeel);timingSettings.set(previous);}
+});
 
 test('a stopped direct cut keeps the store, scheduled source and renderer on the requested slot', () => {
   cutImmediate('timesampler');

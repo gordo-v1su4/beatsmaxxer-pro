@@ -27,7 +27,8 @@
   let { modules }: Props = $props();
 
   const active = $derived(modules.find((m) => m.id === $pgmSource) ?? modules[0]);
-  const quantizeLabel = $derived(formatQuantizeLabel($intervalBeats, $feel));
+  const eventDrivenPerform=$derived($playbackWorkspace==='perform'&&$timingSettings.performCutSource!=='beat');
+  const quantizeLabel = $derived(formatQuantizeLabel($intervalBeats, eventDrivenPerform?0:$feel));
   const playableTimingSlots = $derived(modules.flatMap(module => {
     const slot = currentRackSlotForModule(module.id, $rackTop, $rackBottom);
     return slot && $videoLayers[slot] && $timingStatus[slot]?.state === 'ready' ? [slot] : [];
@@ -122,7 +123,7 @@
             ? 'rand-blink border-red-500/50 bg-red-500/20 text-red-400 shadow-[0_0_8px_#ef444433]'
             : 'border-[#1e2226] bg-gradient-to-b from-[#1a1c1f] to-[#131517] text-[#4a5260]'}"
           disabled={triggerDriven}
-          title={triggerDriven?'PGM follows the Timing trigger source below. Choose PGM SOURCE there to use these controls.':`Auto-switch to a random channel on the next ${quantizeLabel} boundary`}
+          title={triggerDriven?'PGM follows the Timing trigger source below. Choose PGM SOURCE there to use these controls.':eventDrivenPerform?`Switch at selected musical accents after a minimum ${quantizeLabel} hold`:`Auto-switch to a random channel on the next ${quantizeLabel} boundary`}
           onclick={() => autoRandom.update((v) => !v)}
         >
           RAND
@@ -152,6 +153,7 @@
             </button>
           {/each}
         </div>
+        {#if !eventDrivenPerform}
         <div class="flex gap-0.5">
           {#each [{ label: 'STR8', value: 0 as PgmFeel }, { label: 'SWNG', value: 1 as PgmFeel }, { label: 'DOT', value: 2 as PgmFeel }] as opt (opt.label)}
             <button
@@ -170,6 +172,7 @@
             </button>
           {/each}
         </div>
+        {/if}
       </div>
 
       <div class="pgm-slots mt-0.5 min-h-0 flex-1 overflow-y-auto" class:timing-grid={$viewMode==='timing'} class:flex={$viewMode!=='timing'} class:flex-col={$viewMode!=='timing'} class:gap-1={$viewMode!=='timing'}>
