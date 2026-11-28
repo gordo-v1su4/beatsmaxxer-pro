@@ -1,0 +1,3 @@
+# The evidence index hashes the published bytes. Keep text identical on Windows.
+*.json text eol=lf
+*.csv text eol=lf

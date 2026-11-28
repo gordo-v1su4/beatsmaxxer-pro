@@ -1,0 +1,32 @@
+{
+  "revision": "155cdf65dd87fed4b09cc53e3e32fad2605cfcf8",
+  "gpu": [
+    {
+      "Name": "AMD Radeon(TM) Graphics",
+      "DriverVersion": "32.0.11024.2",
+      "CurrentRefreshRate": null,
+      "CurrentHorizontalResolution": null,
+      "CurrentVerticalResolution": null
+    },
+    {
+      "Name": "NVIDIA GeForce RTX 5090",
+      "DriverVersion": "32.0.16.2140",
+      "CurrentRefreshRate": 59,
+      "CurrentHorizontalResolution": 3840,
+      "CurrentVerticalResolution": 2160
+    }
+  ],
+  "os": {
+    "Caption": "Microsoft Windows 11 Pro",
+    "Version": "10.0.26200",
+    "BuildNumber": "26200"
+  },
+  "bun": "1.4.4",
+  "ffmpeg": "ffmpeg version n8.1.3-39-g660b5aa7db-20261122 Copyright (c) 2000-2026 the FFmpeg developers",
+  "ram": 134947917824,
+  "cpu": {
+    "Name": "AMD Ryzen 9 9950X 16-Core Processor            ",
+    "NumberOfCores": 16,
+    "NumberOfLogicalProcessors": 32
+  }
+}

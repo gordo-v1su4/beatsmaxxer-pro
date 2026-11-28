@@ -1,0 +1,684 @@
+{
+  "startup": {
+    "interactiveObservedMs": 4521.70000000298,
+    "domContentLoadedMs": 32.5,
+    "firstPaintMs": 152,
+    "firstProgramTextureMs": 3620.5,
+    "adapters": [
+      {
+        "at": 160.89999999850988,
+        "kind": "adapter",
+        "start": 62,
+        "args": [],
+        "features": [
+          "atomic-vec2u-min-max",
+          "bgra8unorm-storage",
+          "chromium-experimental-multi-draw-indirect",
+          "chromium-experimental-sampling-resource-table",
+          "chromium-experimental-timestamp-query-inside-passes",
+          "clip-distances",
+          "core-features-and-limits",
+          "depth-clip-control",
+          "depth32float-stencil8",
+          "dual-source-blending",
+          "float32-blendable",
+          "float32-filterable",
+          "indirect-first-instance",
+          "primitive-index",
+          "rg11b10ufloat-renderable",
+          "shader-f16",
+          "subgroup-size-control",
+          "subgroups",
+          "texture-component-swizzle",
+          "texture-compression-bc",
+          "texture-compression-bc-sliced-3d",
+          "texture-compression-unaligned",
+          "texture-formats-tier1",
+          "texture-formats-tier2",
+          "timestamp-query"
+        ],
+        "limits": {
+          "maxTextureDimension2D": 16384,
+          "maxTextureArrayLayers": 2048,
+          "maxBufferSize": 2147483648,
+          "maxImmediateSize": 64
+        },
+        "info": {
+          "vendor": "nvidia",
+          "architecture": "blackwell",
+          "device": "",
+          "description": "",
+          "isFallbackAdapter": false,
+          "subgroupMinSize": 32,
+          "subgroupMaxSize": 32
+        }
+      }
+    ],
+    "devices": [
+      {
+        "at": 203.39999999850988,
+        "kind": "device",
+        "start": 161,
+        "features": [
+          "core-features-and-limits",
+          "timestamp-query"
+        ],
+        "diagnosticTimestamp": true
+      }
+    ],
+    "wgslFeatures": [
+      "buffer_view",
+      "fragment_depth",
+      "immediate_address_space",
+      "linear_indexing",
+      "packed_4x8_integer_dot_product",
+      "pointer_composite_access",
+      "readonly_and_readwrite_storage_textures",
+      "subgroup_id",
+      "subgroup_uniformity",
+      "swizzle_assignment",
+      "texture_and_sampler_let",
+      "texture_formats_tier1",
+      "uniform_buffer_standard_layout",
+      "unrestricted_pointer_parameters"
+    ],
+    "pipelineCalls": [
+      {
+        "at": 204.60000000149012,
+        "kind": "createRenderPipeline",
+        "start": 204.60000000149012,
+        "label": "",
+        "entryPoint": "fragmentMain"
+      },
+      {
+        "at": 502,
+        "kind": "createRenderPipelineAsync",
+        "start": 290.79999999701977,
+        "label": "",
+        "entryPoint": "fragmentMain"
+      },
+      {
+        "at": 585.7999999970198,
+        "kind": "createRenderPipelineAsync",
+        "start": 292.5,
+        "label": "",
+        "entryPoint": "fragmentMain"
+      },
+      {
+        "at": 686.8999999985099,
+        "kind": "createRenderPipelineAsync",
+        "start": 293.5,
+        "label": "",
+        "entryPoint": "fragmentMain"
+      },
+      {
+        "at": 705.2999999970198,
+        "kind": "createRenderPipelineAsync",
+        "start": 204.5,
+        "label": "",
+        "entryPoint": "fragmentMain"
+      },
+      {
+        "at": 711.2000000029802,
+        "kind": "createRenderPipelineAsync",
+        "start": 296.6000000014901,
+        "label": "",
+        "entryPoint": "fragmentMain"
+      },
+      {
+        "at": 734.3999999985099,
+        "kind": "createRenderPipelineAsync",
+        "start": 295.5,
+        "label": "",
+        "entryPoint": "fragmentMain"
+      },
+      {
+        "at": 738.1000000014901,
+        "kind": "createRenderPipelineAsync",
+        "start": 705.7999999970198,
+        "label": "",
+        "entryPoint": "fragmentMain"
+      },
+      {
+        "at": 738.1000000014901,
+        "kind": "createRenderPipelineAsync",
+        "start": 705.7999999970198,
+        "label": "",
+        "entryPoint": "fragmentMain"
+      },
+      {
+        "at": 755,
+        "kind": "createRenderPipelineAsync",
+        "start": 301.5,
+        "label": "",
+        "entryPoint": "fragmentMain"
+      },
+      {
+        "at": 775.8999999985099,
+        "kind": "createRenderPipelineAsync",
+        "start": 297.8999999985099,
+        "label": "",
+        "entryPoint": "fragmentMain"
+      },
+      {
+        "at": 779.2000000029802,
+        "kind": "createRenderPipelineAsync",
+        "start": 302.79999999701977,
+        "label": "",
+        "entryPoint": "fragmentMain"
+      },
+      {
+        "at": 823.5,
+        "kind": "createRenderPipelineAsync",
+        "start": 304.8999999985099,
+        "label": "",
+        "entryPoint": "fragmentMain"
+      },
+      {
+        "at": 881.3999999985099,
+        "kind": "createRenderPipelineAsync",
+        "start": 307.20000000298023,
+        "label": "",
+        "entryPoint": "fragmentMain"
+      },
+      {
+        "at": 937.2999999970198,
+        "kind": "createRenderPipelineAsync",
+        "start": 315.3999999985099,
+        "label": "",
+        "entryPoint": "fragmentMain"
+      },
+      {
+        "at": 944.3999999985099,
+        "kind": "createRenderPipelineAsync",
+        "start": 316.20000000298023,
+        "label": "",
+        "entryPoint": "fragmentMain"
+      },
+      {
+        "at": 947.2000000029802,
+        "kind": "createRenderPipelineAsync",
+        "start": 294.5,
+        "label": "",
+        "entryPoint": "fragmentMain"
+      },
+      {
+        "at": 998.1000000014901,
+        "kind": "createRenderPipelineAsync",
+        "start": 306.20000000298023,
+        "label": "",
+        "entryPoint": "fragmentMain"
+      },
+      {
+        "at": 999.7999999970198,
+        "kind": "createRenderPipelineAsync",
+        "start": 299.20000000298023,
+        "label": "",
+        "entryPoint": "fragmentMain"
+      },
+      {
+        "at": 1096,
+        "kind": "createRenderPipelineAsync",
+        "start": 314.6000000014901,
+        "label": "",
+        "entryPoint": "fragmentMain"
+      },
+      {
+        "at": 1121.1000000014901,
+        "kind": "createRenderPipelineAsync",
+        "start": 316.8999999985099,
+        "label": "",
+        "entryPoint": "fragmentMain"
+      },
+      {
+        "at": 1222.1000000014901,
+        "kind": "createRenderPipelineAsync",
+        "start": 313.70000000298023,
+        "label": "",
+        "entryPoint": "fragmentMain"
+      },
+      {
+        "at": 1684.7000000029802,
+        "kind": "createRenderPipelineAsync",
+        "start": 303.79999999701977,
+        "label": "",
+        "entryPoint": "fragmentMain"
+      },
+      {
+        "at": 3615.2999999970198,
+        "kind": "createRenderPipelineAsync",
+        "start": 291.5,
+        "label": "",
+        "entryPoint": "fragmentMain"
+      }
+    ],
+    "timeOrigin": 1795851943509.5,
+    "hardwareConcurrency": 32,
+    "devicePixelRatio": 1,
+    "viewport": [
+      1274,
+      773
+    ],
+    "visible": true
+  },
+  "loadMs": 1785,
+  "windowMs": 19024.20000000298,
+  "rafGapMs": {
+    "n": 713,
+    "p50": 33.29999999999927,
+    "p95": 33.400000000001455,
+    "max": 33.60000000000218
+  },
+  "submitIntervalMs": {
+    "n": 1051,
+    "p50": 17.100000001490116,
+    "p95": 33.5,
+    "max": 65.70000000298023
+  },
+  "submitApiMs": {
+    "n": 1052,
+    "p50": 0,
+    "p95": 0.10000000149011612,
+    "max": 0.20000000298023224
+  },
+  "encoderCreationToSubmitMs": {
+    "n": 1052,
+    "p50": 0.29999999701976776,
+    "p95": 1.6000000014901161,
+    "max": 2.3000000044703484
+  },
+  "queueNotificationMs": {
+    "n": 35,
+    "p50": 7.200000002980232,
+    "p95": 14.800000004470348,
+    "max": 17.200000002980232
+  },
+  "gpuTimedSubmissions": 17,
+  "gpuPassMs": {
+    "n": 344,
+    "p50": 0.00528,
+    "p95": 0.028,
+    "max": 0.053184
+  },
+  "ops": {
+    "copyTextureToTexture": 466,
+    "copyExternalImageToTexture": 3924,
+    "beginRenderPass": 11900,
+    "writeBuffer": 1016,
+    "createBindGroup": 141
+  },
+  "canvases": {
+    "pgm": {
+      "fps": 23.8643412075109,
+      "intervalMs": {
+        "n": 453,
+        "p50": 33.5,
+        "p95": 66.89999999850988,
+        "max": 67.20000000298023
+      },
+      "dimensions": [
+        "428x241"
+      ]
+    },
+    "top-0": {
+      "fps": 24.074599720352406,
+      "intervalMs": {
+        "n": 457,
+        "p50": 33.5,
+        "p95": 67,
+        "max": 67.5
+      },
+      "dimensions": [
+        "320x180"
+      ]
+    },
+    "top-1": {
+      "fps": 24.074599720352406,
+      "intervalMs": {
+        "n": 457,
+        "p50": 33.5,
+        "p95": 67,
+        "max": 67.40000000596046
+      },
+      "dimensions": [
+        "320x180"
+      ]
+    },
+    "top-2": {
+      "fps": 24.074599720352406,
+      "intervalMs": {
+        "n": 457,
+        "p50": 33.5,
+        "p95": 67.09999999403954,
+        "max": 67.5
+      },
+      "dimensions": [
+        "320x180"
+      ]
+    },
+    "top-3": {
+      "fps": 24.074599720352406,
+      "intervalMs": {
+        "n": 457,
+        "p50": 33.5,
+        "p95": 67.09999999403954,
+        "max": 67.60000000149012
+      },
+      "dimensions": [
+        "320x180"
+      ]
+    },
+    "bottom-0": {
+      "fps": 24.074599720352406,
+      "intervalMs": {
+        "n": 457,
+        "p50": 33.5,
+        "p95": 67.10000000149012,
+        "max": 67.60000000149012
+      },
+      "dimensions": [
+        "320x180"
+      ]
+    },
+    "bottom-1": {
+      "fps": 24.074599720352406,
+      "intervalMs": {
+        "n": 457,
+        "p50": 33.5,
+        "p95": 67.10000000149012,
+        "max": 67.60000000149012
+      },
+      "dimensions": [
+        "320x180"
+      ]
+    },
+    "bottom-2": {
+      "fps": 24.074599720352406,
+      "intervalMs": {
+        "n": 457,
+        "p50": 33.5,
+        "p95": 67.19999999552965,
+        "max": 67.69999999552965
+      },
+      "dimensions": [
+        "320x180"
+      ]
+    },
+    "bottom-3": {
+      "fps": 24.074599720352406,
+      "intervalMs": {
+        "n": 457,
+        "p50": 33.5,
+        "p95": 67.19999999552965,
+        "max": 67.69999999552965
+      },
+      "dimensions": [
+        "320x180"
+      ]
+    },
+    "bottom-4": {
+      "fps": 24.074599720352406,
+      "intervalMs": {
+        "n": 457,
+        "p50": 33.5,
+        "p95": 67.20000000298023,
+        "max": 67.70000000298023
+      },
+      "dimensions": [
+        "320x180"
+      ]
+    },
+    "bottom-5": {
+      "fps": 24.074599720352406,
+      "intervalMs": {
+        "n": 457,
+        "p50": 33.600000001490116,
+        "p95": 67.20000000298023,
+        "max": 67.89999999850988
+      },
+      "dimensions": [
+        "320x180"
+      ]
+    },
+    "top-4": {
+      "fps": 24.074599720352406,
+      "intervalMs": {
+        "n": 457,
+        "p50": 33.599999994039536,
+        "p95": 67.30000000447035,
+        "max": 68
+      },
+      "dimensions": [
+        "320x180"
+      ]
+    },
+    "top-5": {
+      "fps": 24.074599720352406,
+      "intervalMs": {
+        "n": 457,
+        "p50": 33.600000001490116,
+        "p95": 67.39999999850988,
+        "max": 68.19999999552965
+      },
+      "dimensions": [
+        "320x180"
+      ]
+    }
+  },
+  "pgmCuts": [
+    {
+      "at": 8295.2,
+      "song": 1.9306666666666668,
+      "pgm": "timesampler"
+    },
+    {
+      "at": 10263.5,
+      "song": 3.8986666666666663,
+      "pgm": "focus"
+    },
+    {
+      "at": 12165.2,
+      "song": 5.8,
+      "pgm": "orbit"
+    },
+    {
+      "at": 14066.7,
+      "song": 7.698666666666666,
+      "pgm": "vhs"
+    },
+    {
+      "at": 16068.3,
+      "song": 9.698666666666666,
+      "pgm": "transition"
+    },
+    {
+      "at": 17953.2,
+      "song": 11.589333333333334,
+      "pgm": "timesampler"
+    },
+    {
+      "at": 19838.1,
+      "song": 13.469333333333333,
+      "pgm": "punch"
+    },
+    {
+      "at": 21739.6,
+      "song": 15.378666666666668,
+      "pgm": "tapdelay"
+    },
+    {
+      "at": 23741.3,
+      "song": 17.378666666666668,
+      "pgm": "punch"
+    },
+    {
+      "at": 25626.3,
+      "song": 19.258666666666667,
+      "pgm": "transition"
+    }
+  ],
+  "songWraps": [],
+  "sourceSeams": [
+    {
+      "at": 15668,
+      "song": 9.298666666666666,
+      "slot": "bottom-2",
+      "file": "Redline clip 04.mp4",
+      "before": 9.0559,
+      "after": 0.0269
+    },
+    {
+      "at": 20138.4,
+      "song": 13.773333333333333,
+      "slot": "top-1",
+      "file": "Redline clip 02.mp4",
+      "before": 14.5641,
+      "after": 0.0083
+    },
+    {
+      "at": 20638.8,
+      "song": 14.272,
+      "slot": "top-0",
+      "file": "Redline clip 01.mp4",
+      "before": 14.152,
+      "after": 0.071
+    },
+    {
+      "at": 20738.8,
+      "song": 14.373333333333333,
+      "slot": "top-5",
+      "file": "Redline clip 01.mp4",
+      "before": 14.1264,
+      "after": 0.0506
+    },
+    {
+      "at": 20738.8,
+      "song": 14.373333333333333,
+      "slot": "bottom-4",
+      "file": "Redline clip 01.mp4",
+      "before": 14.1261,
+      "after": 0.0503
+    },
+    {
+      "at": 20939,
+      "song": 14.578666666666667,
+      "slot": "top-2",
+      "file": "Redline clip 03.mp4",
+      "before": 14.3307,
+      "after": 0.0448
+    },
+    {
+      "at": 20939,
+      "song": 14.578666666666667,
+      "slot": "top-4",
+      "file": "Redline clip 05.mp4",
+      "before": 14.3273,
+      "after": 0
+    },
+    {
+      "at": 20939,
+      "song": 14.578666666666667,
+      "slot": "bottom-1",
+      "file": "Redline clip 03.mp4",
+      "before": 14.3281,
+      "after": 0.0447
+    },
+    {
+      "at": 20939,
+      "song": 14.578666666666667,
+      "slot": "bottom-3",
+      "file": "Redline clip 05.mp4",
+      "before": 14.3287,
+      "after": 0
+    },
+    {
+      "at": 21139.2,
+      "song": 14.778666666666666,
+      "slot": "bottom-5",
+      "file": "Redline clip 02.mp4",
+      "before": 14.6344,
+      "after": 0.0619
+    },
+    {
+      "at": 21239.3,
+      "song": 14.88,
+      "slot": "bottom-0",
+      "file": "Redline clip 02.mp4",
+      "before": 14.629,
+      "after": 0.0613
+    },
+    {
+      "at": 24825.6,
+      "song": 18.458666666666666,
+      "slot": "bottom-2",
+      "file": "Redline clip 04.mp4",
+      "before": 9.0845,
+      "after": 0.0561
+    }
+  ],
+  "samplePaths": [
+    "cached-video-texture",
+    "resident-frame-bank"
+  ],
+  "observedPgmWithoutVideo": 0,
+  "loopCoverSamples": 23,
+  "quality": {
+    "top-0": {
+      "total": 456,
+      "dropped": 0
+    },
+    "top-1": {
+      "total": 482,
+      "dropped": 41
+    },
+    "top-2": {
+      "total": 456,
+      "dropped": 1
+    },
+    "top-3": {
+      "total": 0,
+      "dropped": 0
+    },
+    "top-4": {
+      "total": 456,
+      "dropped": 1
+    },
+    "top-5": {
+      "total": 456,
+      "dropped": 1
+    },
+    "bottom-0": {
+      "total": 456,
+      "dropped": 2
+    },
+    "bottom-1": {
+      "total": 456,
+      "dropped": 0
+    },
+    "bottom-2": {
+      "total": 456,
+      "dropped": 1
+    },
+    "bottom-3": {
+      "total": 456,
+      "dropped": 1
+    },
+    "bottom-4": {
+      "total": 456,
+      "dropped": 2
+    },
+    "bottom-5": {
+      "total": 457,
+      "dropped": 1
+    }
+  },
+  "visibleThroughout": true,
+  "playbackLongTasks": [
+    [
+      27211,
+      187
+    ]
+  ],
+  "validation": [],
+  "browserErrors": []
+}
