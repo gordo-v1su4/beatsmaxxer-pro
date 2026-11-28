@@ -41,8 +41,8 @@ One bundle; two switches:
 
 | # | Surface | Host | UI | Key policy |
 |---|---------|------|-----|------------|
-| 1 | Desktop Windows app | Tauri + WebView2 | Full rack | 60fps previews, `interactive` audio, persistent video texture copy |
-| 2 | Web app | Chrome/Edge desktop | Full rack | 30fps previews, `importExternalTexture` path |
+| 1 | Desktop Windows app | Tauri + WebView2 | Full rack | 24 fps previews and Program, `interactive` audio, persistent video texture copy |
+| 2 | Web app | Chrome/Edge desktop | Full rack | 24 fps previews and Program, `importExternalTexture` path |
 | 3 | Mobile web | Chrome on phone | MobileShell | 1 canvas, `playback` audio, lifecycle/HTTPS critical |
 
 **Not three codebases.** Rust in `desktop/` is shell only (window, `.env`, Essentia HTTP, updater) — not a native GPU compositor.

@@ -18,7 +18,7 @@ import { resolveVideoSamplePath } from '$lib/qa/proofEnvironment';
 import { LOOP_SEAM_SECONDS, VideoTextureCache } from './VideoTextureCache';
 import { BlitBindGroupCache } from './BindGroupCache';
 import { isTauriRuntime } from '$lib/platform/runtime';
-import { previewTargetFps } from '$lib/platform/desktopPerformance';
+import { PREVIEW_TARGET_FPS } from '$lib/platform/desktopPerformance';
 import { latencyMarkNow, recordLatencySince } from '$lib/qa/performance';
 import type { TimingTextureProvider } from '$lib/runtime/timing/contracts';
 import type { OwnedVideoFrameProvider } from './OwnedVideoFrame';
@@ -169,8 +169,7 @@ export function shouldUsePersistentVideoTexture(moduleId: string, tauri = isTaur
 }
 
 export class WebGpuEngine {
-  private readonly previewTargetFps = previewTargetFps();
-  private readonly previewIntervalSeconds = 1 / this.previewTargetFps;
+  private previewCadenceFps = PREVIEW_TARGET_FPS;
   private device: GPUDevice | null = null;
   private format: GPUTextureFormat = 'bgra8unorm';
   private bindings = new Map<string, CanvasBinding>();
@@ -838,7 +837,7 @@ export class WebGpuEngine {
     frame: TimelineFrame
   ) {
     const sourceTime = video && Number.isFinite(video.currentTime)
-      ? Math.floor(video.currentTime * this.previewTargetFps)
+      ? Math.floor(video.currentTime * this.previewCadenceFps)
       : -1;
     return [
       stateKey,
@@ -860,14 +859,11 @@ export class WebGpuEngine {
     if (binding.active === false && !(id === 'pgm' && this.pgmMonitorActive())) return 'inactive';
     const state = this.bindingSchedule.get(id);
     if (!state) return 'none';
-    // Swapping a module changed the colour and title but left the card showing
-    // the old effect until playback started. The cadence gate below is measured
-    // in timeline context time, which does not advance while the transport is
-    // stopped — so it returned 'cadence' forever and the repaint never came.
-    // A change in WHAT the binding shows outranks the frame-rate budget: the
-    // budget exists to cap preview cost during playback, not to hold a stale
-    // picture. Time-driven redraws still fall through to the gate below.
-    if (stateKey !== state.lastStateKey) return 'none';
+    // A stopped clock cannot reach the next cadence tick. Repaint changed
+    // content on that frozen clock. During playback, effects and decode state
+    // can change on every display frame, so they wait for the output cadence.
+    // An explicit PGM cut clears its schedule and is handled above.
+    if (!frame.playing && stateKey !== state.lastStateKey) return 'none';
     const contextTimeSeconds = frame.contextTimeSeconds ?? frame.positionSeconds ?? 0;
     if (contextTimeSeconds + Number.EPSILON < state.nextRenderContextTimeSeconds) return 'cadence';
     if (changeKey === state.lastChangeKey) return 'unchanged';
@@ -886,11 +882,12 @@ export class WebGpuEngine {
     const intervalMs = previous
       ? Math.max(0, (contextTimeSeconds - previous.lastRenderContextTimeSeconds) * 1000)
       : null;
-    let nextRenderContextTimeSeconds = contextTimeSeconds + this.previewIntervalSeconds;
+    const frameInterval = 1 / this.previewCadenceFps;
+    let nextRenderContextTimeSeconds = contextTimeSeconds + frameInterval;
     if (previous) {
       nextRenderContextTimeSeconds = previous.nextRenderContextTimeSeconds;
       while (nextRenderContextTimeSeconds <= contextTimeSeconds + Number.EPSILON) {
-        nextRenderContextTimeSeconds += this.previewIntervalSeconds;
+        nextRenderContextTimeSeconds += frameInterval;
       }
     }
     const state: BindingScheduleState = {
@@ -910,7 +907,7 @@ export class WebGpuEngine {
       bindingId: id,
       renderCount: state.renderCount,
       skippedRenderCount: state.skippedRenderCount,
-      targetFps: this.previewTargetFps,
+      targetFps: this.previewCadenceFps,
       frameIntervalMs: intervalMs,
       lastRenderContextTimeSeconds: contextTimeSeconds,
       renderedThisFrame: true,
@@ -1270,9 +1267,11 @@ export class WebGpuEngine {
   }
 
   /** A separate processing path, sharing canvases, cadence and the GPU device. */
-  setTimingTextures(provider: TimingTextureProvider | null) {
-    if (provider === this.timingTextures) return;
+  setTimingTextures(provider: TimingTextureProvider | null, outputFps = PREVIEW_TARGET_FPS) {
+    const cadence = provider && (outputFps === 30 || outputFps === 60) ? outputFps : PREVIEW_TARGET_FPS;
+    if (provider === this.timingTextures && cadence === this.previewCadenceFps) return;
     this.timingTextures = provider;
+    this.previewCadenceFps = cadence;
     this.timingVersion++;
     this.bindingSchedule.clear();
   }
