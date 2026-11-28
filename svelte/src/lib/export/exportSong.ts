@@ -1,9 +1,9 @@
 import type { AudioEngine } from '$lib/audio/AudioEngine';
 
-type ExportSong = NonNullable<ReturnType<AudioEngine['getTimingExportSong']>>;
+type ExportSong = NonNullable<ReturnType<AudioEngine['getExportSong']>>;
 
-/** Render from the requested song position on the same clock as the native video. */
-export async function renderTimingExportSong(
+/** Render from the requested song position so export audio starts on the take clock. */
+export async function renderExportSong(
   song: ExportSong, start: number, end: number, signal: AbortSignal,
 ): Promise<AudioBuffer | undefined> {
   try {

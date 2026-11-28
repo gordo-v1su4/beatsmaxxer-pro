@@ -1,7 +1,7 @@
 import { get, writable } from 'svelte/store';
 import { finalizeRecording } from './finalizeRecording';
 import { prepareNativeTimingTake } from './nativeTimingTake';
-import { renderTimingExportSong } from './timingExportSong';
+import { renderExportSong } from './exportSong';
 import {resolveTimingExportSize,type TimingExportSize} from './nativeTimingVideo';
 import { timingPreparationBlocked } from '$lib/runtime/timing/readiness';
 import { timingStatus, timingCacheCapacity, timingSceneErrors } from '$lib/stores/timing';
@@ -12,7 +12,6 @@ import { webGpuEngine, PGM_MONITOR_ID } from '$lib/rendering/webgpu/WebGpuEngine
 import { audioTimeline } from '$lib/transport';
 import { arrangementLoopRegion, type ArrangementLoopRegion } from '$lib/stores/arrangement';
 import { transportDisplay } from '$lib/stores/transportDisplay';
-import { playbackWorkspace } from '$lib/stores/rackUi';
 import {
   arrangementMode,
   arrangementOverridden,
@@ -26,9 +25,9 @@ import {
  *
  * Realtime: the range plays in PLAY mode while the PGM canvas and the audio
  * mix are recorded together, so a 3-minute song takes 3 minutes. That is the
- * honest version — every effect, cut, scene recall and time-stretch is
- * Timing then decodes the original sources frame by frame against the saved
- * take, using the same song position for the native picture and rendered audio.
+ * capture of every Perform effect, cut, and scene recall. Both workspaces
+ * render the song from the selected range. Timing also decodes its picture
+ * frame by frame against the saved take.
  */
 export type ExportRange = 'song' | 'loop';
 
@@ -175,7 +174,7 @@ export async function startArrangementExport(options: ExportOptions): Promise<vo
     recorder.start(1000);
     await audioEngine.start();
     playbackRate=audioTimeline.getLastFrame?.()?.playbackRate??1;
-    let timingSong=get(playbackWorkspace)==='timing'?audioEngine.getTimingExportSong():null;
+    let song=audioEngine.getExportSong();
     exportState.set({status:'recording',elapsedSeconds:0,totalSeconds:total});
     const done=await new Promise<'finished'|'cancelled'|'stalled'>((resolve)=>{
       let startedPlaying=false,settled=false;
@@ -184,7 +183,7 @@ export async function startArrangementExport(options: ExportOptions): Promise<vo
       };
       const timer=setInterval(()=>{
         const position=audioTimeline.getPositionSeconds(),playing=get(transportDisplay).playing;
-        if(timingSong&&!timingSong.isCurrent())timingSong=null;
+        if(song&&!song.isCurrent())song=null;
         if(playing)startedPlaying=true;
         exportState.set({status:'recording',elapsedSeconds:Math.max(0,Math.min(total,position-range.startSeconds)),totalSeconds:total});
         if(cancelRequested)finish('cancelled');
@@ -204,8 +203,8 @@ export async function startArrangementExport(options: ExportOptions): Promise<vo
     exportState.set({status:'finalizing',progress:0,fps:options.fps});
     native=await prepareNativeTimingTake(range.startSeconds,range.endSeconds,display.bpm||120,playbackRate,finalizationController.signal,output);
     if(options.resolveTimeline&&!native)throw new Error('Resolve timeline export is available in Timing only.');
-    const nativeAudio=native&&timingSong&&timingSong.rate===playbackRate
-      ? await renderTimingExportSong(timingSong,range.startSeconds,range.endSeconds,finalizationController.signal):undefined;
+    const nativeAudio=song&&song.rate===playbackRate
+      ? await renderExportSong(song,range.startSeconds,range.endSeconds,finalizationController.signal):undefined;
     const blob=await finalizeRecording(recording,options.fps,{signal:finalizationController.signal,
       nativeVideo:native?.video,
       ...(nativeAudio?{nativeAudio}:{}),

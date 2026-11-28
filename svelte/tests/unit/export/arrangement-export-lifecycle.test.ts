@@ -11,15 +11,17 @@ const fixture = vi.hoisted(() => ({
   getCanvas: vi.fn(),
   audio: {
     createCaptureStream: vi.fn(), stop: vi.fn(), seek: vi.fn(), start: vi.fn(),
-    suspendTrackLooping: vi.fn(),
+    suspendTrackLooping: vi.fn(), getExportSong: vi.fn(),
   },
   download: vi.fn(),
   finalize: vi.fn(),
+  renderExportSong: vi.fn(),
   prime: vi.fn(),
 }));
 
 vi.mock('$lib/audio', () => ({ audioEngine: fixture.audio }));
 vi.mock('$lib/export/finalizeRecording',()=>({finalizeRecording:fixture.finalize}));
+vi.mock('$lib/export/exportSong', () => ({ renderExportSong: fixture.renderExportSong }));
 vi.mock('$lib/export/nativeTimingTake',()=>({prepareNativeTimingTake:vi.fn(async()=>null)}));
 vi.mock('$lib/rendering/webgpu/WebGpuEngine', () => ({
   PGM_MONITOR_ID: 'pgm-monitor',
@@ -92,6 +94,7 @@ beforeEach(() => {
     stream: { getAudioTracks: () => [{}] }, release: fixture.release,
   });
   fixture.audio.suspendTrackLooping.mockReturnValue(fixture.restoreLoop);
+  fixture.audio.getExportSong.mockReturnValue(null);
   fixture.audio.seek.mockImplementation((position: number) => { fixture.position = position; });
   fixture.audio.start.mockImplementation(async () => {
     transportDisplay.update(s => ({ ...s, playing: true }));
@@ -123,6 +126,20 @@ afterEach(() => {
 });
 
 describe('arrangement export lifecycle', () => {
+  test('renders the frozen song range for Perform without a native video source', async () => {
+    const song = { rate: 1, isCurrent: () => true };
+    const nativeAudio = { duration: 30 };
+    fixture.audio.getExportSong.mockReturnValue(song);
+    fixture.renderExportSong.mockResolvedValue(nativeAudio);
+    const running = startArrangementExport({ range: 'loop', fps: 24 });
+    await vi.advanceTimersByTimeAsync(50);
+    fixture.position = 60;
+    await vi.advanceTimersByTimeAsync(50);
+    await running;
+    expect(fixture.renderExportSong).toHaveBeenCalledWith(song, 30, 60, expect.any(AbortSignal));
+    expect(fixture.finalize).toHaveBeenCalledWith(expect.any(Blob), 24, expect.objectContaining({ nativeAudio, nativeVideo: undefined }));
+  });
+
   test.each([undefined,{width:854,height:480},{width:1280,height:720}])('passes frozen output dimensions through the active export path: %j',async output=>{
     const expected=output?{...output}:{width:1920,height:1080};
     const native={video:{...expected,frame:vi.fn()} as any,release:vi.fn()};

@@ -694,7 +694,7 @@ export class AudioEngine implements IAudioEngine {
     };
   }
 
-  getTimingExportSong() {
+  getExportSong() {
     const media = this.mediaElement;
     const url = media?.currentSrc || media?.src;
     if (!media || !url || !this.ctx) return null;

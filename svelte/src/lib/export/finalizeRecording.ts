@@ -25,7 +25,7 @@ export async function finalizeRecording(recording:Blob,fps:24|30|60,options:{sig
   try{
     const [videoTrack,audioTrack]=await Promise.all([input.getPrimaryVideoTrack(),input.getPrimaryAudioTrack()]);
     const videoEnd=videoTrack?await videoTrack.computeDuration():0;
-    const nativeAudio=options.nativeVideo?options.nativeAudio:undefined;
+    const nativeAudio=options.nativeAudio;
     if(nativeAudio){
       const codec=mp4?'aac':'opus';
       const bitrate=256000;
@@ -109,7 +109,9 @@ export async function finalizeRecording(recording:Blob,fps:24|30|60,options:{sig
       return frames;
     }:undefined;
     let audioTime=audioStart;
-    conversion=await Conversion.init({input,output,...(songSource?{composable:true}:{}),video:{frameRate:fps,bitrate:fps===60?16000000:10000000,process,
+    conversion=await Conversion.init({input,output,...(songSource?{composable:true}:{}),
+      ...(songSource&&!options.nativeVideo&&mediaEnd<videoEnd?{trim:{end:mediaEnd}}:{}),
+      video:{frameRate:fps,bitrate:fps===60?16000000:10000000,process,
       ...(options.nativeVideo?{processedWidth:options.nativeVideo.width,processedHeight:options.nativeVideo.height}: {})},
       audio:songSource?{discard:true}:clock.drifted?{process:sample=>{sample.setTimestamp(audioTime);audioTime+=sample.duration;return sample;}}:undefined,
       showWarnings:!songSource});

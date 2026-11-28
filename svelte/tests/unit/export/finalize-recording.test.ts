@@ -39,6 +39,27 @@ test.each([true,false])('uses the exact song duration when native audio can enco
   }finally{fixture.videoDuration=0;fixture.audioSample=null;}
 });
 
+test('uses song-clock audio with the captured Perform picture and trims recorder overrun', async () => {
+  vi.clearAllMocks();
+  fixture.videoDuration = 8.08;
+  fixture.canEncodeAudio.mockResolvedValue(true);
+  fixture.addAudio.mockResolvedValue(undefined);
+  fixture.init.mockResolvedValue({ state: 'done', isValid: true, discardedTracks: [], execute: vi.fn(async () => {}) });
+  const nativeAudio = { duration: 8, sampleRate: 48000, numberOfChannels: 2 } as AudioBuffer;
+  try {
+    await finalizeRecording(new Blob(['recorded Perform video'], { type: 'video/webm' }), 24, {
+      signal: new AbortController().signal, onProgress: () => {}, nativeAudio
+    });
+    const config = fixture.init.mock.calls[0][0];
+    expect(config.video.process).toBeUndefined();
+    expect(config.trim).toEqual({ end: 8 });
+    expect(config.audio).toEqual({ discard: true });
+    expect(fixture.addAudio).toHaveBeenCalledWith(nativeAudio);
+  } finally {
+    fixture.videoDuration = 0;
+  }
+});
+
 test.each([[854,480],[1280,720],[1920,1080]])('finalizes %ix%i native frames at every output timestamp, including the audio tail',async(width,height)=>{
   vi.clearAllMocks();fixture.videoDuration=.08;
   fixture.audioSample={timestamp:.08,duration:.06,close:vi.fn()};
