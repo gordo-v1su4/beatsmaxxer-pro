@@ -143,9 +143,9 @@ The source files and license texts were read at the same commits. Samples establ
 [spektral-license]: https://github.com/kaltwrk/spektral/blob/4acb4c50005e953fa60d1dff3edc90e68f5e9564/packages/spektral/LICENSE
 [spektral-cache]: https://github.com/kaltwrk/spektral/blob/4acb4c50005e953fa60d1dff3edc90e68f5e9564/packages/spektral/src/lib/core/renderer/pipeline-cache.ts#L22-L135
 [webgpu]: https://www.w3.org/TR/2026/CRD-webgpu-20261116/
-[external]: https://www.w3.org/TR/2026/CRD-webgpu-20261116/#importing-external-textures
+[external]: https://www.w3.org/TR/2026/CRD-webgpu-20261116/#external-texture-creation
 [webcodecs]: https://www.w3.org/TR/2026/WD-webcodecs-20261119/
-[decoder]: https://www.w3.org/TR/2026/WD-webcodecs-20261119/#videodecoder
+[decoder]: https://www.w3.org/TR/2026/WD-webcodecs-20261119/#videodecoder-interface
 [wgsl]: https://www.w3.org/TR/2026/CRD-WGSL-20261126/
-[wgsl-enable]: https://www.w3.org/TR/2026/CRD-WGSL-20261126/#enable-extensions
+[wgsl-enable]: https://www.w3.org/TR/2026/CRD-WGSL-20261126/#enable-extensions-sec
 [capture-spec]: https://www.w3.org/TR/2025/WD-mediacapture-fromelement-20250212/
