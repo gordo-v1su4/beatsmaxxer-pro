@@ -25,6 +25,7 @@ import { timingStatus, timingSettings, timingPgmFollowsTriggers } from '$lib/sto
 import { pgmMidiNotes, midiChannels, pgmMidiChannelIds } from '$lib/stores/midiChannels';
 import { musicalAccentCues } from './musicalAccents';
 import { arrangementMode } from '$lib/arrangement/transportMode';
+import { arrangement, autoClips } from '$lib/stores/arrangement';
 
 /** Beat-quantized PGM cuts via AudioEngine live schedule — no React rAF promotion. */
 class PgmDirector {
@@ -64,6 +65,8 @@ class PgmDirector {
       timingSettings.subscribe(sync),
       arrangementMode.subscribe(sync),
       pgmMidiNotes.subscribe(sync),
+      arrangement.subscribe(sync),
+      autoClips.subscribe(sync),
       bypassed.subscribe(sync),
       videoLayers.subscribe(sync),
       rackTop.subscribe(sync),
@@ -104,11 +107,20 @@ class PgmDirector {
     const canAdvance = get(arrangementMode) !== 'play' && !timingOwnsPgm;
     const notes=get(pgmMidiNotes);
     const hold=Math.max(1,get(intervalBeats))*60/audioEngine.getAnalysisBpm();
-    const accentKey=[notes,hold];
+    const sections=get(arrangement),automatic=get(autoClips);
+    const accentKey=[notes,hold,sections,automatic];
     if(accentKey.some((value,index)=>value!==this.accentKey[index])){
       this.accentKey=accentKey;
       const selected=get(pgmMidiChannelIds);
-      this.accentCues=notes?musicalAccentCues(get(midiChannels).filter(c=>selected.includes(c.id)),hold):undefined;
+      const changes=sections.flatMap((section,index)=>{
+        const previous=sections[index-1]?.scene;
+        if(!index||!section.scene||!(automatic||section.clipGroupId)||section.timeStartS==null)return [];
+        const changed=Object.entries(section.scene.slots).some(([slot,clip])=>{
+          const before=previous?.slots[slot];return (clip?.file??clip?.url)!==(before?.file??before?.url);
+        });
+        return changed?[section.timeStartS]:[];
+      });
+      this.accentCues=notes?musicalAccentCues(get(midiChannels).filter(c=>selected.includes(c.id)),hold,changes):undefined;
     }
     audioEngine.configurePgmSchedule({
       active,

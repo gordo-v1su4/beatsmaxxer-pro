@@ -4,6 +4,7 @@ import { get } from 'svelte/store';
 const mocks = vi.hoisted(() => ({ render: vi.fn(), schedule: vi.fn(), listener: null as null | ((id: string) => void) }));
 vi.mock('$lib/audio', () => ({ audioEngine: {
   configurePgmSchedule: mocks.schedule,
+  getAnalysisBpm: () => 125,
   subscribePgmSelection: (fn: (id: string) => void) => { mocks.listener = fn; return () => { mocks.listener = null; }; }
 } }));
 vi.mock('$lib/rendering/webgpu/WebGpuEngine', () => ({ webGpuEngine: { setPgmLiveModule: mocks.render } }));

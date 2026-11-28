@@ -1,6 +1,11 @@
 import {describe,it,expect} from 'vitest';
 import {musicalAccentCues} from '$lib/runtime/pgm/musicalAccents';
 describe('musical accent choice',()=>{
+  it('reserves the hold around a scheduled bank cut instead of flashing twice',()=>{
+    const cues=musicalAccentCues([{name:'synth',onsets:[39.8,40.807,41.17,41.52]}],.48,[40.82]);
+    expect(cues.some(c=>Math.abs(c.time-40.82)<.48)).toBe(false);
+    expect(cues).toContainEqual({time:41.52});
+  });
   it('retains a stronger between-beat attack instead of spending the hold on an earlier weak note',()=>{
     const cues=musicalAccentCues([{name:'bass',onsets:[1,1.2],notes:[{time:1,velocity:10},{time:1.2,velocity:100}]}],.48);
     expect(cues).toEqual([{time:1.2}]);
