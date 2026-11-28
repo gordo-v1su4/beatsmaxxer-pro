@@ -17,6 +17,7 @@ import type {
 } from "$lib/engine/contracts";
 import { fetchEssentiaRhythmAnalysis } from "$lib/audio/essentia";
 import { timingPreparationBlocked } from "$lib/runtime/timing/readiness";
+import { performPreparationBlocked } from "$lib/runtime/PerformTimeSamplerFrames";
 import {
   applyStructureToArrangement,
   arrangementStructureStatus,
@@ -247,7 +248,7 @@ export class AudioEngine implements IAudioEngine {
   }
 
   async start() {
-    if(get(timingPreparationBlocked))return;
+    if(get(timingPreparationBlocked)||get(performPreparationBlocked))return;
     if (this.activePlaybackStartGeneration !== null) return;
 
     // A decoded upload is the only playable source. Never let a missing or

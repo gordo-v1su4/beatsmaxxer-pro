@@ -957,8 +957,10 @@ export class WebGpuEngine {
     const rp = this.renderParams.get(moduleId) ?? {};
     const shaderKey = def?.shaderKey ?? moduleId;
     const effectMode = SHADER_EFFECT_MODE[shaderKey] ?? 0;
-    const video = videoPool.get(sourceId);
     const ownedFrame=this.ownedVideoFrames?.(sourceId)??null;
+    // An installed resident provider owns this path, including missing frames.
+    // Never hide an incomplete bank behind streaming decoder playback.
+    const video = this.ownedVideoFrames && !ownedFrame ? null : videoPool.get(sourceId);
     const hasVideo = ownedFrame || (video && videoPool.hasReadyFrame(sourceId)) ? 1 : 0;
     const accent = def ? parseAccentColor(def.accentColor) : color;
 
@@ -1089,7 +1091,7 @@ export class WebGpuEngine {
     let variant: FxVariant = 'idle';
     if (
       shaderHasVideo &&
-      video &&
+      (ownedFrame || video) &&
       (preferPersistentVideoTexture || coverFromCache)
     ) {
       shaderHasVideo = cachedVideoView ? 1 : 0;

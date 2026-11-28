@@ -12,10 +12,10 @@
 <footer class="timing-footer" aria-label={timing ? 'Timing output settings' : 'Perform playback and Timing preload settings'}>
   <span title={timing && sceneError?`${sceneError[0]}: ${sceneError[1]}`:undefined}>
     {#if !timing}
-      {#if $performSamplerStatus.error}SAMPLER CACHE: {$performSamplerStatus.error}
-      {:else if $performSamplerStatus.pending}PREPARING {$performSamplerStatus.pending} SAMPLER BANKS…
-      {:else if $performSamplerStatus.usedBytes}PERFORM · GPU SAMPLER READY
-      {:else}{Object.values($videoLayers).some(Boolean) ? 'PERFORM · VIDEO PLAYBACK' : 'LOAD CLIPS FROM THE TOP BAR OR CLIPS BROWSER'}{/if}
+      {#if $performSamplerStatus.error}GPU CACHE: {$performSamplerStatus.error}
+      {:else if $performSamplerStatus.pending}PREPARING {$performSamplerStatus.pending} CLIP BANKS…
+      {:else if $performSamplerStatus.usedBytes}PERFORM · GPU CLIPS READY
+      {:else}{Object.values($videoLayers).some(Boolean) ? 'PERFORM · PREPARING GPU CLIPS' : 'LOAD CLIPS FROM THE TOP BAR OR CLIPS BROWSER'}{/if}
     {:else if sceneError}SECTION CLIP PREPARATION FAILED
     {:else if $timingCacheCapacity.pending>0}PREPARING {$timingCacheCapacity.pending} CLIP BANKS…
     {:else if status?.state === 'ready'}
@@ -23,9 +23,9 @@
     {:else}{$videoLayers[$selectedTimingSlot] ? 'PREPARING CLIP…' : 'LOAD CLIPS FROM THE TOP BAR OR CLIPS BROWSER'}{/if}
   </span>
   {#if timing && sceneError}<button onclick={()=>void timingRuntime.retryScenes()} title="Retry failed preparation for clips in other sections, including failed GPU jobs.">RETRY SECTION CLIPS</button>{/if}
-  {#if !timing && $performSamplerStatus.error}<button onclick={()=>performTimeSamplerFrames.retryFailed()} title="Reload failed GPU sampler banks while keeping ready banks.">RETRY SAMPLER CACHE</button>{/if}
+  {#if !timing && $performSamplerStatus.error}<button onclick={()=>performTimeSamplerFrames.retryFailed()} title="Reload failed GPU clip banks while keeping ready banks.">RETRY GPU CACHE</button>{/if}
   <TimingFooterMenu label={timing ? 'OUTPUT' : 'TIMING OUTPUT'} value={$timingSettings.outputFps} options={[24,30,60].map(fps => ({value:fps,label:`${fps} FPS`}))} onchange={value => timingSettings.update(s => ({ ...s, outputFps: Number(value) }))} />
-  <TimingFooterMenu label={timing ? 'PRELOAD' : 'SAMPLER PRELOAD'} value={$timingSettings.preloadHeight} options={[{value:0,label:'NATIVE'},{value:720,label:'720p'},{value:540,label:'540p'},{value:360,label:'360p'},{value:270,label:'270p'}]} onchange={value => timingSettings.update(s => ({ ...s, preloadHeight: Number(value) }))} />
+  <TimingFooterMenu label="PRELOAD" value={$timingSettings.preloadHeight} options={[{value:0,label:'NATIVE'},{value:720,label:'720p'},{value:540,label:'540p'},{value:360,label:'360p'},{value:270,label:'270p'}]} onchange={value => timingSettings.update(s => ({ ...s, preloadHeight: Number(value) }))} />
   <button title="GPU preload preset: 540p frame banks, shared 8 GiB cap, 24 FPS Timing output." onclick={() => timingSettings.update(s => ({ ...s, preloadHeight: 540, budgetGiB: 8, outputFps: 24 }))}>LAPTOP · 540p</button>
   <TimingFooterMenu label="GPU CAPACITY" value={$timingSettings.budgetGiB} options={TIMING_BUDGET_OPTIONS.map(gb => ({value:gb,label:`${gb} GiB`}))} onchange={value => timingSettings.update(s => ({ ...s, budgetGiB: Number(value) }))} />
 </footer>

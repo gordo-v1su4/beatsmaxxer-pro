@@ -513,23 +513,21 @@ function syncControlledVideos(
 ) {
   const live = audioEngine.getLiveScheduleFrame();
   const timeSamplerSlot = assignments.find(({ moduleId }) => moduleId === 'timesampler')?.slotId;
-  if (timeSamplerSlot) {
-    const sources:SamplerFrameSource[]=[];
-    const current=get(videoLayers)[timeSamplerSlot];
-    if(current)sources.push(current);
+  {
+    const sources:SamplerFrameSource[]=Object.values(get(videoLayers)).filter((s):s is NonNullable<typeof s>=>!!s);
     const replay=get(arrangementMode)==='play';
     for(const section of get(arrangement)) {
-      const bank=replay?section.deckSnapshot?.bank??section.bank:section.bank;
-      const top=bank?.top.indexOf('timesampler')??-1, bottom=bank?.bottom.indexOf('timesampler')??-1;
-      const slot=top>=0?`top-${top}`:bottom>=0?`bottom-${bottom}`:null;
       const scene=replay?section.deckSnapshot?.scene??section.scene:section.scene??section.deckSnapshot?.scene;
-      const source=slot?scene?.slots[slot]:null;
-      if(source)sources.push(source);
+      for(const source of Object.values(scene?.slots??{}))if(source)sources.push(source);
     }
     const settings=get(timingSettings);
     performTimeSamplerFrames.update(webGpuEngine.getDevice(),sources,settings.preloadHeight,
-      settings.budgetGiB*2**30-get(timingCacheCapacity).usedBytes);
-  } else if(performTimeSamplerFrames.active)performTimeSamplerFrames.dispose();
+      settings.budgetGiB*2**30);
+    for(const {slotId} of assignments) {
+      performTimeSamplerFrames.select(slotId,get(videoLayers)[slotId]??null,frame.positionSeconds);
+      videoPool.get(slotId)?.pause();
+    }
+  }
   if (timeSamplerSlot && live?.timeSampler) {
     const ts = live.timeSampler;
     const seconds=timeSamplerVideoTarget(frame,ts.sourceTimestampSeconds);
@@ -538,13 +536,6 @@ function syncControlledVideos(
       const video=videoPool.get(timeSamplerSlot);
       if(video&&!video.paused)video.pause();
     }
-    else videoPool.syncControlledModule(
-      timeSamplerSlot,
-      seconds,
-      ts.targetPlaybackRate,
-      frame,
-      ts.jumpGeneration
-    );
   }
 
   const speedRampSlot = assignments.find(({ moduleId }) => moduleId === 'speedramp')?.slotId;
@@ -558,7 +549,7 @@ function syncControlledVideos(
     );
     speedRampSourceState = mapped.state;
     const rate = mapped.rate;
-    videoPool.syncControlledModule(speedRampSlot, mapped.targetSeconds, mapped.rate, frame);
+    performTimeSamplerFrames.select(speedRampSlot,get(videoLayers)[speedRampSlot]??null,mapped.targetSeconds);
     // hand the shader the rate it cannot derive (bezier solve lives in JS), plus
     // the cycle phase, so streaking/chroma track the real speed
     const cycleBeats = SPEEDRAMP_CYCLE_BEATS[
@@ -702,8 +693,8 @@ export function startAppLoop() {
 
     // A bank replacement arrives decoded. Preserve that first image before
     // free-running or effect-controlled synchronization starts its first seek.
-    webGpuEngine.primeVideoFrames(RACK_SLOT_IDS);
     const timing = get(playbackWorkspace) === 'timing';
+    if(timing)webGpuEngine.primeVideoFrames(RACK_SLOT_IDS);
     timingRuntime.setActive(timing, webGpuEngine.getDevice());
     if(timing && performTimeSamplerFrames.active)performTimeSamplerFrames.dispose();
     if (timing) webGpuEngine.setTimingTextures(timingRuntime.textureFor, get(timingSettings).outputFps);
@@ -746,12 +737,8 @@ export function startAppLoop() {
     );
     liveOnsetStutterState = tapdelay.liveState;
 
-    if (audioEngine.isRhythmReady()) {
-      syncControlledVideos(assignments, params, frame);
-      getVideoSourcePort().tick(frame);
-    } else {
-      getVideoSourcePort().tick(false);
-    }
+    syncControlledVideos(assignments, params, frame);
+    getVideoSourcePort().tick(false);
     const layers = get(videoLayers);
     const triggerAges: Record<string, number> = {};
     for (const id of moduleIds) {

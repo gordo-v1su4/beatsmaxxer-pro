@@ -82,7 +82,8 @@ export async function loadCompleteDemo(workspace: 'perform' | 'timing' = 'perfor
     const timing = parseTimingSettings(null);
     // All ten originals also appear in Ramp slots across the two banks.
     // Keep their 96 FPS frame cache within an 8 GiB demo budget.
-    timing.preloadHeight = 270; timing.budgetGiB = 8; timing.outputFps = 24;
+    timing.preloadHeight = workspace === 'perform' ? 720 : 270;
+    timing.budgetGiB = workspace === 'perform' ? 12 : 8; timing.outputFps = 24;
     timing.trigger = { ...timing.trigger, source: 'midi', channel: 'all', threshold: 0, density: 65, rampChance: 40, repeatStyle: 'energy', gapSeconds: .18, seed: 42 };
     timingSettings.set(timing);
     await loadTimingBundle(analysis, midi, song);
