@@ -76,6 +76,7 @@ export class ResidentFrameBank {
   private consumers=new Map<string,(typeof this.outputs)[number]>();
   private input: Input | null = null;
   private stopped = false;
+  private cancellation = new AbortController();
   private loading = false;
   private ready = false;
   private bytes = 0;
@@ -118,11 +119,11 @@ export class ResidentFrameBank {
     this.device.pushErrorScope('out-of-memory');
     let errorScopeOpen = true;
     try {
-      const track = await input.getPrimaryVideoTrack();
+      const track = await this.untilDisposed(input.getPrimaryVideoTrack());
       if (!track) throw new Error('The selected media has no video track');
-      const [width, height, duration, packets] = await Promise.all([
+      const [width, height, duration, packets] = await this.untilDisposed(Promise.all([
         track.getDisplayWidth(), track.getDisplayHeight(), track.computeDuration(), track.computePacketStats()
-      ]);
+      ]));
       if (this.stopped) throw new Error('Frame-bank loading cancelled');
       if (!Number.isFinite(duration) || duration <= 0 || !Number.isSafeInteger(packets.packetCount) || packets.packetCount <= 0) throw new Error('Video has no finite frames');
       if (Math.max(width, height) > this.device.limits.maxTextureDimension2D) throw new Error('Video dimensions exceed the GPU texture limit');
@@ -233,8 +234,22 @@ export class ResidentFrameBank {
     this.bytes = 0;
   }
 
+  /** Disposing a demuxer need not settle its outstanding metadata promises. */
+  private untilDisposed<T>(pending: Promise<T>): Promise<T> {
+    const signal=this.cancellation.signal;
+    return new Promise((resolve,reject)=>{
+      const abort=()=>reject(new Error('Frame-bank loading cancelled'));
+      if(signal.aborted){pending.catch(()=>{});abort();return;}
+      signal.addEventListener('abort',abort,{once:true});
+      pending.then(value=>{signal.removeEventListener('abort',abort);resolve(value);},error=>{
+        signal.removeEventListener('abort',abort);reject(error);
+      });
+    });
+  }
+
   dispose() {
     this.stopped = true;
+    this.cancellation.abort();
     this.input?.dispose();
     this.releaseFrames();
   }

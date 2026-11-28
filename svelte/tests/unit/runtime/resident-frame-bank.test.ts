@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const media = vi.hoisted(() => ({
   dispose: vi.fn(), close: vi.fn(), frameClose: vi.fn(),
-  count: 3, width: 16, height: 9, failAfter: -1, onSample: null as null | (() => void)
+  count: 3, width: 16, height: 9, failAfter: -1, onSample: null as null | (() => void),
+  blockedMetadata: null as Promise<never>|null
 }));
 vi.mock('mediabunny', () => ({
   ALL_FORMATS: [], BlobSource: class { constructor(public data: Blob) {} },
@@ -10,6 +11,7 @@ vi.mock('mediabunny', () => ({
   Input: class {
     dispose = media.dispose;
     async getPrimaryVideoTrack() {
+      if(media.blockedMetadata)return media.blockedMetadata;
       return { getDisplayWidth: async () => media.width, getDisplayHeight: async () => media.height,
         computeDuration: async () => media.count / 96,
         computePacketStats: async () => ({ packetCount: media.count, averagePacketRate: 96 }) };
@@ -45,11 +47,26 @@ function device() {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks(); media.count = 3; media.failAfter = -1; media.onSample = null;
+  vi.clearAllMocks(); media.count = 3; media.failAfter = -1; media.onSample = null;media.blockedMetadata=null;
   vi.stubGlobal('GPUTextureUsage', { COPY_SRC:1,TEXTURE_BINDING: 4, COPY_DST: 2, RENDER_ATTACHMENT: 16 });
 });
 
 describe('resident production bank', () => {
+  it('releases the shared loader queue when cancelled during unresolved metadata',async()=>{
+    const d=device(),budget=new ResidentMemoryBudget(100000);
+    media.blockedMetadata=new Promise<never>(()=>{});
+    const first=new ResidentFrameBank(d.gpu,budget),second=new ResidentFrameBank(d.gpu,budget);
+    const loading=first.load('https://example.test/cancelled.mp4');
+    const rejected=expect(loading).rejects.toThrow('cancelled');
+    await vi.waitFor(()=>expect(d.raw.pushErrorScope).toHaveBeenCalledOnce());
+    first.dispose();media.blockedMetadata=null;
+    let ready=false;
+    const replacement=second.load('https://example.test/replacement.mp4').then(()=>{ready=true;});
+    await vi.waitFor(()=>expect(ready).toBe(true),{timeout:200});
+    await rejected;await replacement;
+    expect(d.raw.popErrorScope).toHaveBeenCalledTimes(2);
+    expect(second.stats.ready).toBe(true);second.dispose();expect(budget.used).toBe(0);
+  });
   it('serializes upload error scopes across independent banks on the same GPU device', async () => {
     const d = device(), budget = new ResidentMemoryBudget(100000);
     let finish!:()=>void, depth=0, peak=0;
