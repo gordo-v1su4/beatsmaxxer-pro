@@ -1,6 +1,18 @@
 # Agent continuity — where to pick up
 
-**Last updated:** 2026-09-07 (WebGPU sprint landed; arrangement deferred)  
+## Ticket progression
+
+Use the GitHub Wayfinder map for child tickets, native blockers, and decisions. Link the matching Linear sprint cards to their GitHub issues and keep both current. The [WebGPU research and cinematic effects map](https://github.com/gordo-v1su4/beatsmaxxer-pro/issues/57) starts with repository reconciliation and the current-main baseline.
+
+1. Read the live map, ticket, blockers, and comments. Pick the first unblocked ticket and claim it. State the ticket, evidence required, and branch or workspace before starting.
+2. Use one primary writer and a fresh context per implementation ticket. Run approved independent research in parallel with separate contexts and artifacts. Give runtime benchmarks exclusive control of the browser and GPU on each test machine.
+3. Verify each criterion at its actual boundary. Record the outcome and evidence on the ticket, close it, read back the tracker state, and run the ticket-execution boundary checker. Update the linked Linear card when the corresponding criteria change.
+4. Advance to the next approved unblocked ticket. If it needs a fresh context, provide the issue, base commit, scope, and checks in the handoff. Ask for input at a product decision, visual feedback gate, or scope change. When blocked, record the reason and continue approved work with no dependency on it.
+
+Before implementation, verify that main contains the required preceding work and the checkout is clean. Branch from current main, use the repository's review workflow, and verify the exact merged revision.
+
+**Historical sprint snapshot:** 2026-09-07 (WebGPU sprint landed and arrangement was deferred)
+
 **Read this first** when using Matt Pocock skills on this repo.
 
 Also read root [`CONTEXT.md`](../../CONTEXT.md) for glossary, three-platform model, and product north star.

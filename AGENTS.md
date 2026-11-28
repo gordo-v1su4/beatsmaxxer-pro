@@ -87,6 +87,7 @@ Single-context layout: root [`CONTEXT.md`](./CONTEXT.md) (glossary, three platfo
 ### Continuity (read before multi-session work)
 
 Active research lane, done/not-done, and skill routing: [`docs/agents/continuity.md`](./docs/agents/continuity.md).
+For an approved multi-ticket effort, use the [ticket progression](./docs/agents/continuity.md#ticket-progression) to claim, verify, and advance through the work.
 
 ### Linear (sprint board)
 
