@@ -1498,6 +1498,9 @@ export function installBmxQaHook() {
         audioTimeline.publishFrame();
         timeSamplerSourceSeconds = audioEngine.getLiveScheduleFrame()?.timeSampler.sourceTimestampSeconds;
       }
+        // Priming can render the stopped frame itself. Invalidate PGM again so
+        // the observation below can prove consumption of its published frame.
+        webGpuEngine.setPgmLiveModule(moduleId, sourceId);
       const expectedMediaTimeSeconds = visualProofExpectedMediaTime(
         moduleId,
         targetSeconds,
