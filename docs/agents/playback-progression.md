@@ -55,4 +55,3 @@ A pending product/listening decision holds the current ticket without a completi
 The version 2 read-only probe `653658c26e91ecdf7fdd7e9298a28fcb` verifies durable wait/signal, live GitHub reading and real T3 thread-state RPC calls. Production is waiting at #24. Actual #24 → #25 closure and agent launch remain untested until legitimate completion; no fake receipt or listening approval may test that boundary.
 
 An explicit user stop or a pending owner product/listening decision holds the sequence at the current ticket. Completion of this sequence ends automatic continuation.
-
