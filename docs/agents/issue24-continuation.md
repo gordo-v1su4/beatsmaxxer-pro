@@ -1,5 +1,7 @@
 # Issue 24 context rollover — 2026-11-28
 
+Current continuation: read `issue24-current.md` first. The sections below are historical evidence to consult only for a specific question.
+
 ## Current context 5 handoff — start here
 
 The owner explicitly authorized pausing context 4 and transferring the same unfinished #24 to a fresh thread in this existing checkout. Context 4's goal is **paused**, zero background tasks, and `automaticResumeReleased=true` was verified. Its app work has stopped. The owner also gave standing authorization for future context handoffs: pause, create/verify the fresh thread, transfer the full goal, and release the old thread without asking again. Do not falsely complete unfinished work to clear a goal.
