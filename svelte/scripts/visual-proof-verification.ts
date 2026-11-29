@@ -1,5 +1,5 @@
 import { readdir, readFile, stat } from 'node:fs/promises';
-import { resolve, relative, sep } from 'node:path';
+import { resolve, relative, sep, isAbsolute } from 'node:path';
 import { inflateSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
@@ -205,9 +205,18 @@ function ffprobe(path: string): Promise<Record<string, any>> {
 }
 
 /** Hashes and probes the immutable, repo-local media used by the headed proof. */
+export function resolveProofMediaPath(relativePath: string, root = process.cwd()): string {
+  const logical = resolve(root, relativePath);
+  const within = relative(resolve(root, '../test_media'), logical);
+  if (process.env.TEST_MEDIA_ROOT && !isAbsolute(within) && within !== '..' && !within.startsWith(`..${sep}`)) {
+    return resolve(process.env.TEST_MEDIA_ROOT, within);
+  }
+  return logical;
+}
+
 export async function realMediaFileMetadata(relativePaths: string[], root = process.cwd()): Promise<RealMediaFileMetadata[]> {
   return Promise.all(relativePaths.map(async (relativePath) => {
-    const absolutePath = resolve(root, relativePath);
+    const absolutePath = resolveProofMediaPath(relativePath, root);
     const [bytes, probe] = await Promise.all([readFile(absolutePath), ffprobe(absolutePath)]);
     const streams = Array.isArray(probe.streams) ? probe.streams as Array<Record<string, unknown>> : [];
     const video = streams.find((stream) =>

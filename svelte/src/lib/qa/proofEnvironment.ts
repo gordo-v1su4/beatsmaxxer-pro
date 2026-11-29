@@ -11,14 +11,15 @@ export interface ResolvedProofEnvironment {
 }
 
 /** Derive shell/backend provenance from runtime + the active video source port. */
-export function resolveProofEnvironment(options?: { releaseEvidence?: boolean }): ResolvedProofEnvironment {
+export function resolveProofEnvironment(options?: { releaseEvidence?: boolean; samplePath?: string }): ResolvedProofEnvironment {
   const runtime = detectRuntime();
   const shellKind: ProofShellKind = runtime === 'tauri' ? 'tauri-desktop' : 'browser';
   const port = getVideoSourcePort();
+  const resident = options?.samplePath === 'resident-frame-bank';
   return {
     shellKind,
-    sourceBackend: 'html-video',
-    frameProducer: 'HTMLVideoElement.copyExternalImageToTexture',
+    sourceBackend: resident ? 'resident-frame-bank' : 'html-video',
+    frameProducer: resident ? 'ResidentFrameBank.ownedTexture' : 'HTMLVideoElement.copyExternalImageToTexture',
     releaseEvidence: options?.releaseEvidence ?? true,
     videoSourceKind: port.kind
   };

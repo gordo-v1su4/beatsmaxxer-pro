@@ -308,6 +308,18 @@ export function installBmxQaHook() {
     },
     async prepareEightVideoBenchmark(timeoutMs = 60_000) {
       const slots = rackSlotEntries();
+      if (get(playbackWorkspace) === 'perform') {
+        const deadline = performance.now() + timeoutMs;
+        while (performance.now() < deadline) {
+          const assets = performTimeSamplerFrames.diagnostics.assets;
+          if (assets.length && assets.every(asset => asset.ready && !asset.loading && !asset.error) &&
+            slots.every(({canvasId}) => performTimeSamplerFrames.textureFor(canvasId,get(videoLayers)[canvasId]??null))) {
+            return this.eightVideoSnapshot();
+          }
+          await new Promise(resolve => setTimeout(resolve,100));
+        }
+        throw new Error('Timed out preparing all resident Perform clips');
+      }
       if (slots.length !== 8) throw new Error(`Eight-video benchmark requires exactly 8 rack slots; found ${slots.length}`);
       const deadline = performance.now() + timeoutMs;
       while (performance.now() < deadline) {
@@ -319,6 +331,10 @@ export function installBmxQaHook() {
       if (!audioEngine.getState().playing) await audioEngine.start();
       videoPool.tick(audioTimeline.getLastFrame() ?? true);
       return this.eightVideoSnapshot();
+    },
+    configureResidentBenchmark() {
+      timingSettings.update(settings => ({...settings,preloadHeight:720,budgetGiB:20,performRemapping:false}));
+      moduleParams.update(params => Object.fromEntries(Object.entries(params).map(([id,value]) => [id,{...value,mix:0}])));
     },
     performSamplerSnapshot() { return performTimeSamplerFrames.diagnostics; },
     upcomingSceneSnapshot() { return mediaRuntime.upcomingSceneSnapshot; },
@@ -333,6 +349,8 @@ export function installBmxQaHook() {
         const canvasId = index < top.length ? `top-${index}` : `bottom-${index - top.length}`;
         const video = videoPool.get(canvasId);
         if (!video) throw new Error(`Eight-video rack slot has no HTMLVideoElement: ${canvasId}`);
+        const owned = get(playbackWorkspace) === 'perform'
+          ? performTimeSamplerFrames.textureFor(canvasId,layers[canvasId]??null) : null;
         const render = diagnostics[canvasId] as {
           source?: string | null; externalTextureImported?: boolean; externalTextureBound?: boolean;
           cachedTextureUploaded?: boolean; cachedTextureBound?: boolean; samplePath?: string; frameId?: number | null;
@@ -352,6 +370,7 @@ export function installBmxQaHook() {
         return {
           moduleId,
           canvasId,
+          ownedFrame: owned ? {frameId:owned.frameId,pts:owned.pts,width:owned.width,height:owned.height} : undefined,
           fileName: layers[canvasId]?.name ?? '',
           elementIdentity: eightVideoIdentity(video),
           currentSrc: video.currentSrc,
@@ -382,6 +401,7 @@ export function installBmxQaHook() {
         };
       });
       return {
+        resident: get(playbackWorkspace) === 'perform' ? performTimeSamplerFrames.diagnostics : undefined,
         decoderCount: rackSlotEntries().filter(({ canvasId }) => !!videoPool.get(canvasId)).length,
         documentVideoCount: document.querySelectorAll('video').length,
         timelineGeneration: frame.generation,
@@ -518,12 +538,16 @@ export function installBmxQaHook() {
       await new Promise((resolve) => setTimeout(resolve, settleMs));
       const render = webGpuEngine.getRenderDiagnostics().pgm as {
         sourceId?: string;
+        sourceFrameId?:number|null;
         source?: string | null; externalTextureImported?: boolean; externalTextureBound?: boolean;
         cachedTextureUploaded?: boolean; cachedTextureBound?: boolean; samplePath?: string;
       } | undefined;
       const rendererVideo = render?.sourceId ? videoPool.get(render.sourceId) : undefined;
+      const owned=selectedCanvasId?performTimeSamplerFrames.textureFor(selectedCanvasId,get(videoLayers)[selectedCanvasId]??null):null;
       return {
         moduleId,
+        selectedOwnedFrameId:owned?.frameId,
+        pgmOwnedFrameId:render?.sourceFrameId,
         decoderCount: rackSlotEntries().filter(({ canvasId }) => !!videoPool.get(canvasId)).length,
         documentVideoCount: document.querySelectorAll('video').length,
         selectedElementIdentity: eightVideoIdentity(selected),
@@ -543,6 +567,7 @@ export function installBmxQaHook() {
       const state = audioEngine.getState();
       return {
         ...audioEngine.getProofPlaybackDiagnostics(),
+        transportSeconds: audioTimeline.getLastFrame()?.positionSeconds ?? 0,
         bpm: state.bpm,
         analysisStatus: state.analysisStatus,
         analysisConfidence: state.analysisConfidence

@@ -6,10 +6,11 @@ export const PROOF_MAX_FUTURE_SKEW_MS = 5 * 60 * 1_000;
 export const REDLINE_EXPECTED_BPM = 125;
 
 export type ProofShellKind = 'browser' | 'pwa' | 'tauri-desktop' | 'tauri-mobile';
-export type ProofSourceBackend = 'html-video' | 'test-synthetic' | 'unsupported';
+export type ProofSourceBackend = 'html-video' | 'resident-frame-bank' | 'test-synthetic' | 'unsupported';
 export type ProofCapabilityStatus = 'not-tested' | 'unsupported' | 'failed' | 'passed';
 export type ProofFrameProducer =
   | 'HTMLVideoElement.copyExternalImageToTexture'
+  | 'ResidentFrameBank.ownedTexture'
   | 'test-synthetic'
   | 'unsupported';
 
@@ -159,7 +160,7 @@ export function validateArtifactProvenance(
   const environment = provenance.environment;
   fail(!environment || !['browser', 'pwa', 'tauri-desktop', 'tauri-mobile'].includes(environment.shellKind),
     'shell provenance is missing or invalid');
-  fail(!environment || !['html-video', 'test-synthetic', 'unsupported'].includes(environment.sourceBackend),
+  fail(!environment || !['html-video', 'resident-frame-bank', 'test-synthetic', 'unsupported'].includes(environment.sourceBackend),
     'source-backend provenance is missing or invalid');
   fail(!environment?.releaseEvidence, 'artifact is not marked as release evidence');
   const placeholderIdentity = /^(?:unknown|unavailable|none|null|n\/a)$/i;
@@ -177,6 +178,12 @@ export function validateArtifactProvenance(
   'shell/source-backend frame producer mismatch');
   fail(environment?.sourceBackend !== 'html-video' &&
     environment?.frameProducer === 'HTMLVideoElement.copyExternalImageToTexture',
+  'shell/source-backend frame producer mismatch');
+  fail(environment?.sourceBackend === 'resident-frame-bank' &&
+    environment.frameProducer !== 'ResidentFrameBank.ownedTexture',
+  'shell/source-backend frame producer mismatch');
+  fail(environment?.sourceBackend !== 'resident-frame-bank' &&
+    environment?.frameProducer === 'ResidentFrameBank.ownedTexture',
   'shell/source-backend frame producer mismatch');
   fail(environment?.webgpuAvailable !== true, 'WebGPU is false or unavailable in captured provenance');
 

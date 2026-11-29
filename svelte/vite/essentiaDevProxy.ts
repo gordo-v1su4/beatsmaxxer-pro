@@ -1,4 +1,4 @@
-import type { Plugin } from 'vite';
+import type { Plugin, ViteDevServer } from 'vite';
 import {
 	analysisProxyConfigFromEnv,
 	proxyAnalysisRequest,
@@ -26,9 +26,7 @@ export function essentiaDevProxyPlugin(
 	gate: AccessGateConfig = accessGateConfigFromEnv(process.env),
 	mediaGateway: MediaGatewayConfig = mediaGatewayConfigFromEnv(process.env),
 ): Plugin {
-	return {
-		name: 'essentia-dev-proxy',
-		configureServer(server) {
+  const configure = (server: Pick<ViteDevServer, 'middlewares'>) => {
       server.middlewares.use('/__api/media', async(req,res)=>{
         const url=new URL(req.url||'/', 'http://127.0.0.1');
         await handleMediaProxy(req,res,url.pathname.replace(/^\/+/,''));
@@ -91,8 +89,10 @@ export function essentiaDevProxyPlugin(
 					req.off('aborted', onAborted);
 				}
 			});
-		}
-	};
+  };
+  // A static production preview still needs the same local API boundary for
+  // consented release QA. Reuse its guards and handlers; never ship secrets.
+  return { name: 'essentia-dev-proxy', configureServer: configure, configurePreviewServer: configure };
 }
 
 export { analysisProxyConfigFromEnv };

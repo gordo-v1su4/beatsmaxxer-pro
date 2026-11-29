@@ -46,6 +46,17 @@ function validProvenance(): ArtifactProvenance {
 }
 
 describe('shared release-proof artifact provenance', () => {
+  test('accepts resident provenance only when every producer agrees with its backend', () => {
+    const proof=validProvenance();
+    proof.environment.sourceBackend='resident-frame-bank';
+    proof.environment.frameProducer='ResidentFrameBank.ownedTexture';
+    for(const sample of proof.contentIntegrity.primarySamples){
+      sample.sourceBackend='resident-frame-bank';sample.frameProducer='ResidentFrameBank.ownedTexture';
+    }
+    expect(validateArtifactProvenance(proof)).toEqual([]);
+    proof.environment.frameProducer='HTMLVideoElement.copyExternalImageToTexture';
+    expect(validateArtifactProvenance(proof)).toContain('shell/source-backend frame producer mismatch');
+  });
   test('accepts a current production browser HTML-video proof', () => {
     expect(validateArtifactProvenance(validProvenance())).toEqual([]);
   });

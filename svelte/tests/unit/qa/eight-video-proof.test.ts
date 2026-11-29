@@ -4,8 +4,8 @@ import { PREVIEW_TARGET_FPS } from '$lib/platform/desktopPerformance';
 import { createArtifactProvenance } from '$lib/qa/artifactProvenance';
 import { REDLINE_AUDIO_NAME, REDLINE_AUDIO_SOURCE_PATH, REDLINE_VIDEO_NAMES, REDLINE_VIDEO_SOURCE_PATHS } from '$lib/qa/redlineProofMedia';
 
-function report(): EightVideoProofReport {
-  const slots = Array.from({ length: 8 }, (_, index) => ({
+function report(count=8): EightVideoProofReport {
+  const slots = Array.from({ length: count }, (_, index) => ({
     moduleId: `module-${index}`, fileName: REDLINE_VIDEO_NAMES[index]!, elementIdentity: `element-${index}`,
     currentSrc: `blob:video-${index}`, readyState: 4, paused: false, currentTime: 1,
     videoWidth: 1920, videoHeight: 1080, duration: 10, totalVideoFrames: 30, droppedVideoFrames: 0,
@@ -14,11 +14,11 @@ function report(): EightVideoProofReport {
       renderCount: 100, skippedRenderCount: 0, targetFps: PREVIEW_TARGET_FPS, frameIntervalMs: 42 }
   }));
   const baselineSlots = slots.map((slot, index) => ({
-    canvasId: index < 4 ? `top-${index}` : `bottom-${index - 4}`,
+    canvasId: index < count/2 ? `top-${index}` : `bottom-${index - count/2}`,
     canvasIdentity: `canvas-${index}`,
     elementIdentity: slot.elementIdentity,
     currentSrc: slot.currentSrc,
-    sourceId: index < 4 ? `top-${index}` : `bottom-${index - 4}`
+    sourceId: index < count/2 ? `top-${index}` : `bottom-${index - count/2}`
   }));
   const catalog = [
     { moduleId: 'transition', row: 'top' as const, shaderKey: 'transition', effectMode: 1 },
@@ -26,22 +26,22 @@ function report(): EightVideoProofReport {
   ];
   const swapSlots = (activeModuleId: string, effectMode: number, frame: number) => baselineSlots.map((base, index) => ({
     ...base,
-    moduleId: index === 0 || index === 4 ? activeModuleId : index < 4 ? 'transition' : 'punch',
+    moduleId: index === 0 || index === 4 ? activeModuleId : index < count/2 ? 'transition' : 'punch',
     currentTime: frame,
     totalVideoFrames: 100 + frame,
     driftSeconds: 0.02,
     renderCount: 200 + frame,
     bindingId: base.canvasId,
-    renderedModuleId: index === 0 || index === 4 ? activeModuleId : index < 4 ? 'transition' : 'punch',
+    renderedModuleId: index === 0 || index === 4 ? activeModuleId : index < count/2 ? 'transition' : 'punch',
     renderedSourceId: base.sourceId,
-    effectMode: index === 0 || index === 4 ? effectMode : index < 4 ? 1 : 5,
+    effectMode: index === 0 || index === 4 ? effectMode : index < count/2 ? 1 : 5,
     rendererSource: base.currentSrc,
     samplePath: 'external-texture',
     cachedTextureBound: false
   }));
   const hotSwap: EightVideoProofReport['hotSwap'] = {
     mutationPath: 'assignModuleToSlot', catalog,
-    baseline: { decoderCount: 8, documentVideoCount: 8, timelineGeneration: 4, slots: baselineSlots },
+    baseline: { decoderCount: count, documentVideoCount: count, timelineGeneration: 4, slots: baselineSlots },
     steps: catalog.map((item, index) => {
       const row = item.row === 'top' ? 'top' as const : 'bottom' as const;
       const slotIndex = item.row === 'top' ? 0 : 0;
@@ -51,8 +51,8 @@ function report(): EightVideoProofReport {
         samples: Array.from({ length: 31 }, (_, frameIndex) => ({
           phase: frameIndex === 0 ? 'before' as const : 'settle' as const,
           elapsedMs: frameIndex * 40,
-          decoderCount: 8,
-          documentVideoCount: 8,
+          decoderCount: count,
+          documentVideoCount: count,
           timelineGeneration: 4,
           timelineFrameId: 10 + index * 40 + frameIndex,
           transportSeconds: 10 + index * 2 + frameIndex * 0.04,
@@ -61,18 +61,18 @@ function report(): EightVideoProofReport {
         screenshot: { path: `${item.moduleId}.png`, sha256: item.moduleId.repeat(8), nonBlackPixelRatio: 0.5 },
         pgm: { selectedCanvasId, selectedElementIdentity: selected.elementIdentity, pgmElementIdentity: selected.elementIdentity,
           selectedCurrentSrc: selected.currentSrc, rendererSource: selected.currentSrc, rendererSourceId: selectedCanvasId,
-          decoderCount: 8, documentVideoCount: 8 }
+          decoderCount: count, documentVideoCount: count }
       };
     })
   };
   const fixtures = [
-    ...Array.from({ length: 8 }, (_, index) => ({ relativePath: REDLINE_VIDEO_SOURCE_PATHS[index]!, name: REDLINE_VIDEO_NAMES[index]!,
-      size: 1000, sha256: String(index + 1).repeat(64), durationSeconds: 10, width: 1920, height: 1080, codecs: ['h264'], formatName: 'mp4' })),
+    ...Array.from({ length: count }, (_, index) => ({ relativePath: REDLINE_VIDEO_SOURCE_PATHS[index]!, name: REDLINE_VIDEO_NAMES[index]!,
+      size: 1000, sha256: (index+1).toString(16).repeat(64), durationSeconds: 10, width: 1920, height: 1080, codecs: ['h264'], formatName: 'mp4' })),
     { relativePath: REDLINE_AUDIO_SOURCE_PATH, name: REDLINE_AUDIO_NAME, size: 1000,
       sha256: 'f'.repeat(64), durationSeconds: 200, width: null, height: null, codecs: ['pcm_s24le'], formatName: 'wav' }
   ];
   const samples: EightVideoProofReport['samples'] = Array.from({ length: 31 }, (_, sampleIndex) => ({
-    elapsedMs: sampleIndex * 1_000, decoderCount: 8, documentVideoCount: 8,
+    elapsedMs: sampleIndex * 1_000, decoderCount: count, documentVideoCount: count,
     timelineGeneration: 4, timelineFrameId: sampleIndex * 30 + 1, transportSeconds: sampleIndex + 1, maxDriftSeconds: 0.03,
     slots: slots.map((slot) => ({ ...slot, currentTime: (slot.currentTime + sampleIndex) % slot.duration,
       totalVideoFrames: 30 + sampleIndex * 30, render: { ...slot.render, frameId: sampleIndex * 30 + 1,
@@ -80,7 +80,7 @@ function report(): EightVideoProofReport {
   }));
   const screenshots: EightVideoProofReport['screenshots'] = slots.map((slot, index) => ({
     moduleId: slot.moduleId, firstPath: `first-${index}.png`, secondPath: `second-${index}.png`,
-    firstSha256: 'a'.repeat(63) + index, secondSha256: String(index + 1).repeat(64), firstNonBlackPixelRatio: 0.7,
+    firstSha256: 'a'.repeat(63) + index.toString(16), secondSha256: (index+1).toString(16).repeat(64), firstNonBlackPixelRatio: 0.7,
     secondNonBlackPixelRatio: 0.7, pixelMotionRatio: 0.2
   }));
   const lastSlots = samples.at(-1)!.slots;
@@ -101,8 +101,8 @@ function report(): EightVideoProofReport {
     },
     capabilities: { webgpu: 'passed', mediaAdvance: 'passed', bpmMatch: 'passed', primarySamples: 'passed', contentIntegrity: 'passed' },
     contentIntegrity: {
-      algorithm: 'sha256', requiredPrimarySampleCount: 8,
-      assets: fixtures.slice(0, 8).map((fixture) => ({ name: fixture.name, sha256: fixture.sha256, size: fixture.size })),
+      algorithm: 'sha256', requiredPrimarySampleCount: count,
+      assets: fixtures.slice(0, count).map((fixture) => ({ name: fixture.name, sha256: fixture.sha256, size: fixture.size })),
       primarySamples: lastSlots.map((slot, index) => ({
         assetName: slot.fileName, assetSha256: fixtures[index]!.sha256, observedSource: slot.currentSrc,
         rendererSource: slot.render.source!, sourceBackend: 'html-video',
@@ -124,10 +124,10 @@ function report(): EightVideoProofReport {
       analysisStatus: 'ready', analysisConfidence: 0.9, bpm: 125,
       contextState: 'running', contextTimeDelta: 30, mediaTimeDelta: 30, mediaPaused: false, mediaMuted: false,
       volume: 0.72, rmsPeak: 0.1, amplitudePeak: 0.1 },
-    decoderCount: 8,
+    decoderCount: count,
     samples,
     screenshots,
-    pgmCuts: slots.map((slot) => ({ moduleId: slot.moduleId, decoderCount: 8, documentVideoCount: 8, selectedElementIdentity: slot.elementIdentity,
+    pgmCuts: slots.map((slot) => ({ moduleId: slot.moduleId, decoderCount: count, documentVideoCount: count, selectedElementIdentity: slot.elementIdentity,
       pgmElementIdentity: slot.elementIdentity, selectedSourceId: `slot-${slot.moduleId}`, rendererSourceId: `slot-${slot.moduleId}`,
       selectedCurrentSrc: slot.currentSrc, rendererSource: slot.currentSrc,
       externalTextureImported: true, externalTextureBound: true, cachedTextureUploaded: false,
@@ -139,7 +139,56 @@ function report(): EightVideoProofReport {
   };
 }
 
+
+function residentReport():EightVideoProofReport {
+  const value=report(12);
+  const assets=value.fixtures.filter(f=>f.width!==null).map(f=>({name:f.name,ready:true,loading:false,error:null,
+    width:1280,height:720,frames:240,bytes:1000,decodedFrames:240,uploadedFrames:240,decoderDisposed:true}));
+  const prepared={usedBytes:12000,limit:20000,assets};
+  value.resident={preparedWhilePlaying:false,prepared,afterStress:structuredClone(prepared)};
+  value.provenance.environment.sourceBackend='resident-frame-bank';
+  value.provenance.environment.frameProducer='ResidentFrameBank.ownedTexture';
+  for(const sample of value.samples){
+    sample.resident=structuredClone(prepared);
+    for(const slot of sample.slots){
+      slot.paused=true;slot.totalVideoFrames=0;
+      slot.ownedFrame={frameId:slot.render.frameId!,pts:slot.currentTime,width:1280,height:720};
+      slot.render={...slot.render,sourceFrameId:slot.ownedFrame.frameId,sourceFramePts:slot.ownedFrame.pts,
+        samplePath:'resident-frame-bank',externalTextureImported:false,externalTextureBound:false,cachedTextureBound:true};
+      slot.currentTime=0;slot.videoWidth=0;slot.videoHeight=0;
+    }
+  }
+  const last=value.samples.at(-1)!.slots;
+  for(const [i,sample] of value.provenance.contentIntegrity.primarySamples.entries()){
+    sample.sourceBackend='resident-frame-bank';sample.frameProducer='ResidentFrameBank.ownedTexture';
+    sample.sourceFrameId=last[i].render.sourceFrameId!;sample.sourceTimestampSeconds=last[i].render.sourceFramePts!;
+    sample.width=1280;sample.height=720;
+  }
+  for(const cut of value.pgmCuts){cut.samplePath='resident-frame-bank';cut.externalTextureImported=false;
+    cut.externalTextureBound=false;cut.cachedTextureBound=true;cut.selectedOwnedFrameId=123;cut.pgmOwnedFrameId=123;}
+  value.audio.sourceKind='decoded-buffer';value.audio.transportTimeDelta=31;value.audio.mediaPaused=true;value.audio.mediaTimeDelta=0;
+  value.hotSwap.resident=true;
+  for(const step of value.hotSwap.steps)for(const sample of step.samples)for(const slot of sample.slots){
+    slot.samplePath='resident-frame-bank';slot.cachedTextureBound=true;slot.totalVideoFrames=0;
+  }
+  return value;
+}
+
 describe('eight-video research benchmark gate', () => {
+  test('accepts twelve resident slots while their HTML videos stay paused and undecoded',()=>{
+    expect(evaluateEightVideoProof(residentReport())).toEqual({passed:true,blockers:[]});
+  });
+  test.each(['preload','decode','upload','budget','missing-frame','pgm','html-playing'])('rejects resident %s violations',fault=>{
+    const value=residentReport();
+    if(fault==='preload')value.resident!.preparedWhilePlaying=true;
+    if(fault==='decode')value.samples[4].resident!.assets[0].decodedFrames++;
+    if(fault==='upload')value.samples[4].resident!.assets[0].uploadedFrames++;
+    if(fault==='budget')value.samples[4].resident!.limit=1;
+    if(fault==='missing-frame')value.samples[4].slots[0].render.sourceFrameId=null;
+    if(fault==='pgm')value.pgmCuts[0].pgmOwnedFrameId=999;
+    if(fault==='html-playing')value.samples[4].slots[0].paused=false;
+    expect(evaluateEightVideoProof(value).passed).toBe(false);
+  });
   test('rejects autoplay-policy bypass in release evidence', () => {
     const value = report();
     value.environment.commandLine.push('--autoplay-policy=no-user-gesture-required');

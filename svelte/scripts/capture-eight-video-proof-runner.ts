@@ -1,8 +1,10 @@
 import { createHash } from 'node:crypto';
 import { mkdir, rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { RACK_SLOT_COUNT } from '../src/lib/modules/rackSlots.ts';
+import type { ResidentProofSnapshot } from '../src/lib/qa/residentProof.ts';
 import { dispatchVisibleButtonClick, evalPage, navigateAndReady, withChrome, type CdpSession } from './cdp.ts';
-import { computeVisualProofBuildDigest, computeVisualProofSourceDigest, parsePngMetrics, pixelDifferenceRatio, readProductionPreviewIdentity, realMediaFileMetadata } from './visual-proof-verification.ts';
+import { computeVisualProofBuildDigest, computeVisualProofSourceDigest, parsePngMetrics, pixelDifferenceRatio, readProductionPreviewIdentity, realMediaFileMetadata, resolveProofMediaPath } from './visual-proof-verification.ts';
 import {
   EIGHT_VIDEO_OBSERVATION_MS,
   EIGHT_VIDEO_WARMUP_MS,
@@ -35,7 +37,7 @@ if (process.env.PROOF_SERVER_KIND !== 'vite-production-preview' ||
 // fail-closed until the observer fields are populated from an actual result.
 
 type Snapshot = { decoderCount: number; documentVideoCount: number; timelineGeneration: number; timelineFrameId: number;
-  transportSeconds: number; maxDriftSeconds: number; slots: Array<any> };
+  transportSeconds: number; maxDriftSeconds: number; resident?:ResidentProofSnapshot; slots: Array<any> };
 
 const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 const status = (passed: boolean): ProofCapabilityStatus => passed ? 'passed' : 'failed';
@@ -98,7 +100,7 @@ async function setFiles(session: CdpSession, selector: string, files: string[]) 
   const document = await session.send('DOM.getDocument', { depth: -1, pierce: true }) as { root?: { nodeId?: number } };
   const node = await session.send('DOM.querySelector', { nodeId: document.root?.nodeId, selector }) as { nodeId?: number };
   if (!node.nodeId) throw new Error(`UI file input missing: ${selector}`);
-  await session.send('DOM.setFileInputFiles', { nodeId: node.nodeId, files: files.map((file) => resolve(file)) });
+  await session.send('DOM.setFileInputFiles', { nodeId: node.nodeId, files: files.map((file) => resolveProofMediaPath(file)) });
 }
 
 async function screenshotCanvas(session: CdpSession, canvasId: string, path: string) {
@@ -114,8 +116,8 @@ async function capture() {
   await rm(OUTPUT_DIR, { recursive: true, force: true });
   await mkdir(OUTPUT_DIR, { recursive: true });
   await mkdir(`${OUTPUT_DIR}/hot-swap`, { recursive: true });
-  const videoPaths = REDLINE_VIDEO_SOURCE_PATHS.slice(0, 8);
-  if (videoPaths.length !== 8) throw new Error(`Expected eight manifest-backed MP4s; found ${videoPaths.length}`);
+  const videoPaths = REDLINE_VIDEO_SOURCE_PATHS.slice(0, RACK_SLOT_COUNT);
+  if (videoPaths.length !== RACK_SLOT_COUNT) throw new Error(`Expected eight manifest-backed MP4s; found ${videoPaths.length}`);
   const fixturePaths = [...videoPaths, AUDIO_PATH];
   const [fixtures, sourceDigest, buildDigest, previewIdentity] = await Promise.all([
     realMediaFileMetadata(fixturePaths), computeVisualProofSourceDigest(), computeVisualProofBuildDigest(),
@@ -128,15 +130,18 @@ async function capture() {
     const version = await session.send('Browser.getVersion') as { product?: string; userAgent?: string };
     const command = await session.send('Browser.getBrowserCommandLine') as { arguments?: string[] };
 
+    await evalPage(session, 'window.__BMX_QA__?.configureResidentBenchmark?.()');
     await setFiles(session, '.topbar-shell input[type="file"][accept^="audio"]', [AUDIO_PATH]);
     await Bun.sleep(100);
     const analyzeClicked = await evalPage<boolean>(session, `(() => { const b = [...document.querySelectorAll('button')].find(b => b.textContent?.trim().toUpperCase() === 'ANALYZE'); if (!b) return false; b.click(); return true; })()`);
     if (!analyzeClicked) throw new Error('SONG -> ANALYZE choice was unavailable');
     await evalPage(session, `window.__BMX_QA__?.waitForAnalysis?.('ready', 90000)`, 95_000, 'wait for consented Essentia analysis');
     await setFiles(session, '.topbar-shell input[type="file"][multiple]', videoPaths);
+    const prepared=await evalPage<Snapshot>(session, 'window.__BMX_QA__?.prepareEightVideoBenchmark?.(120000)', 125_000, 'prepare all resident rack clips');
+    const preparationAudio=await evalPage<any>(session, 'window.__BMX_QA__?.realAudioSnapshot?.()');
+    if(!prepared?.resident)throw new Error('Resident preparation snapshot unavailable');
     await dispatchVisibleButtonClick(session, 'PLAY');
-    await evalPage(session, `window.__BMX_QA__?.waitForPlaying?.(10000)`, 15_000, 'observe visible PLAY transport start');
-    await evalPage(session, `window.__BMX_QA__?.prepareEightVideoBenchmark?.(60000)`, 70_000, 'prepare eight concurrent rack videos');
+    await evalPage(session, 'window.__BMX_QA__?.waitForPlaying?.(10000)', 15_000, 'observe visible PLAY transport start');
 
     await Bun.sleep(EIGHT_VIDEO_WARMUP_MS);
     const first = await evalPage<Snapshot>(session, 'window.__BMX_QA__?.eightVideoSnapshot?.()');
@@ -155,7 +160,7 @@ async function capture() {
       const snapshot = await evalPage<Snapshot>(session, 'window.__BMX_QA__?.eightVideoSnapshot?.()');
       const audio = await evalPage<any>(session, 'window.__BMX_QA__?.realAudioSnapshot?.()');
       if (!snapshot) throw new Error('Eight-video observation snapshot unavailable');
-      if (snapshot.timelineGeneration !== first.timelineGeneration || audio?.playing !== true || audio?.mediaPaused === true) {
+      if (snapshot.timelineGeneration !== first.timelineGeneration || audio?.playing !== true || (audio?.sourceKind!=='decoded-buffer' && audio?.mediaPaused === true)) {
         throw new Error(`Shared transport changed during observation: ${JSON.stringify({
           expectedGeneration: first.timelineGeneration,
           actualGeneration: snapshot.timelineGeneration,
@@ -169,7 +174,7 @@ async function capture() {
       samples.push({ elapsedMs: performance.now() - observationStart, decoderCount: snapshot.decoderCount,
         documentVideoCount: snapshot.documentVideoCount, timelineGeneration: snapshot.timelineGeneration,
         timelineFrameId: snapshot.timelineFrameId, transportSeconds: snapshot.transportSeconds,
-        maxDriftSeconds: snapshot.maxDriftSeconds, slots: snapshot.slots });
+        maxDriftSeconds: snapshot.maxDriftSeconds, resident:snapshot.resident, slots: snapshot.slots });
       await Bun.sleep(1_000);
     }
     const observationMs = performance.now() - observationStart;
@@ -178,7 +183,7 @@ async function capture() {
     if (!last) throw new Error('Final eight-video snapshot unavailable');
     samples.push({ elapsedMs: observationMs, decoderCount: last.decoderCount, documentVideoCount: last.documentVideoCount,
       timelineGeneration: last.timelineGeneration, timelineFrameId: last.timelineFrameId,
-      transportSeconds: last.transportSeconds, maxDriftSeconds: last.maxDriftSeconds, slots: last.slots });
+      transportSeconds: last.transportSeconds, maxDriftSeconds: last.maxDriftSeconds, resident:last.resident, slots: last.slots });
 
     const screenshots: EightVideoProofReport['screenshots'] = [];
     for (const slot of last.slots) {
@@ -223,7 +228,7 @@ async function capture() {
       await Bun.write(`${OUTPUT_DIR}/hot-swap/${String(index).padStart(2, '0')}-${item.moduleId}.json`, JSON.stringify(step, null, 2));
     }
     const hotSwap: CatalogHotSwapStressEvidence = {
-      mutationPath: 'assignModuleToSlot',
+      resident:true,mutationPath: 'assignModuleToSlot',
       catalog,
       baseline,
       steps: hotSwapSteps
@@ -247,24 +252,24 @@ async function capture() {
         assetSha256: fixture?.sha256 ?? '',
         observedSource: slot.currentSrc,
         rendererSource: slot.render?.source ?? '',
-        sourceBackend: 'html-video' as const,
-        frameProducer: 'HTMLVideoElement.copyExternalImageToTexture' as const,
-        sourceFrameId: slot.render?.frameId ?? 0,
-        sourceTimestampSeconds: slot.currentTime,
+        sourceBackend: 'resident-frame-bank' as const,
+        frameProducer: 'ResidentFrameBank.ownedTexture' as const,
+        sourceFrameId: slot.render?.sourceFrameId ?? 0,
+        sourceTimestampSeconds: slot.render?.sourceFramePts ?? -1,
         outputFrameSha256: screenshot?.secondSha256 ?? '',
-        width: slot.videoWidth,
-        height: slot.videoHeight
+        width: slot.ownedFrame?.width ?? 0,
+        height: slot.ownedFrame?.height ?? 0
       };
     });
     const videoFixtures = fixtures.filter((fixture) => fixture.width !== null);
     const mediaAdvanced = last.slots.every((slot: any) => {
       const initial = firstByModule.get(slot.moduleId) as any;
-      return initial && slot.totalVideoFrames > initial.totalVideoFrames;
+      return initial && slot.render.renderCount > initial.render.renderCount && slot.render.sourceFrameId !== initial.render.sourceFrameId;
     });
-    const contentIntegrityPassed = primarySamples.length === 8 && primarySamples.every((sample) =>
+    const contentIntegrityPassed = primarySamples.length === RACK_SLOT_COUNT && primarySamples.every((sample) =>
       /^[0-9a-f]{64}$/.test(sample.assetSha256) && /^[0-9a-f]{64}$/.test(sample.outputFrameSha256) &&
       sample.observedSource === sample.rendererSource && sample.sourceFrameId > 0);
-    const proofEnv = resolveProofEnvironment();
+    const proofEnv = resolveProofEnvironment({samplePath:last.slots[0]?.render?.samplePath});
     const artifactProvenance = createArtifactProvenance({
       captureId: crypto.randomUUID(),
       capturedAt,
@@ -299,23 +304,25 @@ async function capture() {
         webgpu: status(gpu?.deviceCreated === true),
         mediaAdvance: status(mediaAdvanced),
         bpmMatch: status(Math.abs(Number(lastAudio?.bpm ?? 0) - REDLINE_EXPECTED_BPM) <= 0.01),
-        primarySamples: status(primarySamples.length === 8),
+        primarySamples: status(primarySamples.length === RACK_SLOT_COUNT),
         contentIntegrity: status(contentIntegrityPassed)
       },
       contentIntegrity: {
         algorithm: 'sha256',
-        requiredPrimarySampleCount: 8,
+        requiredPrimarySampleCount: RACK_SLOT_COUNT,
         assets: videoFixtures.map((fixture) => ({ name: fixture.name, sha256: fixture.sha256, size: fixture.size })),
         primarySamples
       }
     });
     const report: EightVideoProofReport = {
       schemaVersion: 2, provenance: artifactProvenance,
+      resident:{preparedWhilePlaying:preparationAudio?.playing!==false,prepared:prepared.resident,
+        afterStress:await evalPage<ResidentProofSnapshot>(session,'window.__BMX_QA__?.performSamplerSnapshot?.()')},
       warmupMs: EIGHT_VIDEO_WARMUP_MS, observationMs, environment: { browserProduct: version.product ?? '', userAgent: version.userAgent ?? '',
         headless: false, commandLine: command.arguments ?? [], gpu }, fixtures, loadedVia: 'UI CLIPS multi-file',
       humanObservation: { observed: process.env.PHYSICAL_BROWSER_OBSERVED === '1', operator: process.env.PHYSICAL_BROWSER_OPERATOR ?? '',
         lagObserved: process.env.PHYSICAL_BROWSER_LAG_OBSERVED !== '0' },
-      audio: { fileName: REDLINE_AUDIO_NAME, loadedVia: 'SONG -> ANALYZE', usingUploadedTrack: !!lastAudio?.usingUploadedTrack,
+      audio: { sourceKind:lastAudio?.sourceKind,transportTimeDelta:Number(lastAudio?.transportSeconds??0)-Number(firstAudio?.transportSeconds??0),fileName: REDLINE_AUDIO_NAME, loadedVia: 'SONG -> ANALYZE', usingUploadedTrack: !!lastAudio?.usingUploadedTrack,
         analysisStatus: String(lastAudio?.analysisStatus ?? ''), analysisConfidence: Number.isFinite(lastAudio?.analysisConfidence) ? Number(lastAudio.analysisConfidence) : null,
         bpm: Number(lastAudio?.bpm ?? 0),
         contextState: String(lastAudio?.contextState ?? ''), contextTimeDelta: Number(lastAudio?.contextCurrentTime ?? 0) - Number(firstAudio?.contextCurrentTime ?? 0),
