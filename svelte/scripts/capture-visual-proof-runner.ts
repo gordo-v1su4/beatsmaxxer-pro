@@ -717,6 +717,11 @@ await withChrome('capture-visual-proof', 9970, async (session) => {
         }
         const control = currentControls.find((entry) => entry.id === item.subjectId);
         if (!control) throw new Error('discovered control is no longer in the inventory');
+        // Prove workspace selection from another view, including an initially selected tab.
+        if (['PERFORM', 'TIMING', 'ARRANGE'].includes(control.label.trim().toUpperCase())) {
+          const selected = await evalPage<boolean>(session, `document.querySelector('[data-bmx-proof-runtime-id="${control.id}"]')?.getAttribute('aria-pressed') === 'true'`);
+          if (selected) await dispatchVisibleButtonClick(session, control.label.trim().toUpperCase() === 'ARRANGE' ? 'PERFORM' : 'ARRANGE');
+        }
         const isPlayControl = control.label.replace(/\s+/g, ' ').trim().toUpperCase() === 'PLAY';
         const uploadedTrackLoadGeneration = control.fixtureKind === 'audio'
           ? await evalPage<number>(session, `window.__BMX_QA__?.snapshot?.().uploadedTrackLoadGeneration ?? -1`)

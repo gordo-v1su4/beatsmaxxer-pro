@@ -57,7 +57,7 @@
   <section class="perform-cut-panel" aria-label="Perform cuts and timing">
     <header>CUTS &amp; TIMING <button aria-label="Close Cuts and Timing" onclick={()=>cutsOpen=false}>×</button></header>
     <PerformCutControls/>
-    <p>The rail sets the minimum hold. Manual picks launch on the next bar.</p>
+    <p>{$timingSettings.performCutSource === 'beat' ? 'The rail sets the beat interval.' : 'Automatic cuts wait for the current effect to finish.'} Manual picks launch on the next bar.</p>
   </section>
 {/if}
 <style>

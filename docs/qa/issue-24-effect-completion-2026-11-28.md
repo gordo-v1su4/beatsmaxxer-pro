@@ -1,5 +1,13 @@
 # Effect completion implementation and capture checkpoint
 
+## Context 5 acceptance update
+
+At `6528e46f`, the headed BPM probe passed automatic → manual 131 BPM → automatic 128 BPM, with `aria-disabled` true → false → true. Visible screenshots were inspected after startup cleared (`context5-bpm-{manual,auto}.png`). Launch the acceptance harness in a normal Windows window: a hidden inherited window stalled startup at its first animation frame with `document.visibilityState=hidden`, despite fonts being loaded. No application startup change was required.
+
+The strict serial attempt `context5-serial{,-error}.log` passed all 13 clips, all 106 effect entries, PLAY/SONG/CLIPS and BPM, then stopped at the already-selected PERFORM workspace button. The harness now selects another workspace before exercising an already-selected workspace, retaining the required observable state change. A focused headed roundtrip passed ARRANGE → PERFORM. No acceptance threshold was relaxed.
+
+Whole-branch reviews pinned `6528e46f6910db2e5d1283eb7b530c850fda3bc3` against `cda19666621f2a283e449580ad54e48b6619c6bf`. Standards found zero hard violations and a nonblocking repeated binding predicate in `bmxQa.ts`. Spec found one remaining minimum-hold promise in the Cuts & Timing footer. The footer now explains effect completion for event input and beat intervals for Beat Grid, retaining manual next-bar behavior. Both explanations were verified in headed Chrome and inspected screenshots (`context5-footer-{event,beat}.png`); the focused probe passed. Svelte autofixer reported no issues/suggestions; Svelte check had zero errors/warnings; production build passed (`context5-fixes-check.log`, `context5-preview-fixed.log`). The final two-file correction was reviewed locally. Full collector/native/export/ramp/soak/desktop/full-local acceptance and integration remain open; no physical attestation, closure or workflow receipt is claimed.
+
 ## Context 4 acceptance update
 
 The owner reviewed the two 30-second clips with sound and explicitly selected **Approve candidate after listening** in this thread on 2026-11-28. This approval applies to `completion30-main-probe/review-720p24.mp4` versus `completion30-candidate-iterator/review-720p24.mp4`, candidate app revision `b6a5b641a8725627a443b30bb1531f0673b3f9ab`, and resolves the current effect-completion/musical-pacing listening gate. It does not certify the remaining technical acceptance gates.
