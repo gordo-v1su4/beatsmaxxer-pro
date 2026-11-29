@@ -341,6 +341,7 @@ export async function navigateAndReady(
     mobile: false
   });
   await session.send('Page.navigate', { url }, 30_000);
+  if(process.env.HEADLESS!=='1')await session.send('Page.bringToFront');
 
   const deadline = Date.now() + timeoutMs;
   let stalledProbes = 0;

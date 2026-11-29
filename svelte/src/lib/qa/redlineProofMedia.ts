@@ -36,7 +36,7 @@ if (!manifest.audios.includes(manifest.audio)) {
 export const REDLINE_MEDIA_SOURCE_ROOT = manifest.sourceRoot;
 export const REDLINE_VIDEO_VIRTUAL_PATHS = Object.freeze(manifest.clips.map((path) => assertVirtualPath(path, '.mp4')));
 export const REDLINE_VIDEO_NAMES = Object.freeze(REDLINE_VIDEO_VIRTUAL_PATHS.map((path) => path.split('/').at(-1)!));
-export const REDLINE_AUDIO_VIRTUAL_PATH = assertVirtualPath(manifest.audio, '.wav');
+export const REDLINE_AUDIO_VIRTUAL_PATH = assertVirtualPath(manifest.audio, '.mp3');
 export const REDLINE_AUDIO_NAME = REDLINE_AUDIO_VIRTUAL_PATH.split('/').at(-1)!;
 export const REDLINE_MIDI_VIRTUAL_PATHS = Object.freeze(manifest.midis.map((path) => assertVirtualPath(path, '.mid')));
 export const REDLINE_PRIMARY_MIDI_VIRTUAL_PATH = assertVirtualPath(manifest.midi, '.mid');
