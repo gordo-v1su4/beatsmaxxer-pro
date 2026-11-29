@@ -13,11 +13,11 @@ A design thread can hand an unfinished ticket back to a fresh implementation thr
 
 Owner rule added 2026-11-28: open a fresh T3 thread when the current thread exceeds 250,000 tokens. Continue the same unfinished ticket in its existing worktree, preserving every unpublished commit and user edit. This is a context rollover, not ticket closure or authorization to skip gates. Check usage during sustained work and prepare the handoff before another long phase.
 
-For #24's first rollover, the previous version 2 run `fbc5e43bd2e53aea753c14557ad6a632` was still waiting and received no receipt. It was cancelled solely to replace its pinned owner. The same unchanged version 2 definition now runs as `8932a6c2273f4d1f22224df80116da22`, bound to the fresh #24 owner below. No successor issue was launched. Do not signal or resume either cancelled prior run.
+For #24's first rollover, the previous version 2 run `fbc5e43bd2e53aea753c14557ad6a632` was still waiting and received no receipt. It was cancelled solely to replace its pinned owner. The same unchanged version 2 definition now runs as `5a62b495364d857d83cb8dad7935c784`, bound to the fresh #24 owner below. No successor issue was launched. Do not signal or resume either cancelled prior run.
 
 If another rollover is needed while a specialized workflow is waiting for the current owner, create the new thread idle in the same worktree first. Read the native run before changing ownership. Replace only that waiting run, using the unchanged definition and the new owner's actual thread ID; keep exactly one active queue run. Update this document and the handoff with its actual run ID/key before starting the new writer. Never use a false completion receipt to transfer ownership. Verify the new sole owner's acknowledgment, then stop the older writer. If a receipt is already submitted or the sequence has advanced, inspect the real workflow boundary instead of resetting it.
 
-T3 Workflows is enabled on DESKTOP-Q20UUVD. Workflow `beatsmaxxer-playback`, version 2, concurrency 1, owns run `8932a6c2273f4d1f22224df80116da22`, with deduplication key `playback-24-25-26-63-57-20261128-v2-context5`. It is waiting at `issue-24-complete` for the existing #24 owner, T3 thread `mcp:launch:810d8c196b7862a66e047a30e4949dce2a428493cc55895ce96cb8df4d3e3d15`, in `C:/Users/Gordo/.t3/worktrees/beatsmaxxer-pro/t3-a70cffb5-fd6ee0294777458f`.
+T3 Workflows is enabled on DESKTOP-Q20UUVD. Workflow `beatsmaxxer-playback`, version 2, concurrency 1, owns run `5a62b495364d857d83cb8dad7935c784`, with deduplication key `playback-24-25-26-63-57-20261128-v2-context6`. It is waiting at `issue-24-complete` for the existing #24 owner, T3 thread `mcp:launch:d83d57603227a3a340b0c29065774d44d88d9b06279a125d159b33283aeb6756`, in `C:/Users/Gordo/.t3/worktrees/beatsmaxxer-pro/t3-a70cffb5-fd6ee0294777458f`.
 
 The native workflow is the sole successor launcher. This replaces the earlier agent-launched handoff instructions: do not also call `t3_thread_launch`, start a second workflow run, or launch successors from the old Cursor hook. The saved `.cursor/hooks.json` stop hook is not a T3 completion trigger. #76 and shader auditions remain deferred.
 
@@ -27,7 +27,7 @@ Canonical definition: [proxmox-home workflow](C:/Users/Gordo/Documents/Github/pr
 
 Maintain a goal scoped to finishing #24 and releasing ownership. Preserve user edits, unrelated `opencode.json`, and the unsent UI draft. Retain resident-aware browser QA, export picture-timing correction/verification, final native/soak checks, current-head review/integration, every original criterion, closure read-backs and actual owner listening approval before the PR gate. A goal does not supply that approval.
 
-For context 5, the prior automatic goal is paused with owner authorization and automatic resumption released. The fresh owner creates a new goal with the full unfinished #24 objective from `issue24-continuation.md`, including the latest effect-completion rules and 30-second listening review. Its completion receipt targets only run `8932a6c2273f4d1f22224df80116da22`.
+For context 6, the prior automatic goal is paused with owner authorization and automatic resumption released. The fresh owner creates a new goal with the full unfinished #24 objective from `issue24-current.md`, including the latest effect-completion rules and 30-second listening review. Its completion receipt targets only run `5a62b495364d857d83cb8dad7935c784`.
 
 After legitimate completion, refresh the full selected-ticket snapshot including real native blockers, record exact criterion evidence in the boundary plan, and pass the ticket-execution checker. The snapshot must be less than ten minutes old at handoff. Boundary paths must be absolute, exist inside this owning worktree, and reflect real tracker state.
 
@@ -37,7 +37,7 @@ Use the direct executable and a structured JSON argument; the `.cmd` wrapper los
 
 ```powershell
 $receiptPlayback = Get-Content -Raw 'C:/absolute/owning-worktree/receipt.json'
-& 'C:/Users/Gordo/.t3/runtime/versions/0.1.13/t3.exe' workflow signal $receiptPlayback --run 8932a6c2273f4d1f22224df80116da22 --wait issue-24-complete
+& 'C:/Users/Gordo/.t3/runtime/versions/0.1.13/t3.exe' workflow signal $receiptPlayback --run 5a62b495364d857d83cb8dad7935c784 --wait issue-24-complete
 ```
 
 After successful signaling, complete the #24 goal, finish the current turn and stop editing. The workflow waits for actual idle state with no pending requests, then independently checks closure, ownership acknowledgment, boundary validation and merged ancestry before launching #25. It alone launches #25, #26, #63 and #57 as sequential agent/worktree steps using project defaults. Successors create ticket-scoped goals and return the same Receipt schema through their agent step; they do not send the #24 signal or launch another writer.
@@ -47,7 +47,7 @@ After successful signaling, complete the #24 goal, finish the current turn and s
 On explicit owner STOP, cancel the native run as well as stopping the owning goal. The goal API exposes `paused`, not `cancelled`; record the stop using `update_goal(status: "paused")` without claiming completion. Cancel the run with:
 
 ```powershell
-& 'C:/Users/Gordo/.t3/runtime/versions/0.1.13/t3.exe' workflow cancel 8932a6c2273f4d1f22224df80116da22 --reason 'Owner stopped playback progression'
+& 'C:/Users/Gordo/.t3/runtime/versions/0.1.13/t3.exe' workflow cancel 5a62b495364d857d83cb8dad7935c784 --reason 'Owner stopped playback progression'
 ```
 
 A pending product/listening decision holds the current ticket without a completion receipt. If verification pauses, inspect and correct real evidence before resuming the existing run. Preserve gates; do not reset state or create competing runs. Cancellation requires a newly authorized plan before a replacement run.
@@ -55,3 +55,4 @@ A pending product/listening decision holds the current ticket without a completi
 The version 2 read-only probe `653658c26e91ecdf7fdd7e9298a28fcb` verifies durable wait/signal, live GitHub reading and real T3 thread-state RPC calls. Production is waiting at #24. Actual #24 → #25 closure and agent launch remain untested until legitimate completion; no fake receipt or listening approval may test that boundary.
 
 An explicit user stop or a pending owner product/listening decision holds the sequence at the current ticket. Completion of this sequence ends automatic continuation.
+
