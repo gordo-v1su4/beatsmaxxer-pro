@@ -19,6 +19,7 @@ describe('stutterTrigger', () => {
   });
 
   test('trigger window is shorter than bar grid length', () => {
+    expect(stutterTriggerWindowBeats(70, 70)).toBeCloseTo(.14125);
     expect(stutterTriggerWindowBeats(90, 100)).toBeLessThan(stutterLenBeats(90));
     expect(stutterTriggerWindowBeats(10, 100)).toBeLessThanOrEqual(0.125);
   });

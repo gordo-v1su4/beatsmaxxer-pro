@@ -66,6 +66,8 @@ export interface IAudioEngine {
 }
 
 export interface TimeSamplerConfig {
+  finishRepeats?: boolean;
+  onRepeatAction?: (endBeat: number) => void;
   controls: {
     mode?: number;
     size?: number;

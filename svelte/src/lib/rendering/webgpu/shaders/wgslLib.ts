@@ -100,7 +100,11 @@ export const WGSL_UNIFORMS_AND_BINDINGS = /* wgsl */ `struct Uniforms {
 
 export const WGSL_RHYTHM = /* wgsl */ `fn beatPulse(sharpness: f32) -> f32 {
   let phase = select(u.beatPhase, u.triggerAge, u.triggerAge >= 0.0);
-  return u.playing * exp(-phase * sharpness);
+  let pulse = exp(-phase * sharpness);
+  // Explicit actions finish at the same 1% settling boundary as the CPU
+  // completion gate; a completed hit cannot retain an infinite decay tail.
+  if (u.triggerAge >= 0.0 && pulse <= 0.01) { return 0.0; }
+  return u.playing * pulse;
 }
 
 /** How much of an effect is on right now, given its BEAT control.

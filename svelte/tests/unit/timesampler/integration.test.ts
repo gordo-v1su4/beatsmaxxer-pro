@@ -76,6 +76,20 @@ function triggerEvents(
 }
 
 describe("live TimeSampler integration", () => {
+  test('Perform finishes all three slice repeats and discards intervening trigger events', () => {
+    const schedule = new LiveTimeSamplerSchedule();
+    const input = {controls: {...CONTROLS, loops:3}, sourceDurationSeconds:8, finishRepeats:true};
+    schedule.sample(transport(0), [], input);
+    schedule.sample(transport(.2), [{type:'midi-trigger', transportSeconds:.1}], input);
+    expect(schedule.sample(transport(1), [], input).jumpReason).toBe('forced');
+    expect(schedule.sample(transport(2), [{type:'midi-trigger', transportSeconds:1}], input).loopIteration).toBe(2);
+    const third = schedule.sample(transport(3), [{type:'midi-trigger', transportSeconds:1.5}], input);
+    expect(third.loopIteration).toBe(3);
+    expect(third.jumpReason).toBe('scheduled');
+    expect(schedule.sample(transport(4), [], input).jumpReason).toBe('scheduled');
+    schedule.sample(transport(4.2), [{type:'midi-trigger', transportSeconds:2.1}], input);
+    expect(schedule.sample(transport(5), [], input).jumpReason).toBe('forced');
+  });
   test("incoming clip identity previews the same reset that its first live frame will use", () => {
     const runtime = new LiveScheduleRuntime<string>();
     const input = {controls:CONTROLS,sourceDurationSeconds:8,sourceKey:'clip-a'};
@@ -340,6 +354,23 @@ describe("live TimeSampler integration", () => {
 
 describe("central deterministic PGM schedule", () => {
   const sources = ["a", "b", "c", "d"] as const;
+
+  test('busy musical cues are consumed without a deferred cut; manual bar picks still land', () => {
+    const runtime = new LiveScheduleRuntime<string>();
+    const input = { active: 'a', sources, queued: null as string | null, autoRandom: false,
+      linear: true, intervalBeats: .001, queueIntervalBeats: 4, feel: 0 as const,
+      midiNotes: [{time: .25}, {time: .75}, {time: 1.25}],
+      canAutoAdvance: (beat: number) => beat >= 2 };
+    runtime.configurePgm(input);
+    runtime.advance(transport(0), []);
+    expect(runtime.advance(transport(.5), []).pgm.selected).toBeNull();
+    expect(runtime.advance(transport(1.5), []).pgm.selected).toBeNull();
+    expect(runtime.advance(transport(2.1), []).pgm.selected).toBeNull();
+    expect(runtime.advance(transport(2.5), []).pgm.selected).toBe('b');
+    runtime.configurePgm({...input, queued: 'd', canAutoAdvance: () => false});
+    runtime.advance(transport(3), []);
+    expect(runtime.advance(transport(4), []).pgm).toMatchObject({selected:'d', consumedQueued:true});
+  });
 
   test("queued selection wins over auto-random in the shared advance", () => {
     const runtime = new LiveScheduleRuntime<string>();

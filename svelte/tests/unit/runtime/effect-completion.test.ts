@@ -1,0 +1,40 @@
+import { describe, expect, test } from 'vitest';
+import { EffectCompletion, effectCompletionBeats } from '$lib/runtime/effectCompletion';
+
+describe('Perform action completion', () => {
+  test('busy notes are discarded and cannot restart the action when it finishes', () => {
+    const state = new EffectCompletion();
+    const params = { duration: 100 };
+    state.sync('transition', 10, 0, params);
+    expect(state.triggerAge('transition', 10.2, 10.2, params)).toBeCloseTo(.2);
+    expect(state.complete('transition', 10.99)).toBe(false);
+    expect(state.complete('transition', 11)).toBe(true);
+    expect(state.triggerAge('transition', 11.1, 10.2, params)).toBeCloseTo(1.1);
+    expect(state.triggerAge('transition', 11.3, 11.3, params)).toBe(0);
+    expect(state.complete('transition', 12)).toBe(false);
+  });
+
+  test('continuous looks run four beats and seek clears prior ownership', () => {
+    const state = new EffectCompletion();
+    state.sync('vhs', 8, 0, {});
+    expect(state.complete('vhs', 11.99)).toBe(false);
+    expect(state.complete('vhs', 12)).toBe(true);
+    state.sync('vhs', 2, 1, {});
+    expect(state.triggerAge('vhs', 2, null, {})).toBe(0);
+    expect(state.complete('vhs', 5.9)).toBe(false);
+  });
+
+  test('completion follows each shader envelope and captured dial values', () => {
+    expect(effectCompletionBeats('transition', {duration: 0})).toBe(.15);
+    expect(effectCompletionBeats('transition', {duration: 100})).toBe(1);
+    expect(effectCompletionBeats('punch', {snap: 100})).toBeLessThan(effectCompletionBeats('punch', {snap: 0}));
+    expect(effectCompletionBeats('leak', {freq: 100, hold: 100})).toBeCloseTo(.46);
+    expect(effectCompletionBeats('tapdelay', {time: 100, gate: 100})).toBeCloseTo(.35);
+    expect(effectCompletionBeats('timesampler', {size: 30, loops: 3})).toBe(1.5);
+    expect(effectCompletionBeats('grain', {mix: 0})).toBe(0);
+    const state = new EffectCompletion();
+    state.sync('transition', 0, 0, {duration: 100});
+    state.triggerAge('transition', .3, .3, {duration: 0});
+    expect(state.complete('transition', .5)).toBe(false);
+  });
+});

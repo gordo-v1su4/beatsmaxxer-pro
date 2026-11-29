@@ -1331,7 +1331,9 @@ fn effectLeak(col: vec3f, uv: vec2f) -> vec3f {
   // firing anything. The gain now lives upstream where the signal's real range
   // is known, and this stays linear.
   let hit = clamp(u.onsetAmp, 0.0, 1.0);
-  let strike = hit * u.playing;
+  // Explicit trigger ages own the whole pass. Live flux must not bypass the
+  // completion gate and start a second leak while the first is running.
+  let strike = select(hit * u.playing, 0.0, u.triggerAge >= 0.0);
   // Sustained level swells a pass that is already open. bassNorm measures 0.72
   // to 1.0 on real material -- the running peak keeps it pinned near the top --
   // so using it raw is very nearly a constant. Expanding that band is what

@@ -84,6 +84,7 @@ import {
   type LiveOnsetStutterState
 } from '$lib/runtime/stutterTrigger';
 import { midiUiOpen } from '$lib/stores/rackUi';
+import { performEffectCompletion } from './effectCompletion';
 import { recordFrame, startRenderBudget, stopRenderBudget } from '$lib/runtime/renderBudget';
 import { tickArrangementRecorder, recordingTakeSerial } from '$lib/arrangement/recorder';
 import { audioTimeline, type TimelineFrame } from '$lib/transport';
@@ -380,6 +381,11 @@ function runArrangement(frame: TimelineFrame) {
 
   const id = sections[index]!.id;
   if (id === trackedSectionId && index === get(activeSectionIndex)) return;
+  // A scheduled bank can replace the on-air clip without going through PGM.
+  // Keep that action intact too; the section is reconsidered each frame,
+  // without retaining any discarded musical triggers.
+  if (trackedSectionId !== null && get(playbackWorkspace) === 'perform' && get(arrangementMode) !== 'play'
+      && !performEffectCompletion.complete(get(pgmSource), frame.beatPosition)) return;
   trackedSectionId = id;
   activeSectionIndex.set(index);
   if (get(arrangementMode)==='rec') void captureRecalledTakeSection(sections[index]!,frame.positionSeconds,frame.bpm).catch(() => {});
@@ -634,6 +640,8 @@ function configureTimeSampler() {
   const samplerSource=timeSamplerSlot?get(videoLayers)[timeSamplerSlot]:null;
   const tsDuration = samplerSource?performTimeSamplerFrames.sourceDuration(samplerSource)||videoPool.getDuration(timeSamplerSlot!)||120:120;
   audioEngine.configureTimeSampler({
+    finishRepeats: get(playbackWorkspace) === 'perform',
+    onRepeatAction: end => performEffectCompletion.holdUntil('timesampler', end),
     sourceDurationSeconds: tsDuration,
     sourceKey: timeSamplerSlot
       ? `${timeSamplerSlot}:${samplerSource?performTimeSamplerFrames.sourceIdentity(samplerSource):''}`
@@ -725,6 +733,9 @@ export function startAppLoop() {
       return;
     }
 
+    // Publish an eligible resident section before selecting envelopes/textures
+    // so the incoming clip starts its own action on its first rendered frame.
+    if (frame.playing) runArrangement(frame);
     const assignments = currentRackAssignments(get(rackTop), get(rackBottom));
     const moduleIds = assignments.map(({ moduleId }) => moduleId);
     const timeSamplerAccent = audioEngine.getLiveScheduleFrame()?.accent;
@@ -737,6 +748,8 @@ export function startAppLoop() {
     const livePgm = get(pgmSource);
     const livePgmSlot = currentRackSlotForModule(livePgm);
     const params = get(moduleParams);
+    performEffectCompletion.sync(livePgm, frame.beatPosition, frame.generation, params[livePgm] ?? {},
+      livePgmSlot ? get(videoLayers)[livePgmSlot] : null);
     const tapdelayParams = params.tapdelay ?? {};
     const midiAges = midiTriggerAges(frame);
     const fireAges = fireTriggerAges(frame, params);
@@ -754,10 +767,12 @@ export function startAppLoop() {
     const layers = get(videoLayers);
     const triggerAges: Record<string, number> = {};
     for (const id of moduleIds) {
-      const triggerAge =
+      const rawAge =
         id === 'tapdelay'
           ? tapdelay.age
           : mergeTriggerAge(midiAges[id], fireAges[id]);
+      const triggerAge = performEffectCompletion.triggerAge(id, frame.beatPosition,
+        rawAge >= 0 ? frame.beatPosition - rawAge : null, params[id] ?? {});
       triggerAges[id] = triggerAge;
       webGpuEngine.setModuleParams(id, {
         ...paramsForGpu(id, params[id] ?? {}),
@@ -766,10 +781,12 @@ export function startAppLoop() {
     }
 
     if (livePgmSlot && layers[livePgmSlot]) {
-      const triggerAge =
+      const rawAge =
         livePgm === 'tapdelay'
           ? tapdelay.age
           : mergeTriggerAge(midiAges[livePgm], fireAges[livePgm]);
+      const triggerAge = triggerAges[livePgm] ?? performEffectCompletion.triggerAge(livePgm,
+        frame.beatPosition, rawAge >= 0 ? frame.beatPosition - rawAge : null, params[livePgm] ?? {});
       triggerAges[livePgm] = triggerAge;
       webGpuEngine.setModuleParams(livePgm, {
         ...paramsForGpu(livePgm, params[livePgm] ?? {}),

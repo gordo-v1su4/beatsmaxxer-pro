@@ -1014,6 +1014,8 @@ export class AudioEngine implements IAudioEngine {
       midiDurationSeconds: config.midiDurationSeconds,
       onsetSensitivity: config.onsetSensitivity,
       bypassed: config.bypassed,
+      finishRepeats: config.finishRepeats,
+      onRepeatAction: config.onRepeatAction,
     };
     liveScheduleRuntime.configureTimeSampler(input);
   }

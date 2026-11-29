@@ -18,7 +18,7 @@ export function stutterLenBeats(timeParam: number): number {
 export function stutterTriggerWindowBeats(timeParam: number, gateParam: number): number {
   const len = stutterLenBeats(timeParam);
   const gate = gateParam / 100;
-  return Math.min(len, 0.0625 + gate * len * 0.35);
+  return Math.min(len, 0.0625 + gate * (len * 0.35 - 0.0625));
 }
 
 export function stutterFeelParam(feel: number | undefined): PgmFeel {

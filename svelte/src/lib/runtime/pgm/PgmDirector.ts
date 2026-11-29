@@ -29,6 +29,7 @@ import {timingInput,resolveTimingSignal} from '$lib/stores/timingSignals';
 import {analysisOnsets} from '$lib/stores/triggerLane';
 import { arrangementMode } from '$lib/arrangement/transportMode';
 import { arrangement, autoClips } from '$lib/stores/arrangement';
+import { performEffectCompletion } from '../effectCompletion';
 
 /** Beat-quantized PGM cuts via AudioEngine live schedule — no React rAF promotion. */
 class PgmDirector {
@@ -111,7 +112,9 @@ class PgmDirector {
       }));
     const canAdvance = get(arrangementMode) !== 'play' && !timingOwnsPgm;
     const notes=get(pgmMidiNotes);
-    const hold=Math.max(1,get(intervalBeats))*60/audioEngine.getAnalysisBpm();
+    // Every eligible accent reaches the live completion gate. A precompiled
+    // minimum hold would discard events before the current effect is known.
+    const hold=.001;
     const sections=get(arrangement),automatic=get(autoClips);
     const settings=get(timingSettings),source=settings.performCutSource??'midi';
     const accentKey=[notes,hold,sections,automatic,source,settings.performCutDensity,settings.performCutThreshold,get(timingInput),get(analysisOnsets)];
@@ -139,9 +142,11 @@ class PgmDirector {
       autoRandom: canAdvance && get(autoRandom),
       linear: canAdvance && get(linearOrder),
       midiNotes: canAdvance && get(playbackWorkspace) === 'perform' ? this.accentCues : undefined,
-      intervalBeats: get(intervalBeats),
+      intervalBeats: get(playbackWorkspace)==='perform'&&source!=='beat' ? .001 : get(intervalBeats),
       queueIntervalBeats: PGM_LAUNCH_QUANTIZE_BEATS,
-      feel: get(playbackWorkspace)==='perform'&&source!=='beat'?0:get(feel)
+      feel: get(playbackWorkspace)==='perform'&&source!=='beat'?0:get(feel),
+      canAutoAdvance: get(playbackWorkspace)==='perform'
+        ? beat => performEffectCompletion.complete(get(pgmSource), beat) : undefined
     });
   }
 

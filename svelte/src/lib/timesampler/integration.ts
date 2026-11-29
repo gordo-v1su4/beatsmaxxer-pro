@@ -32,6 +32,10 @@ export interface LiveTimeSamplerInput {
   midiDurationSeconds?: number;
   onsetSensitivity?: number;
   bypassed?: boolean;
+  /** Perform: finish the current repeated slice before accepting another hit.
+   * Timing compilation keeps its authored trigger semantics. */
+  finishRepeats?: boolean;
+  onRepeatAction?: (endBeat: number) => void;
   /**
    * The rack groove from the PGM rail. Not one of the module's controls -- it
    * is set once for the whole rack and every time module follows it.
@@ -56,6 +60,8 @@ export interface PgmScheduleInput<T> {
    */
   queueIntervalBeats?: number;
   feel: PgmFeel;
+  /** Perform action completion. Manual next-bar launches remain authoritative. */
+  canAutoAdvance?: (beat: number, generation: number) => boolean;
 }
 
 export interface PgmScheduleOutput<T> {
@@ -146,9 +152,13 @@ function nextMidiNoteTime(
 
 export class LiveTimeSamplerSchedule {
   private reduction: TimeSamplerReduction | null = null;
+  private repeatBusyUntil = -Infinity;
+  private repeatGeneration: number | null = null;
 
   reset() {
     this.reduction = null;
+    this.repeatBusyUntil = -Infinity;
+    this.repeatGeneration = null;
   }
 
   /** Read the incoming clip's mapping without consuming live triggers/state. */
@@ -170,13 +180,34 @@ export class LiveTimeSamplerSchedule {
       input.feel,
     );
 
+    if (this.repeatGeneration !== transport.discontinuityGeneration) {
+      this.repeatGeneration = transport.discontinuityGeneration;
+      this.repeatBusyUntil = -Infinity;
+    }
+    const triggers = input.finishRepeats ? orderedTransportTriggers.filter(event => {
+      const eventSeconds = event.transportSeconds ?? transport.transportSeconds;
+      const beat = transport.beatPosition - (transport.transportSeconds - eventSeconds) / transport.beatIntervalSeconds;
+      if (beat + 1e-9 < this.repeatBusyUntil) return false;
+      // A hit enters on the next slice boundary. Reserve every repetition,
+      // including the last one, rather than only the first freeze.
+      const segment = grooveSegment(beat, params.jumpSizeBeats, params.feel ?? 0);
+      const start = Math.abs(beat - segment.start) < 1e-9 ? segment.start : segment.start + segment.length;
+      let end = start;
+      for (let repeat = 0; repeat < params.loopCount; repeat++) {
+        end = nextQuantizedBeat(end + 1e-9, params.jumpSizeBeats, params.feel ?? 0);
+      }
+      this.repeatBusyUntil = end;
+      input.onRepeatAction?.(end);
+      return true;
+    }) : orderedTransportTriggers;
+
     if (this.reduction === null) {
       this.reduction = createTimeSamplerState(transport, params);
-      if (orderedTransportTriggers.length > 0) {
+      if (triggers.length > 0) {
         this.reduction = reduceTimeSampler(
           this.reduction.nextState,
           transport,
-          orderedTransportTriggers,
+          triggers,
           params,
         );
       }
@@ -184,7 +215,7 @@ export class LiveTimeSamplerSchedule {
       this.reduction = reduceTimeSampler(
         this.reduction.nextState,
         transport,
-        orderedTransportTriggers,
+        triggers,
         params,
       );
     }
@@ -328,6 +359,10 @@ export class LiveScheduleRuntime<T = string> {
     transport: TransportSample,
     orderedTransportEvents: readonly TransportEvent[],
   ): LiveScheduleFrame<T> {
+    // Decide the cut before offering the same cue to the outgoing sampler.
+    // Otherwise an eligible cue can perpetually retrigger it before PGM gets
+    // a chance to advance after the completed action.
+    const pgm = this.advancePgm(transport);
     const timeSampler = this.timeSampler.sample(
       transport,
       orderedTransportEvents.filter(isTriggerEvent),
@@ -369,7 +404,7 @@ export class LiveScheduleRuntime<T = string> {
       transport,
       timeSampler,
       accent: this.accent,
-      pgm: this.advancePgm(transport),
+      pgm,
     };
     this.frame = frame;
     return frame;
@@ -494,13 +529,21 @@ export class LiveScheduleRuntime<T = string> {
       if (!queuePending && !consumedQueued && previousSeconds !== null && !discontinuity && !configurationChanged &&
           transport.beatPosition >= this.pgmNextBoundary!) {
         const earliest = transport.transportSecondsAtBeat(this.pgmNextBoundary!);
-        const note = nextMidiNoteTime(input.midiNotes, Math.max(previousSeconds, earliest - 1e-9), transport.transportSeconds);
+        const scanAfter = Math.max(previousSeconds, earliest - 1e-9);
+        const note = input.canAutoAdvance
+          ? input.midiNotes.filter(({time}) => time > scanAfter && time <= transport.transportSeconds)
+            .sort((a,b) => a.time-b.time).find(({time}) => input.canAutoAdvance!(
+              transport.beatPosition - (transport.transportSeconds-time)/transport.beatIntervalSeconds,
+              transport.discontinuityGeneration))?.time ?? null
+          : nextMidiNoteTime(input.midiNotes, scanAfter, transport.transportSeconds);
         if (note !== null) {
+          const noteBeat = transport.beatPosition - (transport.transportSeconds - note) / transport.beatIntervalSeconds;
           selected = this.nextAutoPgmSource(input, input.active);
           if (selected !== null) {
             midiCueSeconds = note;
             const noteBeat = transport.beatPosition - (transport.transportSeconds - note) / transport.beatIntervalSeconds;
-            this.pgmNextBoundary = noteBeat + grooveSegment(noteBeat, input.intervalBeats, input.feel).length;
+            this.pgmNextBoundary = input.canAutoAdvance ? noteBeat
+              : noteBeat + grooveSegment(noteBeat, input.intervalBeats, input.feel).length;
           }
         }
       }
@@ -514,7 +557,10 @@ export class LiveScheduleRuntime<T = string> {
     ) {
       // A hand cut owns the program while it is queued or just landed; the
       // cadence only advances its clock.
-      if (!queuePending && !consumedQueued) selected = this.nextAutoPgmSource(input, selected ?? input.active) ?? selected;
+      if (!queuePending && !consumedQueued &&
+          (!input.canAutoAdvance || input.canAutoAdvance(this.pgmNextBoundary, transport.discontinuityGeneration))) {
+        selected = this.nextAutoPgmSource(input, selected ?? input.active) ?? selected;
+      }
 
       this.pgmNextBoundary = this.pgmCadenceOrigin + nextQuantizedBeat(
         this.pgmNextBoundary - this.pgmCadenceOrigin + 1e-4,
