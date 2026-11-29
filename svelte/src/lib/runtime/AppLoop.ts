@@ -410,7 +410,7 @@ function runArrangement(frame: TimelineFrame) {
   // without retaining any discarded musical triggers.
   if (trackedSectionId !== null && frame.generation === sequencerGeneration
       && get(playbackWorkspace) === 'perform' && get(arrangementMode) !== 'play'
-      && !performEffectCompletion.complete(get(pgmSource), frame.beatPosition)) return;
+      && !performEffectCompletion.complete(get(pgmSource), frame.beatPosition, frame.positionSeconds)) return;
   trackedSectionId = id;
   activeSectionIndex.set(index);
   if (get(arrangementMode)==='rec') void captureRecalledTakeSection(sections[index]!,frame.positionSeconds,frame.bpm).catch(() => {});
@@ -617,7 +617,8 @@ function configureTimeSampler(frame: TimelineFrame) {
   const pgm = get(pgmSource), slot = currentRackSlotForModule(pgm);
   if (get(playbackWorkspace) === 'perform') {
     performEffectCompletion.sync(pgm, frame.beatPosition, frame.generation, params[pgm] ?? {},
-      slot ? get(videoLayers)[slot] : null, moduleMusicalTriggers(frame)[pgm]?.strength ?? 1);
+      slot ? get(videoLayers)[slot] : null, moduleMusicalTriggers(frame)[pgm]?.strength ?? 1,
+      frame);
   }
   const tsParams = params.timesampler ?? {};
   const timeSamplerSlot = currentRackSlotForModule('timesampler');
@@ -674,7 +675,7 @@ function configureTimeSampler(frame: TimelineFrame) {
     finishRepeats: get(playbackWorkspace) === 'perform',
     actionKey: get(playbackWorkspace) === 'perform' && pgm === 'timesampler' ? 'on-air' : undefined,
     canTrigger: get(playbackWorkspace) === 'perform'
-      ? beat => performEffectCompletion.complete('timesampler', beat) : undefined,
+      ? beat => performEffectCompletion.complete('timesampler', beat, frame.positionSeconds) : undefined,
     onRepeatAction: end => performEffectCompletion.holdUntil('timesampler', end),
     sourceDurationSeconds: tsDuration,
     sourceKey: timeSamplerSlot
@@ -799,7 +800,8 @@ export function startAppLoop() {
       effectiveModuleParams.set(visualParams);lastModulationPublish=frame.positionSeconds;lastModulationParams=params;
     }
     performEffectCompletion.sync(livePgm, frame.beatPosition, frame.generation, params[livePgm] ?? {},
-      livePgmSlot ? get(videoLayers)[livePgmSlot] : null, musical[livePgm]?.strength ?? 1);
+      livePgmSlot ? get(videoLayers)[livePgmSlot] : null, musical[livePgm]?.strength ?? 1,
+      frame);
     const tapdelayParams = params.tapdelay ?? {};
     const midiAges = Object.fromEntries(Object.entries(musical).map(([id, signal]) => [id, signal.age]));
     const fireAges = fireTriggerAges(frame, params);

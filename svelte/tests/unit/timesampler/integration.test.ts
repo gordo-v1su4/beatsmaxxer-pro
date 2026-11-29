@@ -11,6 +11,7 @@ import {
 } from "$lib/timesampler/integration";
 import { createTimeSamplerState } from "$lib/timesampler/reducer";
 import { compilePerformCutCues } from "$lib/runtime/pgm/PerformCutCues";
+import { EffectCompletion, PERFORM_MINIMUM_SHOT_SECONDS } from '$lib/runtime/effectCompletion';
 
 function transport(
   beatPosition: number,
@@ -42,6 +43,26 @@ const CONTROLS = {
   rate: 43,
   accent: 0,
 };
+
+test('dense dry MIDI cuts retain the minimum shot dwell through real schedule publications', () => {
+  const runtime = new LiveScheduleRuntime<string>(), completion = new EffectCompletion();
+  const notes = Array.from({length:60}, (_,i)=>({time:(i+1)*.01}));
+  let active = 'a';
+  const cuts: number[] = [];
+  // Match timeline ordering: observe current source before advancing the
+  // schedule, then publish the selected source for the next frame.
+  for(let frame=0;frame<30;frame++) {
+    const seconds=frame/60, beat=seconds/.5;
+    completion.sync(active,beat,0,{mix:0},active,0,{positionSeconds:seconds,playbackRate:1});
+    runtime.configurePgm({active,sources:['a','b'],queued:null,autoRandom:false,linear:true,
+      intervalBeats:.001,feel:0,midiNotes:notes,canAutoAdvance:(b,_generation,seconds)=>completion.complete(active,b,seconds)});
+    const result=runtime.advance(transport(beat),[],0).pgm;
+    if(result.selected) { active=result.selected;cuts.push(seconds); }
+  }
+  expect(cuts.length).toBeGreaterThan(2);
+  expect(cuts[0]).toBeGreaterThanOrEqual(PERFORM_MINIMUM_SHOT_SECONDS);
+  for(let i=1;i<cuts.length;i++)expect(cuts[i]-cuts[i-1]+1e-9).toBeGreaterThanOrEqual(PERFORM_MINIMUM_SHOT_SECONDS);
+});
 
 test('effects receive the same live FFT crossing even while a cut is busy, with captured strength',()=>{
   const runtime=new LiveScheduleRuntime<string>();

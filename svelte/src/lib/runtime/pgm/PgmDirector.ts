@@ -154,7 +154,7 @@ class PgmDirector {
       queueIntervalBeats: PGM_LAUNCH_QUANTIZE_BEATS,
       feel: get(playbackWorkspace)==='perform'&&source!=='beat'?0:get(feel),
       canAutoAdvance: get(playbackWorkspace)==='perform'
-        ? beat => performEffectCompletion.complete(get(pgmSource), beat) : undefined
+        ? (beat, _generation, seconds) => performEffectCompletion.complete(get(pgmSource), beat, seconds) : undefined
     });
   }
 

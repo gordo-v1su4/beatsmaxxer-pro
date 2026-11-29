@@ -69,7 +69,7 @@ export interface PgmScheduleInput<T> {
   queueIntervalBeats?: number;
   feel: PgmFeel;
   /** Perform action completion. Manual next-bar launches remain authoritative. */
-  canAutoAdvance?: (beat: number, generation: number) => boolean;
+  canAutoAdvance?: (beat: number, generation: number, transportSeconds: number) => boolean;
 }
 
 export interface PgmScheduleOutput<T> {
@@ -582,7 +582,7 @@ export class LiveScheduleRuntime<T = string> {
       }
       if (crossing) this.fftTrigger = { time: transport.transportSeconds, strength: Math.max(0, Math.min(1, liveFftLevel)) };
       if (crossing && !queuePending && !consumedQueued &&
-          (!input.canAutoAdvance || input.canAutoAdvance(transport.beatPosition, transport.discontinuityGeneration))) {
+          (!input.canAutoAdvance || input.canAutoAdvance(transport.beatPosition, transport.discontinuityGeneration, transport.transportSeconds))) {
         selected = this.nextAutoPgmSource(input, input.active);
       }
       return { selected, consumedQueued, fftTrigger: this.fftTrigger, midiCueSeconds: selected !== null && !consumedQueued ? transport.transportSeconds : undefined,
@@ -599,7 +599,7 @@ export class LiveScheduleRuntime<T = string> {
           ? input.midiNotes.filter(({time}) => time > scanAfter && time <= transport.transportSeconds)
             .sort((a,b) => a.time-b.time).find(({time}) => input.canAutoAdvance!(
               transport.beatPosition - (transport.transportSeconds-time)/transport.beatIntervalSeconds,
-              transport.discontinuityGeneration))?.time ?? null
+              transport.discontinuityGeneration, time))?.time ?? null
           : nextMidiNoteTime(input.midiNotes, scanAfter, transport.transportSeconds);
         if (note !== null) {
           const noteBeat = transport.beatPosition - (transport.transportSeconds - note) / transport.beatIntervalSeconds;
@@ -623,7 +623,7 @@ export class LiveScheduleRuntime<T = string> {
       // A hand cut owns the program while it is queued or just landed; the
       // cadence only advances its clock.
       if (!queuePending && !consumedQueued &&
-          (!input.canAutoAdvance || input.canAutoAdvance(this.pgmNextBoundary, transport.discontinuityGeneration))) {
+          (!input.canAutoAdvance || input.canAutoAdvance(this.pgmNextBoundary, transport.discontinuityGeneration, transport.transportSecondsAtBeat(this.pgmNextBoundary)))) {
         selected = this.nextAutoPgmSource(input, selected ?? input.active) ?? selected;
       }
 

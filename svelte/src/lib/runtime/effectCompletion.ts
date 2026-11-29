@@ -5,6 +5,8 @@ import { speedRampCycleBeats } from './speedramp';
 
 /** Exponential shader envelopes have settled once less than 1% remains. */
 export const EFFECT_SETTLED = 0.01;
+/** Match the benchmark's 80ms floor with two complete 24fps output periods. */
+export const PERFORM_MINIMUM_SHOT_SECONDS = 2 / 24;
 const decayBeats = (sharpness: number) => -Math.log(EFFECT_SETTLED) / sharpness;
 const unit = (value: number) => Math.max(0, Math.min(1, value / 100));
 
@@ -48,8 +50,9 @@ export class EffectCompletion {
   private generation: number | null = null;
   private active: string | null = null;
   private source: unknown;
+  private minimumEndSeconds = -Infinity;
 
-  sync(active: string, beat: number, generation: number, params: Readonly<Record<string, number>>, source?: unknown, strength = 1) {
+  sync(active: string, beat: number, generation: number, params: Readonly<Record<string, number>>, source?: unknown, strength = 1, presentation?: {positionSeconds:number;playbackRate:number}) {
     if (generation !== this.generation) {
       this.actions.clear();
       this.active = null;
@@ -58,11 +61,17 @@ export class EffectCompletion {
     if (active !== this.active || source !== this.source) {
       this.active = active;
       this.source = source;
+      // Shot ownership is independent of effect retriggers and MIX. Even a
+      // dry shot must survive the minimum dwell before an automatic change.
+      this.minimumEndSeconds = presentation
+        ? presentation.positionSeconds + PERFORM_MINIMUM_SHOT_SECONDS * presentation.playbackRate : -Infinity;
       this.actions.set(active, { start: beat, end: beat + (strength > 0 ? effectCompletionBeats(active, params) : 0), lastEvent: null, strength });
     }
   }
 
-  complete(id: string, beat: number): boolean {
+  complete(id: string, beat: number, positionSeconds?: number): boolean {
+    if (id === this.active && this.minimumEndSeconds !== -Infinity &&
+        (positionSeconds === undefined || positionSeconds + 1e-9 < this.minimumEndSeconds)) return false;
     const action = this.actions.get(id);
     return !action || beat + 1e-9 >= action.end;
   }

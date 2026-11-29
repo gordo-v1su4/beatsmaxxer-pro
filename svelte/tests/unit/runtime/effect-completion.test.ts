@@ -1,7 +1,38 @@
 import { describe, expect, test } from 'vitest';
 import { EffectCompletion, effectCompletionBeats } from '$lib/runtime/effectCompletion';
+import { BeatGrid } from '$lib/transport/BeatGrid';
 
 describe('Perform action completion', () => {
+  test('tempo-map changes cannot compress the minimum shot into a single frame', () => {
+    const grid=new BeatGrid([0,1,1.1,1.2],60),state=new EffectCompletion();
+    state.sync('transition',grid.sample(.99).beatPosition,0,{mix:0},'clip',0,
+      {positionSeconds:.99,playbackRate:1});
+    expect(state.complete('transition',grid.sample(1.01).beatPosition,1.01)).toBe(false);
+    expect(state.complete('transition',grid.sample(1.08).beatPosition,1.08)).toBe(true);
+  });
+  test('a bypassed effect still owns two output frames before the next automatic cut', () => {
+    const state = new EffectCompletion();
+    const minimumBeats = (2 / 24) * (125 / 60);
+    const secondsPerBeat=60/125;
+    state.sync('transition', 10, 0, {mix:0}, 'clip-a', 0, {positionSeconds:5,playbackRate:1});
+    expect(state.complete('transition', 10, 5)).toBe(false);
+    expect(state.complete('transition', 10 + minimumBeats - .0001,5+(minimumBeats-.0001)*secondsPerBeat)).toBe(false);
+    expect(state.complete('transition', 10 + minimumBeats,5+minimumBeats*secondsPerBeat)).toBe(true);
+    state.sync('transition', 11, 0, {mix:0}, 'clip-b', 0, {positionSeconds:5.5,playbackRate:1});
+    expect(state.complete('transition', 11.01,5.505)).toBe(false);
+  });
+
+  test('minimum shot dwell survives retriggers without shortening a longer action', () => {
+    const state = new EffectCompletion();
+    state.sync('transition', 0, 0, {mix:0}, 'clip', 0, {positionSeconds:0,playbackRate:1});
+    state.triggerAge('transition', .05, .05, {mix:0});
+    expect(state.complete('transition', .1,.05)).toBe(false);
+    expect(state.complete('transition', .2,.1)).toBe(true);
+    state.sync('transition', 1, 1, {duration:100}, 'clip', 1, {positionSeconds:.5,playbackRate:1});
+    expect(state.complete('transition', 1.2,.6)).toBe(false);
+    expect(state.complete('transition', 2,1)).toBe(true);
+  });
+
   test('captures musical strength until completion and accepts the next offbeat event', () => {
     const state = new EffectCompletion(), params = {snap:100};
     state.sync('punch', 0, 0, params, undefined, 0);
