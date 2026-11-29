@@ -1,5 +1,31 @@
 # Issue 24 context rollover — 2026-11-28
 
+## Current context 4 handoff — start here
+
+The owner clarified the context rule: finish a bounded operation already near completion, even across 250k; hand off before another substantial investigation. Context 3 finished its running capture, then stopped app edits. Its automatic goal is **paused**, zero background tasks, and `automaticResumeReleased=true` was verified. It only checks this transfer and settles afterward.
+
+New sole owner: `mcp:launch:0ce92b8e1d731c36ac2744f15c5b53ef6162b91e27ef0b90029c4bea18d843aa`, in this **same checkout** and branch. App/QA head: `b6a5b641a8725627a443b30bb1531f0673b3f9ab`; evidence document commit: `8a5ed2c`. Later handoff commits are documentation only. The owner explicitly authorized removal of unused `opencode.json`; it is gone. Preserve the UI draft, original media, every unpublished commit, other worktrees/recovery refs/stash/main.
+
+Current sole native queue: unchanged `beatsmaxxer-playback` v2, run **`e56077956a59ede3c2e34ce36fa3336e`**, key `playback-24-25-26-63-57-20261128-v2-context4`, waiting for `issue-24-complete` with the new owner as subject. Former context-3 run `a783af513c0fa0a7a0faf7b1dc143c59` was cancelled only to rebind ownership; no completion receipt or successor issue was launched. Verify native state. All owner/run bindings below this section are historical references superseded here.
+
+Create a fresh explicit goal with the **entire unfinished #24 objective**: current effect completion rules; 30-second native-quality current-main A/B WITH SOUND and real owner listening approval before PR; resident-aware physical/browser QA; cadence/native/ramp/soak/desktop/full suite; current-head Standards/Spec review of the whole branch; integration; exact criterion evidence and closure read-backs; resource release; fresh native-blocker boundary checker; legitimate receipt to the current run above; then stop. No token budget. No final listening approval, PR, push, integration, closure or receipt exists.
+
+### Settled implementation and evidence
+
+Read [effect completion checkpoint](../qa/issue-24-effect-completion-2026-11-28.md) first. Completion is now implemented in `effectCompletion.ts`, PGM scheduling, shader trigger ages and Time Sampler repeat eligibility. Effect actions finish before automatic cutting/retriggering; busy events are discarded. Continuous looks initially run four beats; pulse/move/leak/stutter actions use their envelopes. Manual next-bar semantics and resident playback remain. Intermediate Standards/Spec reviews found initial sampler interruption, LOOP default drift and STREAK duration; `65d24d8` corrects them plus parent-found seek recall. This is not the final whole-branch review.
+
+`b6a5b64` explicitly returns the Mediabunny decoder iterator after exhaustion/rejected next(), as well as closing each consumed sample. Its regression failed before the change. Full units: **1,286 passed / 16 skipped**; Svelte check and production build pass. Logs: ignored `svelte/.artifacts/musical-playback/iterator-cleanup-{unit,build}.log`.
+
+Exact `b6a5b64` headed NVIDIA Chrome captures: `completion30-candidate-iterator/`, window **26.82–56.82 s**, 1280×720, linear, active demo effects, original recorded stereo sound, explicit 20 GiB comparison cap. Both passes: **732 received/render frames, 19 cuts, no early cuts, no missing/entirely black frames, resident banks ready, no captured errors**. All 38 cuts include outgoing completion boundaries in `completion-inspection.json`; resetting TRANSITION before seek makes source order and cue timestamps identical across both passes. `review-720p24.mp4` is 24 fps H.264/stereo AAC, 30.154 s; decoded contact sheet inspected. Two clean passes after cleanup do not prove every cancellation path. The prior warning and failed/unmatched attempts remain preserved.
+
+Matched first-pass baseline: `completion30-main-probe/review-720p24.mp4`, current remote main `cda1966` verified live. Same 30-second song range, 720p frame, initial module and loaded demo effects, recorded sound; main uses its original beat-grid cues and has 63 cuts. Its second pass inherited the prior ending module: preserve it as unmatched seek evidence; reset initial PGM if a matched baseline replay is needed. Owner review of these revised 30-second clips has **not** occurred. Do not redo the old eight-second A/B.
+
+### First next check and remaining phase
+
+First verify this checkout/head and capture summary, then run the existing **headed serial resident visual collector** against current source with unchanged strict thresholds. Its adaptation was implemented before context 3 but the headed result is still unverified. Continue the documented strict cadence, current-head native/export/ramp/soak/desktop/full-local gates; separate real defects from harness problems. Keep the native-quality clips available for real owner listening approval before PR. A future Ask Matt handoff-quality review is deferred; this remains product acceptance work.
+
+All task-owned browser/native/dev processes are stopped. Owned ports 5174/5175/5194/5824/5825/9225 were checked without listeners. RTX 5090/Chrome/WebView2 exclusive use remains authorized for #24. Use Bun; do not run two Vite instances in this checkout. Existing harnesses under musical-playback are ignored artifacts. Shared T3 preview has no WebGPU adapter; installed headed Chrome is the verified fallback. Existing media roots and the production-preview collector setup are in the older reference section below. Infrastructure guidance applies before using secret-injecting helpers; no credentials/configuration were changed in context 3.
+
 ## Context 3 ownership transfer
 
 The owner explicitly authorized pausing the prior automatic goal and then transferring the entire unfinished goal to a visible fresh thread. Prior writer `mcp:launch:250d41d4ddbce07ac0c1aab4a07c3c0363bc1059646b5739e88473811cbea9e2` has a **paused** goal, zero background tasks, and verified `automaticResumeReleased=true`. Its goal was not completed or cleared falsely. It performs handoff administration only and stops after this new owner's acknowledgment.
