@@ -64,7 +64,7 @@ export class PerformTimeSamplerFrames {
     this.publish();
   }
 
-  select(slot:string,source:SamplerFrameSource|null,seconds:number):OwnedVideoFrame|null {
+  select(slot:string,source:SamplerFrameSource|null,seconds:number,rate=1):OwnedVideoFrame|null {
     this.slot=slot;
     const key=source?.file??source?.url;
     const entry=key?this.entries.get(key):null;
@@ -75,7 +75,7 @@ export class PerformTimeSamplerFrames {
     if(changed)this.revision++;
     this.selectedKey=key!;
     this.selected={view:frame.view,pts:frame.pts,frameId:changed?this.revision:previous!.frame.frameId,
-      width:entry.bank.width,height:entry.bank.height};
+      width:entry.bank.width,height:entry.bank.height,rate};
     this.selections.set(slot,{key:key!,frame:this.selected});
     return this.selected;
   }

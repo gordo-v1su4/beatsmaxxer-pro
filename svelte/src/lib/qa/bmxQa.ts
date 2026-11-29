@@ -67,6 +67,9 @@ export interface BmxQaSnapshot {
       videoHeight: number;
       currentTime: number;
       playbackRate: number;
+      sourceKind: 'resident-frame-bank'|'html-video';
+      htmlCurrentTime: number;
+      htmlPaused: boolean;
     }
   >;
   /** Per-module renderer state — what the GPU actually did last frame. */
@@ -124,14 +127,17 @@ function buildSnapshot(): BmxQaSnapshot {
   for (const id of moduleIds) {
     const sourceId = currentRackSlotForModule(id);
     const v = sourceId ? videoPool.get(sourceId) : undefined;
+    const resident=get(playbackWorkspace)==='perform';
+    const owned=resident&&sourceId?performTimeSamplerFrames.textureFor(sourceId,layers[sourceId]??null):null;
     modules[id] = {
-      hasReadyFrame: sourceId ? videoPool.hasReadyFrame(sourceId) : false,
+      hasReadyFrame:resident?!!owned:sourceId ? videoPool.hasReadyFrame(sourceId) : false,
       clipStatus: sourceId ? statuses[sourceId]?.status ?? 'idle' : 'idle',
       clipName: sourceId ? layers[sourceId]?.name ?? null : null,
-      videoWidth: v?.videoWidth ?? 0,
-      videoHeight: v?.videoHeight ?? 0,
-      currentTime: v?.currentTime ?? 0,
-      playbackRate: v?.playbackRate ?? 1
+      videoWidth: resident?owned?.width??0:v?.videoWidth ?? 0,
+      videoHeight: resident?owned?.height??0:v?.videoHeight ?? 0,
+      currentTime: resident?owned?.pts??0:v?.currentTime ?? 0,
+      playbackRate: resident?owned?.rate??1:v?.playbackRate ?? 1,
+      sourceKind:resident?'resident-frame-bank':'html-video',htmlCurrentTime:v?.currentTime??0,htmlPaused:v?.paused??true
     };
   }
 
@@ -147,10 +153,7 @@ function buildSnapshot(): BmxQaSnapshot {
     sequencerArmed: get(sequencerArmed),
     sequencerLastStep: get(sequencerLastStep),
     arrangementCutCount: get(cuts).length,
-    clipsLoaded: moduleIds.filter((id) => {
-      const sourceId = currentRackSlotForModule(id);
-      return sourceId ? videoPool.hasReadyFrame(sourceId) : false;
-    }).length,
+    clipsLoaded: Object.values(modules).filter(module=>module.hasReadyFrame).length,
     modules,
     render: webGpuEngine.getRenderDiagnostics(),
     analysisStatus: audio.analysisStatus,

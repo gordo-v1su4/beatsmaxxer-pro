@@ -532,7 +532,7 @@ function syncControlledVideos(
         ?performRampClocks.sample(slotId,source.file??source.url,duration,frame,ramp.ramp):null;
       if(clock)ramped.add(slotId);
       if(clock&&moduleId==='speedramp')lastSpeedRampAux={aux1:clock.rate,aux2:clock.phase};
-      performTimeSamplerFrames.select(slotId,source,clock?.sourceSeconds??frame.positionSeconds);
+      performTimeSamplerFrames.select(slotId,source,clock?.sourceSeconds??frame.positionSeconds,(clock?.rate??1)*frame.playbackRate);
       videoPool.get(slotId)?.pause();
     }
   }
@@ -540,7 +540,7 @@ function syncControlledVideos(
   if (timeSamplerSlot && live?.timeSampler && !ramped.has(timeSamplerSlot)) {
     const ts = live.timeSampler;
     const seconds=timeSamplerVideoTarget(frame,ts.sourceTimestampSeconds);
-    const resident=performTimeSamplerFrames.select(timeSamplerSlot,get(videoLayers)[timeSamplerSlot]??null,seconds);
+    const resident=performTimeSamplerFrames.select(timeSamplerSlot,get(videoLayers)[timeSamplerSlot]??null,seconds,ts.targetPlaybackRate);
     if(resident) {
       const video=videoPool.get(timeSamplerSlot);
       if(video&&!video.paused)video.pause();
@@ -558,7 +558,7 @@ function syncControlledVideos(
     );
     speedRampSourceState = mapped.state;
     const rate = mapped.rate;
-    performTimeSamplerFrames.select(speedRampSlot,get(videoLayers)[speedRampSlot]??null,mapped.targetSeconds);
+    performTimeSamplerFrames.select(speedRampSlot,get(videoLayers)[speedRampSlot]??null,mapped.targetSeconds,rate*frame.playbackRate);
     // hand the shader the rate it cannot derive (bezier solve lives in JS), plus
     // the cycle phase, so streaking/chroma track the real speed
     const cycleBeats = SPEEDRAMP_CYCLE_BEATS[

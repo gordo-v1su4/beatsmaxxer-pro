@@ -1,6 +1,7 @@
 {
   "bundle": "redline-media",
   "sourceRoot": "test_media",
+  "preparation": { "preloadHeight": 720, "budgetGiB": 20 },
   "clips": [
     "redline/redline-media/cleaned/hf_20260715_062639_f4cb0e8d-234d-48d3-9c3f-365cb650156a.mp4",
     "redline/redline-media/cleaned/hf_20260715_073127_6a4af81a-405b-4f5e-8969-e857cde895c4.mp4",

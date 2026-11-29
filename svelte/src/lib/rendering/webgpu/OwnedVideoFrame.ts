@@ -4,5 +4,6 @@ export interface OwnedVideoFrame {
   frameId: number;
   width: number;
   height: number;
+  rate?: number;
 }
 export type OwnedVideoFrameProvider = (sourceId: string) => OwnedVideoFrame | null;

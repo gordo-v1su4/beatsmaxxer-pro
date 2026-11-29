@@ -18,11 +18,12 @@ describe('Perform sampler original-frame ownership',()=>{
   it('keeps independently clocked slots on a shared bank without replacing another selection',async()=>{
     const cache=new PerformTimeSamplerFrames();cache.update(device,[source],720,1000);
     harness.banks[0].resolve();await Promise.resolve();
-    const a=cache.select('top-0',source,1)!;
-    const b=cache.select('bottom-0',source,3)!;
+    const a=cache.select('top-0',source,1,.5)!;
+    const b=cache.select('bottom-0',source,3,2)!;
     expect(cache.textureFor('top-0',source)).toBe(a);
     expect(cache.textureFor('bottom-0',source)).toBe(b);
     expect(a.pts).not.toBe(b.pts);
+    expect(a.rate).toBe(.5);expect(b.rate).toBe(2);
     expect(harness.banks[0].frameAt).toHaveBeenCalledWith(1,'top-0');
     expect(harness.banks[0].frameAt).toHaveBeenCalledWith(3,'bottom-0');
     expect(cache.select('top-0',source,1)?.frameId).toBe(a.frameId);

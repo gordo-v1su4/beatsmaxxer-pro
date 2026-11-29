@@ -8,6 +8,7 @@ import { addMidiChannels, clearMidiChannels } from '$lib/stores/midiChannels';
 import { syncMidiUiFromLoadedParts } from '$lib/stores/rackUi';
 import { isTauriRuntime } from '$lib/platform/runtime';
 import { get } from 'svelte/store';
+import {timingSettings,TIMING_BUDGET_OPTIONS} from '$lib/stores/timing';
 
 export interface QaMidiAssignment {
   moduleId: string;
@@ -15,6 +16,7 @@ export interface QaMidiAssignment {
 }
 
 export interface QaManifest {
+  preparation?:{preloadHeight:number;budgetGiB:number};
   bundle?: string;
   sourceRoot?: string;
   clips?: string[];
@@ -28,6 +30,14 @@ export interface QaManifest {
 
 export const CLOUD_QA_MANIFEST_FILE = 'manifest.cloud.json';
 export const REDLINE_QA_MANIFEST_FILE = 'manifest.json';
+
+/** Fixed fixture profile, never selected in response to a capacity failure. */
+export function qaPreparationProfile(manifest:QaManifest){
+  const profile=manifest.preparation;
+  if(!profile)return null;
+  if(![270,360,540,720].includes(profile.preloadHeight)||!TIMING_BUDGET_OPTIONS.includes(profile.budgetGiB))throw new Error('Invalid QA resident preparation profile');
+  return profile;
+}
 
 /** Pick Redline bundle vs committed cloud fixtures (`?qaManifest=cloud|redline|auto`). */
 export async function resolveQaManifestFile(
@@ -135,6 +145,8 @@ export async function loadQaMediaFromManifest(
   const clips = manifest.clips ?? [];
   const slotIds = activeRackSlotIds();
   const errors: string[] = [];
+  const profile=qaPreparationProfile(manifest);
+  if(profile)timingSettings.update(settings=>({...settings,...profile}));
 
   // Song + Essentia rhythm must finish before clips prewarm or transport can
   // start — otherwise rack video runs on the 128 default BPM.
