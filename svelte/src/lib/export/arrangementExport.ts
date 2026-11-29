@@ -2,6 +2,8 @@ import { get, writable } from 'svelte/store';
 import { finalizeRecording } from './finalizeRecording';
 import { prepareNativeTimingTake } from './nativeTimingTake';
 import { renderExportSong } from './exportSong';
+import {PresentationClock} from './presentationClock';
+import {playbackWorkspace} from '$lib/stores/rackUi';
 import {resolveTimingExportSize,type TimingExportSize} from './nativeTimingVideo';
 import { timingPreparationBlocked } from '$lib/runtime/timing/readiness';
 import { timingStatus, timingCacheCapacity, timingSceneErrors } from '$lib/stores/timing';
@@ -123,6 +125,9 @@ export async function startArrangementExport(options: ExportOptions): Promise<vo
   let restoreLoop:(()=>void)|null=null,ownsTransport=false;
   let native:Awaited<ReturnType<typeof prepareNativeTimingTake>>=null;
   let playbackRate=1;
+  let stopPresentation:(()=>void)|undefined;
+  let presentationError:unknown;
+  const presentation=get(playbackWorkspace)==='perform'?new PresentationClock():undefined;
   const total=range.endSeconds-range.startSeconds;
   cancelRequested=false;
   exportState.set({status:'preparing',totalSeconds:total});
@@ -164,13 +169,26 @@ export async function startArrangementExport(options: ExportOptions): Promise<vo
     primeTakePgmAt(range.startSeconds,display.bpm||120);
     await waitForProgramPaint();
     if(cancelRequested){exportState.set({status:'idle'});return;}
-    video=canvas.captureStream(options.fps);
+    video=canvas.captureStream(presentation?0:options.fps);
     const stream=new MediaStream([...video.getVideoTracks(),...audio.stream.getAudioTracks()]);
     recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:options.fps===60?16000000:10000000,audioBitsPerSecond:256000});
     const chunks:Blob[]=[];
     recorder.ondataavailable=event=>{if(event.data.size>0)chunks.push(event.data);};
     let recorderError:string|null=null;
     recorder.onerror=()=>{recorderError='Video recording failed. Try a supported browser or a smaller output.';};
+    if(presentation){
+      const started=performance.now();presentation.add(0,0);
+      let lastRender:number|null|undefined;
+      const track=video.getVideoTracks()[0] as CanvasCaptureMediaStreamTrack;
+      stopPresentation=audioTimeline.subscribe(frame=>{
+        if(!frame.playing)return;
+        if(presentationError)return;
+        try{presentation.add((performance.now()-started)/1000,Math.max(0,(frame.positionSeconds-range.startSeconds)/frame.playbackRate));}
+        catch(error){presentationError=error;return;}
+        const rendered=webGpuEngine.getRenderDiagnostics().pgm;
+        if(rendered?.frameId!==lastRender){lastRender=rendered?.frameId;track.requestFrame();}
+      },30);
+    }
     recorder.start(1000);
     await audioEngine.start();
     playbackRate=audioTimeline.getLastFrame?.()?.playbackRate??1;
@@ -187,6 +205,7 @@ export async function startArrangementExport(options: ExportOptions): Promise<vo
         if(playing)startedPlaying=true;
         exportState.set({status:'recording',elapsedSeconds:Math.max(0,Math.min(total,position-range.startSeconds)),totalSeconds:total});
         if(cancelRequested)finish('cancelled');
+        else if(presentationError)finish('stalled');
         else if(recorderError)finish('stalled');
         else if(position>=range.endSeconds)finish('finished');
         else if(startedPlaying&&!playing)finish('stalled');
@@ -194,6 +213,8 @@ export async function startArrangementExport(options: ExportOptions): Promise<vo
       const startGuard=setTimeout(()=>{if(!startedPlaying)finish('stalled');},4000);
     });
     await stopRecorder();
+    stopPresentation?.();stopPresentation=undefined;
+    if(presentationError)throw presentationError;
     if(done==='stalled')throw new Error(recorderError||'Playback stopped before the requested range finished. No partial export was saved.');
     if(done==='cancelled'){exportState.set({status:'idle'});return;}
     audioEngine.stop('operator');
@@ -208,6 +229,7 @@ export async function startArrangementExport(options: ExportOptions): Promise<vo
     const blob=await finalizeRecording(recording,options.fps,{signal:finalizationController.signal,
       nativeVideo:native?.video,
       ...(nativeAudio?{nativeAudio}:{}),
+      ...(presentation?{videoTimestamp:(time:number)=>presentation.map(time)}:{}),
       onProgress:progress=>exportState.set({status:'finalizing',progress,fps:options.fps})});
     if(cancelRequested){exportState.set({status:'idle'});return;}
     const downloadable=options.resolveTimeline&&native
@@ -220,6 +242,7 @@ export async function startArrangementExport(options: ExportOptions): Promise<vo
     exportState.set({status:'idle'});
   }catch(error){if(cancelRequested)exportState.set({status:'idle'});else fail(error instanceof Error?error.message:'Arrangement export failed.');}
   finally{
+    stopPresentation?.();
     native?.release();
     finalizationController=null;
     try{await stopRecorder();}catch{}

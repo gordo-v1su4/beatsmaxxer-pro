@@ -4,7 +4,8 @@ import { get, type Writable } from 'svelte/store';
 const fixture = vi.hoisted(() => ({
   position: 0,
   constructorFails: false,
-  videoTrack: { stop: vi.fn() },
+  videoTrack: { stop: vi.fn(),requestFrame:vi.fn() },
+  timelineListener:null as null|((frame:any)=>void),unsubscribe:vi.fn(),
   release: vi.fn(),
   restoreLoop: vi.fn(),
   captureStream: vi.fn(),
@@ -25,9 +26,10 @@ vi.mock('$lib/export/exportSong', () => ({ renderExportSong: fixture.renderExpor
 vi.mock('$lib/export/nativeTimingTake',()=>({prepareNativeTimingTake:vi.fn(async()=>null)}));
 vi.mock('$lib/rendering/webgpu/WebGpuEngine', () => ({
   PGM_MONITOR_ID: 'pgm-monitor',
-  webGpuEngine: { getCanvas: fixture.getCanvas },
+  webGpuEngine: { getCanvas: fixture.getCanvas,getRenderDiagnostics:()=>({pgm:{frameId:1}}) },
 }));
-vi.mock('$lib/transport', () => ({ audioTimeline: { getPositionSeconds: () => fixture.position } }));
+vi.mock('$lib/transport', () => ({ audioTimeline: { getPositionSeconds: () => fixture.position,
+  subscribe:(listener:any)=>{fixture.timelineListener=listener;return fixture.unsubscribe;} } }));
 vi.mock('$lib/stores/arrangement', async () => {
   const { writable } = await import('svelte/store');
   return { arrangementLoopRegion: writable(null) };
@@ -126,6 +128,16 @@ afterEach(() => {
 });
 
 describe('arrangement export lifecycle', () => {
+  test('reports an invalid presentation clock without throwing through the render loop',async()=>{
+    const running=startArrangementExport({range:'loop',fps:24});
+    await vi.advanceTimersByTimeAsync(50);
+    fixture.timelineListener?.({playing:true,positionSeconds:30.8,playbackRate:1});
+    expect(()=>fixture.timelineListener?.({playing:true,positionSeconds:30.2,playbackRate:1})).not.toThrow();
+    await vi.advanceTimersByTimeAsync(50);await running;
+    expect(get(exportState)).toMatchObject({status:'error',message:'Export presentation clock moved backwards'});
+    expect(fixture.unsubscribe).toHaveBeenCalledOnce();expect(fixture.download).not.toHaveBeenCalled();
+  });
+
   test('renders the frozen song range for Perform without a native video source', async () => {
     const song = { rate: 1, isCurrent: () => true };
     const nativeAudio = { duration: 30 };
@@ -293,7 +305,7 @@ describe('arrangement export lifecycle', () => {
     await vi.advanceTimersByTimeAsync(50);
     expect(get(exportState).status).toBe('recording');
     expect(fixture.audio.suspendTrackLooping).toHaveBeenCalledOnce();
-    expect(fixture.captureStream).toHaveBeenCalledWith(24);
+    expect(fixture.captureStream).toHaveBeenCalledWith(0);
     expect(get(arrangementLoopRegion)).toBeNull();
     fixture.position = 180;
     await vi.advanceTimersByTimeAsync(50);

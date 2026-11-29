@@ -7,7 +7,7 @@ export interface NativeExportVideo {
 }
 
 /** Canvas capture is variable-rate even when captureStream receives an FPS. */
-export async function finalizeRecording(recording:Blob,fps:24|30|60,options:{signal:AbortSignal;onProgress:(progress:number)=>void;nativeVideo?:NativeExportVideo;nativeAudio?:AudioBuffer}):Promise<Blob>{
+export async function finalizeRecording(recording:Blob,fps:24|30|60,options:{signal:AbortSignal;onProgress:(progress:number)=>void;nativeVideo?:NativeExportVideo;nativeAudio?:AudioBuffer;videoTimestamp?:(timestamp:number)=>number}):Promise<Blob>{
   options.signal.throwIfAborted();
   const mp4=recording.type==='video/mp4';
   const input=new Input({formats:ALL_FORMATS,source:new BlobSource(recording)});
@@ -69,6 +69,7 @@ export async function finalizeRecording(recording:Blob,fps:24|30|60,options:{sig
     }
     options.signal.throwIfAborted();
     if(clock.drifted)mediaEnd=clock.end;
+    const mapVideo=songSource&&options.videoTimestamp?options.videoTimestamp:clock.drifted?(time:number)=>clock.map(time):undefined;
     let padded=false;
     let nextFrame=0;
     const process=options.nativeVideo?async(sample:VideoSample)=>{
@@ -82,7 +83,7 @@ export async function finalizeRecording(recording:Blob,fps:24|30|60,options:{sig
         }
         return frames;
       }catch(error){frames.forEach(frame=>frame.close());throw error;}
-    }:clock.drifted?(sample:VideoSample)=>{
+    }:mapVideo?(sample:VideoSample)=>{
       // MediaRecorder can timestamp audio by wall time while an overloaded
       // audio device stalls. Keep video on the captured PCM clock, including
       // real silent audio, and snap the result back to explicit CFR frames.
@@ -93,7 +94,7 @@ export async function finalizeRecording(recording:Blob,fps:24|30|60,options:{sig
           const frame=source.clone();frame.setTimestamp(nextFrame++/fps);frame.setDuration(1/fps);frames.push(frame);
         }
       };
-      emitUntil(Math.min(clock.map(sample.timestamp),mediaEnd),previousFrame??sample);
+      emitUntil(Math.min(mapVideo(sample.timestamp),mediaEnd),previousFrame??sample);
       previousFrame?.close();previousFrame=sample.clone();
       if(atEnd)emitUntil(mediaEnd,previousFrame);
       return frames;
@@ -110,7 +111,7 @@ export async function finalizeRecording(recording:Blob,fps:24|30|60,options:{sig
     }:undefined;
     let audioTime=audioStart;
     conversion=await Conversion.init({input,output,...(songSource?{composable:true}:{}),
-      ...(songSource&&!options.nativeVideo&&mediaEnd<videoEnd?{trim:{end:mediaEnd}}:{}),
+      ...(songSource&&!options.nativeVideo&&!mapVideo&&mediaEnd<videoEnd?{trim:{end:mediaEnd}}:{}),
       video:{frameRate:fps,bitrate:fps===60?16000000:10000000,process,
       ...(options.nativeVideo?{processedWidth:options.nativeVideo.width,processedHeight:options.nativeVideo.height}: {})},
       audio:songSource?{discard:true}:clock.drifted?{process:sample=>{sample.setTimestamp(audioTime);audioTime+=sample.duration;return sample;}}:undefined,

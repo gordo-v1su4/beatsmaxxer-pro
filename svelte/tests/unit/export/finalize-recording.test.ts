@@ -13,6 +13,22 @@ vi.mock('mediabunny',()=>({
 }));
 import {finalizeRecording} from '$lib/export/finalizeRecording';
 
+test('retimes captured Perform images on measured song time before constant-rate sampling',async()=>{
+  vi.clearAllMocks();fixture.videoDuration=.2;
+  fixture.canEncodeAudio.mockResolvedValue(true);fixture.addAudio.mockResolvedValue(undefined);
+  fixture.init.mockResolvedValue({state:'done',isValid:true,discardedTracks:[],execute:vi.fn(async()=>{}),cancel:vi.fn()});
+  const nativeAudio={duration:.15,sampleRate:48000,numberOfChannels:2} as AudioBuffer;
+  const frame=(timestamp:number,content=timestamp):any=>({timestamp,content,duration:.05,close:vi.fn(),clone(){return frame(this.timestamp,this.content);},setTimestamp(value:number){this.timestamp=value;},setDuration(value:number){this.duration=value;}});
+  try{
+    await finalizeRecording(new Blob(['capture']),24,{signal:new AbortController().signal,onProgress:()=>{},nativeAudio,videoTimestamp:t=>Math.max(0,t-.05)});
+    const config=fixture.init.mock.calls[0][0];
+    expect(config.trim).toBeUndefined();
+    const output=[0,.05,.1,.15,.2].flatMap(t=>config.video.process(frame(t)));
+    expect(output.map((f:any)=>f.timestamp)).toEqual([0,1/24,2/24,3/24]);
+    expect(output.find((f:any)=>f.content===.1)?.timestamp).toBeCloseTo(2/24);
+  }finally{fixture.videoDuration=0;}
+});
+
 test.each([true,false])('uses the exact song duration when native audio can encode (%s)',async(canEncode)=>{
   vi.clearAllMocks();fixture.videoDuration=.08;
   fixture.audioSample={timestamp:.08,duration:.06,close:vi.fn()};
