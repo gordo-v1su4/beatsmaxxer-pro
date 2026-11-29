@@ -1,4 +1,5 @@
 import { listCatalog } from '$lib/modules/catalog';
+import { evaluateLiveEffectPasses, type LiveEffectPass } from './liveEffectProof';
 import { validateSerialResidentObservation, type SerialResidentFrame, type SerialResidentObservation } from './serialResidentProof';
 import { MODULE_PRESETS } from '$lib/modules/presets';
 import { SHADER_EFFECT_MODE } from '$lib/rendering/webgpu/shaders/moduleFx.wgsl';
@@ -113,6 +114,9 @@ export interface VisualProofEvidence {
   beforeContentHash: string;
   afterContentHash: string;
   screenshotContentChanged: boolean;
+  /** Fixed-position screenshots remain configuration evidence. Triggered rendering
+   * is separately captured while the actual transport and submitted uniforms play. */
+  liveEffect?: { passes: LiveEffectPass[]; changedPairs: number };
   timeline: {
     source: 'AudioContext.currentTime';
     centralFrameId: number;
@@ -680,12 +684,24 @@ export function evaluateVisualProofReport(report: VisualProofReport): VisualProo
     if (evidence.before === evidence.after) {
       blockers.push(`before/after screenshots must be distinct: ${item.id}`);
     }
-    if (
+    let validLiveEffect = false;
+    if (evidence.liveEffect) {
+      const live = evaluateLiveEffectPasses(evidence.liveEffect.passes, item.subjectId.split(':')[0]!);
+      const rows = evidence.liveEffect.passes.flatMap(pass => pass.rows.filter(row => row.playing));
+      if (item.kind === 'control' || live.blockers.length ||
+          !Number.isInteger(evidence.liveEffect.changedPairs) || evidence.liveEffect.changedPairs < 3 ||
+          evidence.liveEffect.changedPairs > live.pairs.length ||
+          rows.some(row => row.render.source !== evidence.timeline?.currentSrc ||
+            (row.framePath && !isScreenshotArtifact(row.framePath)))) {
+        blockers.push(`invalid live effect evidence: ${item.id}: ${live.blockers.join('; ')}`);
+      } else validLiveEffect = true;
+    }
+    if (!validLiveEffect && (
       !evidence.screenshotContentChanged ||
       !evidence.beforeContentHash ||
       !evidence.afterContentHash ||
       evidence.beforeContentHash === evidence.afterContentHash
-    ) {
+    )) {
       blockers.push(`before/after screenshot content is unchanged: ${item.id}`);
     }
     const requiredTimelinePosition = FIXED_VISUAL_PROOF_TIMELINE_POSITIONS[itemIndex % FIXED_VISUAL_PROOF_TIMELINE_POSITIONS.length]!;

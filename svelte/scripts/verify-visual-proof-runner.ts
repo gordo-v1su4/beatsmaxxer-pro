@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { verifyLiveEffectPasses } from './live-effect-proof';
+import { resolveVisualProofReportPath } from './visual-proof-output';
 import { FIXED_VISUAL_PROOF_FIXTURE, evaluateVisualProofReport, type VisualProofReport } from '../src/lib/qa/visualProof.ts';
 import { REDLINE_AUDIO_SOURCE_PATH, REDLINE_VIDEO_SOURCE_PATHS } from '../src/lib/qa/redlineProofMedia.ts';
 import {
@@ -13,7 +15,6 @@ import {
   pixelDifferenceRatio
 } from './visual-proof-verification.ts';
 
-const REPORT_PATH = process.env.VISUAL_PROOF_REPORT ?? '.artifacts/visual-proof/report.json';
 const MAX_MEDIA_TOLERANCE_SECONDS = 2 / 30;
 const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 
@@ -123,6 +124,15 @@ export async function verifyVisualProof(report: VisualProofReport, root = proces
   }
 
   for (const evidence of report.evidence) {
+    let liveImagesVerified = false;
+    if (evidence.liveEffect) {
+      const moduleId = evidence.configuration?.moduleId ?? '';
+      const live = await verifyLiveEffectPasses(evidence.liveEffect.passes, moduleId, root, '.artifacts/visual-proof');
+      const changedPairs = live.images.filter(image => image.difference > 0.001).length;
+      blockers.push(...live.blockers.map(blocker => `${evidence.itemId}: ${blocker}`));
+      if (changedPairs !== evidence.liveEffect.changedPairs) blockers.push(`live image change count mismatch: ${evidence.itemId}`);
+      liveImagesVerified = live.passed && changedPairs === evidence.liveEffect.changedPairs;
+    }
     try {
       const beforePath = resolve(root, evidence.before);
       const afterPath = resolve(root, evidence.after);
@@ -142,7 +152,7 @@ export async function verifyVisualProof(report: VisualProofReport, root = proces
         blockers.push(`artifact black-frame metric mismatch: ${evidence.itemId}`);
       }
       if (before.nonBlackPixelRatio <= 0.01 || after.nonBlackPixelRatio <= 0.01) blockers.push(`verified black frame: ${evidence.itemId}`);
-      if (pixelDifferenceRatio(before, after) <= 0.001) blockers.push(`verified screenshot pixels did not materially change: ${evidence.itemId}`);
+      if (!liveImagesVerified && pixelDifferenceRatio(before, after) <= 0.001) blockers.push(`verified screenshot pixels did not materially change: ${evidence.itemId}`);
     } catch (error) {
       blockers.push(`invalid PNG artifact: ${evidence.itemId}: ${String(error)}`);
     }
@@ -155,6 +165,7 @@ export async function verifyVisualProof(report: VisualProofReport, root = proces
 }
 
 async function main() {
+  const REPORT_PATH = await resolveVisualProofReportPath(process.cwd(), process.env.VISUAL_PROOF_REPORT);
   let report: VisualProofReport;
   try {
     report = JSON.parse(await readFile(REPORT_PATH, 'utf8')) as VisualProofReport;

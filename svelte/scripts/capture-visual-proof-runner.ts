@@ -1,5 +1,8 @@
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, rm } from 'node:fs/promises';
+import { captureLiveEffectComparison } from './capture-live-effect';
+import { verifyLiveEffectPasses } from './live-effect-proof';
+import { readFile } from 'node:fs/promises';
+import { createVisualProofOutput, publishVisualProofReportPath } from './visual-proof-output';
 import { resolve } from 'node:path';
 import { computeVisualProofBuildDigest, computeVisualProofSourceDigest, digestJson, parsePngMetrics, pixelDifferenceRatio, readProductionPreviewIdentity, realMediaFileMetadata } from './visual-proof-verification.ts';
 import { dispatchUserGesture, dispatchVisibleButtonClick, evalPage, navigateAndReady, withChrome, type CdpSession } from './cdp.ts';
@@ -29,8 +32,6 @@ import {
 } from '../src/lib/qa/redlineProofMedia.ts';
 
 const QA_URL = process.env.QA_URL ?? '';
-const OUTPUT_DIR = '.artifacts/visual-proof';
-const REPORT_PATH = `${OUTPUT_DIR}/report.json`;
 
 const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 
@@ -468,8 +469,8 @@ async function capturePng(
   return analysis;
 }
 
-await rm(OUTPUT_DIR, { recursive: true, force: true });
-await mkdir(OUTPUT_DIR, { recursive: true });
+const OUTPUT_DIR = await createVisualProofOutput(process.cwd(), process.env.VISUAL_PROOF_OUTPUT_DIR);
+const REPORT_PATH = `${OUTPUT_DIR}/report.json`;
 
 await withChrome('capture-visual-proof', 9970, async (session) => {
   console.log('[visual-proof] installing protocol error capture');
@@ -953,12 +954,22 @@ await withChrome('capture-visual-proof', 9970, async (session) => {
           })
         );
         if (Object.keys(intendedParameterDelta).length < 1) throw new Error('proof action produced no intended parameter delta');
+        const live = await captureLiveEffectComparison(session, item.id, `${OUTPUT_DIR}/live/${safeName(item.id)}`);
+        for (const [passIndex, expected] of [beforeConfig, afterConfig].entries()) {
+          const actual = live.configurations[passIndex];
+          if (actual?.moduleId !== expected.moduleId || actual.currentSrc !== expected.currentSrc ||
+              JSON.stringify(actual.params) !== JSON.stringify(expected.params)) {
+            throw new Error(`Live ${passIndex === 0 ? 'dry' : 'wet'} configuration differs from fixed proof`);
+          }
+        }
+        const verifiedLive = await verifyLiveEffectPasses(live.passes, afterConfig.moduleId!, process.cwd(), OUTPUT_DIR);
+        if (!verifiedLive.passed) throw new Error(`Live effect failed: ${verifiedLive.blockers.join('; ')}`);
         evidence.push({
           itemId: item.id,
           before: beforePath,
           after: afterPath,
           timelinePositionSeconds: position,
-          expectedOutcome: `${item.label} renders its registered effect at the shared timeline position`,
+          expectedOutcome: `${item.label} changes its configuration at the fixed position and renders its effect during actual PLAY`,
           beforeState,
           afterState,
           changed,
@@ -967,6 +978,7 @@ await withChrome('capture-visual-proof', 9970, async (session) => {
           beforeContentHash: beforeShot.contentHash,
           afterContentHash: afterShot.contentHash,
           screenshotContentChanged: beforeShot.contentHash !== afterShot.contentHash,
+          liveEffect: { passes: live.passes, changedPairs: verifiedLive.images.filter(image => image.difference > 0.001).length },
           timeline: { ...timeline, source: timeline.source },
           configuration: {
             moduleId: afterConfig.moduleId!,
@@ -1165,6 +1177,7 @@ await withChrome('capture-visual-proof', 9970, async (session) => {
   };
 
   await Bun.write(REPORT_PATH, JSON.stringify(report, null, 2));
+  await publishVisualProofReportPath(REPORT_PATH);
   const result = evaluateVisualProofReport(report);
   console.log(JSON.stringify({ report: REPORT_PATH, evidence: evidence.length, ...result }, null, 2));
   session.close();

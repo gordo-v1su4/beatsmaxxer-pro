@@ -1,3 +1,9 @@
+## Current binding — published-domain context handoff, 2026-11-29
+
+Same unfinished #24, no completion receipt. Sole receiver mcp:launch:82008ab6f11fc3d607c6f24fa60db5b6eb845f26cf8fce953b64245365907097, same existing worktree/branch, HEAD and publishedmain b6cb92a07f425a7e633b8347a15d4064c508bc7a. FIRST read [published-domain checkpoint](musical-domain-published-350k-handoff.md). Receiver requires ACTIVE entire native goal and sole ownership/first read-only check acknowledgment.
+
+Sole unchanged beatsmaxxer-playback v2 run8f2140d96f2412606a2abe461f4f44d7, keyplayback-24-25-26-63-57-20261129-v2-domain350k-2d5acac4, boundreceiver. Prior dcc92f6cce780a6bf1bc2e21f4463a8f readWAITING issue-24-complete/resultnull then cancelled solely ownerrebind. Never revive it. No issue-complete signal, receipt or nextticket. Owner authorized directmainpush/deploy and domain/Essentia acceptance; broad original gates remainOPEN.
+
 ## Current binding — live Prism / full goal handoff, 2026-11-29
 
 Same unfinished #24; no completion receipt. Sole receiver `mcp:launch:2d5acac4ca065144e6cb4d7855324192f835f1735965d189fe91422e09e4e460` on the same existing checkout/branch/HEAD. Sole unchanged beatsmaxxer-playback v2 run `dcc92f6cce780a6bf1bc2e21f4463a8f`, key `playback-24-25-26-63-57-20261129-v2-live350k-ff6bca`, verified WAITING issue-24-complete/result null and bound receiver. Prior `34c9632e7eee014de80f296f83a37e97` cancelled only for owner rebind after WAITING/no-result read-back. Never revive cancelled runs.

@@ -2,7 +2,7 @@ import { get, writable } from 'svelte/store';
 import { audioEngine } from '$lib/audio';
 import { parseMidi } from '$lib/audio/MidiParser';
 import { analysisBeatGrid, analysisOnsets } from './triggerLane';
-import { midiChannels } from './midiChannels';
+import { channelNameFromFile, midiChannels, replaceImportedMidiChannels } from './midiChannels';
 import { PERFORMANCE_MIDI_CHANNEL, performanceMidiChannel, type TimingChannel, type TimingEvent, type TimingSignal, type TimingTriggerConfig } from '$lib/runtime/timing/triggers';
 import { normalizeStructureAnalysis } from '$lib/audio/structureNormalize';
 import { applyStructureToArrangement, arrangementStructureStatus } from '$lib/stores/arrangement';
@@ -79,11 +79,18 @@ export async function importTimingFiles(files:File[]){
   const midis=files.filter(f=>/\.midi?$/i.test(f.name));
   if(!midis.length)throw new Error('Select MIDI files, or saved analysis JSON plus its song.');
   const generation=audioEngine.getUploadedTrackLoadGeneration(), state=audioEngine.getState();
-  const channels:TimingChannel[]=await Promise.all(midis.map(async file=>{const data=parseMidi(await file.arrayBuffer());return {name:file.name,notes:data.notes,events:events(data.notes.map(n=>({time:n.time,strength:n.velocity/127})))};}));
+  const parsed = await Promise.all(midis.map(async file => ({ file, data: parseMidi(await file.arrayBuffer()) })));
+  const channels:TimingChannel[] = parsed.map(({ file, data }) => ({
+    name: channelNameFromFile(file.name), notes: data.notes,
+    events: events(data.notes.map(note => ({ time: note.time, strength: note.velocity / 127 })))
+  }));
   if(generation!==audioEngine.getUploadedTrackLoadGeneration())throw new Error('Song changed during import. Import the MIDI again.');
   if(!channels.some(c=>c.events.length))throw new Error('No note-on events in the selected MIDI.');
   const existing=get(timingInput);
   timingInput.set(existing?.generation===generation?{...existing,midi:channels}:{generation,name:state.trackName||'MIDI · song-relative',bpm:state.bpm,beats:[...get(analysisBeatGrid)],duration:Math.max(state.duration,...channels.flatMap(c=>c.events.map(e=>e.time)))+1,midi:channels,features:{}});
+  replaceImportedMidiChannels(parsed.map(({ file, data }) => ({
+    fileName: file.name, identity: `${file.name}:${file.size}:${file.lastModified}`, notes: data.notes
+  })));
 }
 
 /** Returns stable input-array identities so the renderer can cache compiled schedules. */

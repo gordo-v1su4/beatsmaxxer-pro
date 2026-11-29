@@ -116,6 +116,30 @@ export function loadBundledMidiChannels(stems: readonly { name: string; notes?: 
   pgmMidiChannelIds.set(channels.map(channel => channel.id));
 }
 
+/** Timing's file picker replaces its set; publish the same parsed notes to
+ * Perform while retaining the user's active and selected instrument parts. */
+export function replaceImportedMidiChannels(parts: readonly {
+  fileName: string; identity: string; notes: MidiLayer['notes'];
+}[]) {
+  const previous = get(midiChannels);
+  const selected = get(pgmMidiChannelIds);
+  const selectedNames = new Set(previous.filter(channel => selected.includes(channel.id)).map(channel => channel.name));
+  const activeName = previous.find(channel => channel.id === get(activeChannelId))?.name;
+  const channels = parts.flatMap(part => {
+    const onsets = collapseToOnsets(part.notes.map(note => note.time));
+    if (!onsets.length) return [];
+    const sequence = channelSeq++;
+    return [{ id: `midi-${sequence}`, name: channelNameFromFile(part.fileName), identity: part.identity,
+      notes: part.notes, onsets, noteCount: part.notes.length,
+      duration: part.notes.reduce((last, note) => Math.max(last, note.time), 0),
+      firstOnset: onsets[0]!, color: CHANNEL_COLORS[sequence % CHANNEL_COLORS.length]! }];
+  });
+  restoreMidiChannels(channels, channels.find(channel => channel.name === activeName)?.id ?? channels[0]?.id ?? null);
+  pgmMidiChannelIds.set(channels.filter(channel => selectedNames.has(channel.name)).map(channel => channel.id));
+  syncMidiUiFromLoadedParts();
+  return channels;
+}
+
 export async function addMidiChannels(files: File[]): Promise<MidiChannel[]> {
   const added: MidiChannel[] = [];
   for (const file of files) {

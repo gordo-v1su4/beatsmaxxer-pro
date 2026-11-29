@@ -28,6 +28,19 @@ import { realMediaFileMetadata } from '../../../scripts/visual-proof-verificatio
 import { MODULE_PRESETS } from '$lib/modules/presets';
 import { listCatalog } from '$lib/modules/catalog';
 import { createArtifactProvenance } from '$lib/qa/artifactProvenance';
+import type { LiveEffectPass } from '$lib/qa/liveEffectProof';
+
+function livePrismPasses(): { passes: LiveEffectPass[]; changedPairs: number } {
+  return { changedPairs: 31, passes: ['dry', 'wet'].map(label => ({ label, rows: Array.from({ length: 31 }, (_, i) => ({
+    playing: true, transport: i / 10, contextTime: 10 + i / 10,
+    tempoRate: 1, pitchSemitones: 0, sourceKind: 'decoded-buffer',
+    framePath: `.artifacts/visual-proof/live/prism-${label}-${i}.png`,
+    resident: { bankId: 2, ready: true, decodedFrames: 100, uploadedFrames: 100, htmlPaused: true },
+    render: { effectModuleId: 'prism', sourceId: 'bottom-1', source: 'blob:real-video', hasVideo: 1,
+      samplePath: 'resident-frame-bank', sourceFramePts: i / 24, mix: label === 'dry' ? 0 : 0.65, renderedThisFrame: true,
+      rhythm: { playing: 1, beat: i / 5 } }
+  })) })) };
+}
 
 /** Derived, not hardcoded. These totals were literals, so adding presets to a
  *  single module failed two unrelated release-gate tests with a bare number
@@ -228,6 +241,29 @@ describe('visual proof release gate', () => {
     const result = evaluateVisualProofReport(completeReport());
 
     expect(result).toEqual({ passed: true, blockers: [] });
+  });
+
+  test('requires valid live playback when paused screenshots cannot show the effect', () => {
+    const report = completeReport();
+    const prism = report.evidence.find(item => item.itemId === 'module:prism')!;
+    prism.afterContentHash = prism.beforeContentHash;
+    prism.screenshotContentChanged = false;
+    expect(evaluateVisualProofReport(report).passed).toBe(false);
+    prism.liveEffect = livePrismPasses();
+    expect(evaluateVisualProofReport(report).blockers).toEqual([]);
+    for (const row of prism.liveEffect.passes[1]!.rows) row.render.rhythm.playing = 0;
+    expect(evaluateVisualProofReport(report).blockers.join('\n')).toContain('invalid live');
+  });
+
+  test('rejects live images bound to another clip or an escaping artifact path', () => {
+    const report = completeReport();
+    const prism = report.evidence.find(item => item.itemId === 'module:prism')!;
+    prism.liveEffect = livePrismPasses();
+    prism.liveEffect.passes[1]!.rows[0]!.render.source = 'blob:other';
+    expect(evaluateVisualProofReport(report).blockers.join('\n')).toContain('live');
+    prism.liveEffect = livePrismPasses();
+    prism.liveEffect.passes[1]!.rows[0]!.framePath = '../escape.png';
+    expect(evaluateVisualProofReport(report).blockers.join('\n')).toContain('live');
   });
 
   test('fails closed on missing or stale shared provenance', async () => {
@@ -505,10 +541,10 @@ describe('visual proof release gate', () => {
     expect(timeline).toContain("render.samplePath === 'external-texture'");
   });
 
-  test('capture removes stale proof output before writing a new run', async () => {
+  test('capture allocates fresh output instead of deleting prior evidence', async () => {
     const source = await readFile('scripts/capture-visual-proof-runner.ts', 'utf8');
-    expect(source).toContain("await rm(OUTPUT_DIR, { recursive: true, force: true })");
-    expect(source.indexOf('await rm(OUTPUT_DIR')).toBeLessThan(source.indexOf('await withChrome'));
+    expect(source).not.toContain('await rm(OUTPUT_DIR');
+    expect(source.indexOf('await createVisualProofOutput(')).toBeLessThan(source.indexOf('await withChrome'));
   });
 
   test('real-audio capture validates phase and retries low analyser peak once', async () => {
@@ -811,6 +847,8 @@ describe('visual proof release gate', () => {
       evidence.before = '.artifacts/visual-proof/one-byte-before.png';
       evidence.after = '.artifacts/visual-proof/one-byte-after.png';
     }
+    // A plausible live trace cannot substitute for independently readable PNGs.
+    report.evidence.find(item => item.itemId === 'module:prism')!.liveEffect = livePrismPasses();
     const oldObserved = process.env.PHYSICAL_BROWSER_OBSERVED;
     const oldOperator = process.env.PHYSICAL_BROWSER_OPERATOR;
     process.env.PHYSICAL_BROWSER_OBSERVED = '1';
@@ -818,6 +856,7 @@ describe('visual proof release gate', () => {
     try {
       const blockers = await verifyVisualProof(report);
       expect(blockers.some((blocker) => blocker.includes('artifact is too small to be a PNG screenshot'))).toBe(true);
+      expect(blockers.some((blocker) => blocker.includes('invalid live image pair'))).toBe(true);
     } finally {
       if (oldObserved === undefined) delete process.env.PHYSICAL_BROWSER_OBSERVED;
       else process.env.PHYSICAL_BROWSER_OBSERVED = oldObserved;
