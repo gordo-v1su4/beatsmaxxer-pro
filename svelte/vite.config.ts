@@ -1,6 +1,6 @@
 import { sveltekit } from '@sveltejs/kit/vite';
 import tailwindcss from '@tailwindcss/vite';
-import { defineConfig, loadEnv } from 'vite';
+import { defineConfig, loadEnv, type ViteDevServer } from 'vite';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { analysisProxyConfigFromEnv, essentiaDevProxyPlugin } from './vite/essentiaDevProxy';
@@ -37,13 +37,8 @@ export default defineConfig(({ mode, command }) => {
 	// runtime server secret and must never gate what the browser bundle can offer.
 	const essentiaEnabled = isAnalysisUploadPathEnabled(essentiaProxyConfig);
 
-	return {
-		// No `base` here either: SvelteKit derives it from kit.paths and overrides
-		// ours. Relative asset paths (what Tauri needs) come from kit.paths.relative,
-		// which is on by default.
-		plugins: [
-			{ name: 'public-demo-media', configureServer(server) {
-				server.middlewares.use((req, res, next) => {
+	const configureDemoMedia=(server:Pick<ViteDevServer,'middlewares'>)=>{
+		server.middlewares.use((req, res, next) => {
 					const pathname = (req.url ?? '').split('?')[0];
 					if (!pathname.startsWith('/demo-media/')) return next();
 					void serveDemoMedia(req, res, env.DEMO_MEDIA_ROOT || path.resolve(__dirname, '.artifacts/demo-media'), pathname.slice('/demo-media/'.length)).catch(error => {
@@ -51,7 +46,14 @@ export default defineConfig(({ mode, command }) => {
 						res.destroy();
 					});
 				});
-			} },
+	};
+
+	return {
+		// No `base` here either: SvelteKit derives it from kit.paths and overrides
+		// ours. Relative asset paths (what Tauri needs) come from kit.paths.relative,
+		// which is on by default.
+		plugins: [
+			{ name:'public-demo-media', configureServer:configureDemoMedia, configurePreviewServer:configureDemoMedia },
 			playbackBenchmarkPlugin(),
 			tailwindcss(),
 			// Options live in svelte.config.js — passing any here makes SvelteKit

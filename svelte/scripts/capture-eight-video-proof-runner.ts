@@ -123,6 +123,13 @@ async function capture() {
     realMediaFileMetadata(fixturePaths), computeVisualProofSourceDigest(), computeVisualProofBuildDigest(),
     readProductionPreviewIdentity(new URL(QA_URL).origin)
   ]);
+  const referencePath='/presets/redline-studio.json' as const;
+  const referenceResponse=await fetch(new URL(referencePath,QA_URL));
+  if(!referenceResponse.ok)throw new Error('Bundled analysis reference is unavailable');
+  const referenceBytes=new Uint8Array(await referenceResponse.arrayBuffer());
+  const reference=JSON.parse(new TextDecoder().decode(referenceBytes));
+  const analysisReference={path:referencePath,sha256:sha256(referenceBytes),songSha256:reference.sourceSha256,bpm:reference.result.bpm};
+  if(analysisReference.songSha256!==fixtures.find(f=>f.name===REDLINE_AUDIO_NAME)?.sha256)throw new Error('Bundled analysis reference belongs to another song');
 
   return withChrome('eight-video-proof', 10_200, async (session) => {
     const protocol = await installCapture(session);
@@ -303,7 +310,7 @@ async function capture() {
       capabilities: {
         webgpu: status(gpu?.deviceCreated === true),
         mediaAdvance: status(mediaAdvanced),
-        bpmMatch: status(Math.abs(Number(lastAudio?.bpm ?? 0) - REDLINE_EXPECTED_BPM) <= 0.01),
+        bpmMatch: status(Math.abs(Number(lastAudio?.bpm ?? 0) - analysisReference.bpm) <= 0.01),
         primarySamples: status(primarySamples.length === RACK_SLOT_COUNT),
         contentIntegrity: status(contentIntegrityPassed)
       },
@@ -315,7 +322,7 @@ async function capture() {
       }
     });
     const report: EightVideoProofReport = {
-      schemaVersion: 2, provenance: artifactProvenance,
+      schemaVersion: 2, provenance: artifactProvenance, analysisReference,
       resident:{preparedWhilePlaying:preparationAudio?.playing!==false,prepared:prepared.resident,
         afterStress:await evalPage<ResidentProofSnapshot>(session,'window.__BMX_QA__?.performSamplerSnapshot?.()')},
       warmupMs: EIGHT_VIDEO_WARMUP_MS, observationMs, environment: { browserProduct: version.product ?? '', userAgent: version.userAgent ?? '',

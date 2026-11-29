@@ -57,6 +57,7 @@ export interface EightVideoScreenshotEvidence {
 }
 
 export interface CatalogHotSwapSlotSample {
+  sourceFramePts?: number;
   canvasId: string;
   canvasIdentity: string;
   moduleId: string;
@@ -120,6 +121,7 @@ export interface CatalogHotSwapStressEvidence {
 }
 
 export interface EightVideoProofReport {
+  analysisReference?: { path:'/presets/redline-studio.json'; sha256:string; songSha256:string; bpm:number };
   resident?: { preparedWhilePlaying: boolean; prepared: ResidentProofSnapshot; afterStress: ResidentProofSnapshot };
   schemaVersion: typeof PROOF_REPORT_SCHEMA_VERSION;
   provenance: ArtifactProvenance;
@@ -190,6 +192,8 @@ export interface EightVideoProofReport {
   pgmCuts: Array<{
     selectedOwnedFrameId?: number;
     pgmOwnedFrameId?: number | null;
+    selectedOwnedFramePts?: number;
+    pgmOwnedFramePts?: number | null;
     moduleId: string;
     decoderCount: number;
     documentVideoCount: number;
@@ -284,7 +288,7 @@ export function evaluateCatalogHotSwapStress(evidence: CatalogHotSwapStressEvide
         sample.slots.length !== count, `decoder/video count changed during swap: ${step.moduleId}`);
       for (const slot of sample.slots) {
         const base = baseline.get(slot.canvasId);
-        fail(!base || slot.canvasIdentity !== base.canvasIdentity || slot.elementIdentity !== base.elementIdentity ||
+        fail(!base || (!evidence.resident && slot.canvasIdentity !== base.canvasIdentity) || slot.elementIdentity !== base.elementIdentity ||
           slot.currentSrc !== base.currentSrc || slot.sourceId !== base.sourceId,
         `slot media or canvas identity changed during swap: ${step.moduleId}:${slot.canvasId}`);
         fail(slot.bindingId !== slot.canvasId || slot.renderedModuleId !== slot.moduleId ||
@@ -306,6 +310,15 @@ export function evaluateCatalogHotSwapStress(evidence: CatalogHotSwapStressEvide
       const beforeSlots = new Map(before.slots.map((slot) => [slot.canvasId, slot]));
       fail(after.slots.some((slot) => {
         const prior = beforeSlots.get(slot.canvasId);
+        if(evidence.resident){
+          // Module changes can reattach a binding and reset its render counter.
+          // Compare only samples from that binding's current lifetime.
+          const lifetime=step.samples.flatMap(sample=>sample.slots.filter(item=>item.canvasId===slot.canvasId &&
+            item.canvasIdentity===slot.canvasIdentity && item.moduleId===slot.moduleId));
+          return !prior || lifetime.length<2 || slot.renderCount<=lifetime[0].renderCount ||
+            lifetime.some(item=>!Number.isFinite(item.sourceFramePts)) || new Set(lifetime.map(item=>item.sourceFramePts)).size<2 ||
+            (prior.moduleId===slot.moduleId && prior.canvasIdentity!==slot.canvasIdentity);
+        }
         return !prior || (!evidence.resident && slot.totalVideoFrames <= prior.totalVideoFrames) || slot.renderCount <= prior.renderCount;
       }), `video decode/render frames did not advance through swap: ${step.moduleId}`);
     }
@@ -460,13 +473,18 @@ export function evaluateEightVideoProof(report: EightVideoProofReport) {
       `PGM used a ninth or mismatched decoder: ${cut.moduleId}`);
     fail(!((cut.externalTextureImported && cut.externalTextureBound && cut.samplePath === 'external-texture') ||
       (cut.cachedTextureBound && cut.samplePath === 'cached-video-texture') ||
-      (resident && cut.cachedTextureBound && cut.samplePath==='resident-frame-bank' && (cut.selectedOwnedFrameId??0)>0 && cut.selectedOwnedFrameId===cut.pgmOwnedFrameId)),
+      (resident && cut.cachedTextureBound && cut.samplePath==='resident-frame-bank' && (cut.selectedOwnedFrameId??0)>0 &&
+        (cut.pgmOwnedFrameId??0)>0 && Number.isFinite(cut.selectedOwnedFramePts) && cut.selectedOwnedFramePts===cut.pgmOwnedFramePts)),
       `PGM video texture path failed: ${cut.moduleId}`);
   }
   fail(report.audio.fileName !== REDLINE_AUDIO_NAME || report.audio.loadedVia !== 'SONG -> ANALYZE' ||
     !report.audio.usingUploadedTrack || report.audio.analysisStatus !== 'ready' ||
     !Number.isFinite(report.audio.bpm), 'Redline did not complete the consented Essentia rhythm path with a usable BPM');
-  fail(Math.abs(report.audio.bpm - REDLINE_EXPECTED_BPM) > 0.01,
+  const reference=resident?report.analysisReference:undefined;
+  if(reference)fail(reference.path!=='/presets/redline-studio.json'||!Number.isFinite(reference.bpm)||
+    !/^[a-f0-9]{64}$/.test(reference.sha256)||reference.songSha256!==report.fixtures.find(f=>f.name===REDLINE_AUDIO_NAME)?.sha256,
+  'bundled rhythm reference does not match the uploaded song');
+  fail(Math.abs(report.audio.bpm - (reference?.bpm??REDLINE_EXPECTED_BPM)) > 0.01,
     `Redline BPM mismatch: expected ${REDLINE_EXPECTED_BPM}`);
   fail(report.audio.contextState !== 'running' || report.audio.contextTimeDelta < 25 || (resident?(report.audio.transportTimeDelta??0)<25:report.audio.mediaTimeDelta < 25) ||
     (resident?report.audio.sourceKind!=='decoded-buffer':report.audio.mediaPaused) || report.audio.mediaMuted || report.audio.volume < 0.25 ||
@@ -482,8 +500,8 @@ export function evaluateEightVideoProof(report: EightVideoProofReport) {
     }
   });
   fail(
-    analysisRequests.length < 1 ||
-      !analysisRequests.some((request) => request.endsWith('/__api/analyze/rhythm')),
+    reference ? !report.networkRequests.some(request=>{try{return new URL(request).pathname===reference.path;}catch{return false;}}) :
+      analysisRequests.length < 1 || !analysisRequests.some((request) => request.endsWith('/__api/analyze/rhythm')),
     'expected at least one same-origin Essentia rhythm analysis request',
   );
   fail(

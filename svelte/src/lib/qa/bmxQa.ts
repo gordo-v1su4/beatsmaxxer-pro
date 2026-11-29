@@ -456,6 +456,7 @@ export function installBmxQaHook() {
           effectMode: Number(render?.effectMode ?? Number.NaN),
           rendererSource: typeof render?.source === 'string' ? render.source : null,
           samplePath: String(render?.samplePath ?? ''),
+          sourceFramePts: Number(render?.sourceFramePts ?? Number.NaN),
           cachedTextureBound: render?.cachedTextureBound === true
         };
       });
@@ -536,9 +537,19 @@ export function installBmxQaHook() {
       cutImmediate(moduleId);
       webGpuEngine.setPgmLiveModule(moduleId, selectedCanvasId!);
       await new Promise((resolve) => setTimeout(resolve, settleMs));
+      if(get(playbackWorkspace)==='perform'){
+        const deadline=performance.now()+500;
+        do{
+          await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
+          const pgm=webGpuEngine.getRenderDiagnostics().pgm;
+          const frame=performTimeSamplerFrames.textureFor(selectedCanvasId!,get(videoLayers)[selectedCanvasId!]??null);
+          if(pgm?.sourceId===selectedCanvasId && frame && pgm.sourceFramePts===frame.pts)break;
+        }while(performance.now()<deadline);
+      }
       const render = webGpuEngine.getRenderDiagnostics().pgm as {
         sourceId?: string;
         sourceFrameId?:number|null;
+        sourceFramePts?:number|null;
         source?: string | null; externalTextureImported?: boolean; externalTextureBound?: boolean;
         cachedTextureUploaded?: boolean; cachedTextureBound?: boolean; samplePath?: string;
       } | undefined;
@@ -548,6 +559,8 @@ export function installBmxQaHook() {
         moduleId,
         selectedOwnedFrameId:owned?.frameId,
         pgmOwnedFrameId:render?.sourceFrameId,
+        selectedOwnedFramePts:owned?.pts,
+        pgmOwnedFramePts:render?.sourceFramePts,
         decoderCount: rackSlotEntries().filter(({ canvasId }) => !!videoPool.get(canvasId)).length,
         documentVideoCount: document.querySelectorAll('video').length,
         selectedElementIdentity: eightVideoIdentity(selected),

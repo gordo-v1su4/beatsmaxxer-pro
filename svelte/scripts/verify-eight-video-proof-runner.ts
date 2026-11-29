@@ -45,6 +45,14 @@ export async function verifyHotSwapScreenshotEvidence(report: EightVideoProofRep
 export async function verifyEightVideoProof(path = REPORT_PATH, root = process.cwd()) {
   const report = JSON.parse(await readFile(path, 'utf8')) as EightVideoProofReport;
   const blockers = [...evaluateEightVideoProof(report).blockers];
+  if(report.analysisReference){
+    try{
+      const bytes=await readFile(resolve(root,'build/presets/redline-studio.json'));
+      const reference=JSON.parse(bytes.toString('utf8'));
+      if(sha256(bytes)!==report.analysisReference.sha256||reference.sourceSha256!==report.analysisReference.songSha256||
+        reference.result.bpm!==report.analysisReference.bpm)blockers.push('bundled analysis reference does not match the captured build');
+    }catch{blockers.push('bundled analysis reference is missing or unreadable');}
+  }
   if (!report.provenance?.source || !report.provenance.build || !report.provenance.dependencyLock ||
       !report.provenance.contentIntegrity) {
     throw new Error(`Eight-video proof failed:\n- ${[...new Set(blockers.length ? blockers : ['artifact provenance is missing or invalid'])].join('\n- ')}`);

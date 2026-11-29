@@ -165,16 +165,43 @@ function residentReport():EightVideoProofReport {
     sample.width=1280;sample.height=720;
   }
   for(const cut of value.pgmCuts){cut.samplePath='resident-frame-bank';cut.externalTextureImported=false;
-    cut.externalTextureBound=false;cut.cachedTextureBound=true;cut.selectedOwnedFrameId=123;cut.pgmOwnedFrameId=123;}
+    cut.externalTextureBound=false;cut.cachedTextureBound=true;cut.selectedOwnedFrameId=123;cut.pgmOwnedFrameId=123;cut.selectedOwnedFramePts=1;cut.pgmOwnedFramePts=1;}
   value.audio.sourceKind='decoded-buffer';value.audio.transportTimeDelta=31;value.audio.mediaPaused=true;value.audio.mediaTimeDelta=0;
   value.hotSwap.resident=true;
   for(const step of value.hotSwap.steps)for(const sample of step.samples)for(const slot of sample.slots){
-    slot.samplePath='resident-frame-bank';slot.cachedTextureBound=true;slot.totalVideoFrames=0;
+    slot.samplePath='resident-frame-bank';slot.cachedTextureBound=true;slot.totalVideoFrames=0;slot.sourceFramePts=sample.elapsedMs/1000+1;
   }
   return value;
 }
 
 describe('eight-video research benchmark gate', () => {
+  test('uses the hash-bound bundled analysis BPM without pretending a new upload occurred',()=>{
+    const value=residentReport();
+    value.analysisReference={path:'/presets/redline-studio.json',sha256:'a'.repeat(64),
+      songSha256:value.fixtures.at(-1)!.sha256,bpm:125.01390075683594};
+    value.audio.bpm=value.analysisReference.bpm;
+    value.networkRequests=['http://127.0.0.1:5194/presets/redline-studio.json'];
+    expect(evaluateEightVideoProof(value).passed).toBe(true);
+    value.audio.bpm=128;
+    expect(evaluateEightVideoProof(value).passed).toBe(false);
+    value.audio.bpm=value.analysisReference.bpm;value.analysisReference.songSha256='0'.repeat(64);
+    expect(evaluateEightVideoProof(value).passed).toBe(false);
+  });
+  test('observes a new render-counter lifetime only when the module changes',()=>{
+    const value=residentReport(),step=value.hotSwap.steps[0];
+    step.samples[0].slots[0].moduleId='punch';
+    step.samples[0].slots[0].renderedModuleId='punch';
+    step.samples[0].slots[0].effectMode=5;
+    step.samples[0].slots[0].renderCount=1000;
+    for(const [i,sample] of step.samples.slice(1).entries()){
+      sample.slots[0].canvasIdentity='reattached';sample.slots[0].renderCount=i+1;
+    }
+    expect(evaluateEightVideoProof(value)).toEqual({passed:true,blockers:[]});
+    step.samples[0].slots[0].moduleId=step.samples.at(-1)!.slots[0].moduleId;
+    step.samples[0].slots[0].renderedModuleId=step.samples[0].slots[0].moduleId;
+    step.samples[0].slots[0].effectMode=1;
+    expect(evaluateEightVideoProof(value).passed).toBe(false);
+  });
   test('accepts twelve resident slots while their HTML videos stay paused and undecoded',()=>{
     expect(evaluateEightVideoProof(residentReport())).toEqual({passed:true,blockers:[]});
   });
@@ -185,7 +212,7 @@ describe('eight-video research benchmark gate', () => {
     if(fault==='upload')value.samples[4].resident!.assets[0].uploadedFrames++;
     if(fault==='budget')value.samples[4].resident!.limit=1;
     if(fault==='missing-frame')value.samples[4].slots[0].render.sourceFrameId=null;
-    if(fault==='pgm')value.pgmCuts[0].pgmOwnedFrameId=999;
+    if(fault==='pgm')value.pgmCuts[0].pgmOwnedFramePts=999;
     if(fault==='html-playing')value.samples[4].slots[0].paused=false;
     expect(evaluateEightVideoProof(value).passed).toBe(false);
   });
