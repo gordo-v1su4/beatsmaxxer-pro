@@ -1020,6 +1020,7 @@ export class AudioEngine implements IAudioEngine {
       finishRepeats: config.finishRepeats,
       onRepeatAction: config.onRepeatAction,
       actionKey: config.actionKey,
+      actionKeyForPgm: config.actionKeyForPgm,
       canTrigger: config.canTrigger,
     };
     liveScheduleRuntime.configureTimeSampler(input);

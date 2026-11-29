@@ -68,8 +68,9 @@ export interface IAudioEngine {
 export interface TimeSamplerConfig {
   liveFftTriggers?: boolean;
   finishRepeats?: boolean;
-  onRepeatAction?: (endBeat: number) => void;
+  onRepeatAction?: (endBeat: number, actionKey?: string) => void;
   actionKey?: string;
+  actionKeyForPgm?: (source: unknown) => string | undefined;
   canTrigger?: (beat: number) => boolean;
   controls: {
     mode?: number;

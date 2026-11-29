@@ -44,6 +44,55 @@ const CONTROLS = {
   accent: 0,
 };
 
+test('Time Sampler starts its on-air action on the cut frame without a delayed rewind', () => {
+  const runtime = new LiveScheduleRuntime<string>();
+  let active = 'outgoing';
+  const notes = [{time:5.13}];
+  const presented: Array<{time:number;source:number;cut:boolean}> = [];
+  for (let tick=0;tick<=270;tick++) {
+    const seconds=tick/50;
+    runtime.configureTimeSampler({controls:CONTROLS,sourceDurationSeconds:9.125,sourceKey:'resident:street',
+      actionKey:active==='timesampler'?'on-air':undefined,
+      actionKeyForPgm:source=>source==='timesampler'?'on-air':undefined});
+    runtime.configurePgm({active,sources:['outgoing','timesampler'],queued:null,autoRandom:false,linear:true,
+      intervalBeats:.001,feel:0,midiNotes:notes});
+    const frame=runtime.advance(transport(seconds*2),[]);
+    if(frame.pgm.selected)active=frame.pgm.selected;
+    if(active==='timesampler')presented.push({time:seconds,source:frame.timeSampler.sourceTimestampSeconds,cut:frame.pgm.selected!==null});
+  }
+  expect(presented.length).toBeGreaterThan(2);
+  expect(presented[0].cut).toBe(true);
+  expect(presented[0].source).toBe(0);
+  expect(presented[1].source).toBeGreaterThan(0);
+});
+
+test('incoming Time Sampler retains the quantized end of all three swing repeats', () => {
+  const runtime=new LiveScheduleRuntime<string>(),completion=new EffectCompletion();
+  const notes=[{time:2}],params={mix:100,size:50,loops:3};
+  let active='outgoing',actualRepeatEnd=0;
+  for(let tick=0;tick<=200;tick++){
+    const beat=tick/50;
+    completion.sync(active,beat,0,params,active);
+    runtime.configureTimeSampler({controls:{...CONTROLS,loops:3},sourceDurationSeconds:8,sourceKey:'street',finishRepeats:true,feel:1,
+      actionKey:active==='timesampler'?'on-air':undefined,actionKeyForPgm:source=>source==='timesampler'?'on-air':undefined,
+      onRepeatAction:(end,key)=>{
+        actualRepeatEnd=end;
+        if(key==='on-air'){
+          completion.sync('timesampler',beat,0,params,'timesampler');
+        }
+        completion.holdUntil('timesampler',end);
+      }});
+    runtime.configurePgm({active,sources:['outgoing','timesampler'],queued:null,autoRandom:false,linear:true,intervalBeats:.001,feel:0,midiNotes:notes});
+    const result=runtime.advance(transport(beat),[]);
+    if(result.pgm.selected)active=result.pgm.selected;
+    completion.sync(active,beat,0,params,active);
+  }
+  expect(active).toBe('timesampler');
+  expect(actualRepeatEnd).toBeCloseTo(7+1/3);
+  expect(completion.complete('timesampler',7.1,3.55)).toBe(false);
+  expect(completion.complete('timesampler',actualRepeatEnd,actualRepeatEnd/2)).toBe(true);
+});
+
 test('dense dry MIDI cuts retain the minimum shot dwell through real schedule publications', () => {
   const runtime = new LiveScheduleRuntime<string>(), completion = new EffectCompletion();
   const notes = Array.from({length:60}, (_,i)=>({time:(i+1)*.01}));

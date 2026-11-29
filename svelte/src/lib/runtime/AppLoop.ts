@@ -418,6 +418,17 @@ function runArrangement(frame: TimelineFrame) {
   else enterSection(sections[index]!);
 }
 
+function applyRecordedPgmCut(frame: TimelineFrame) {
+  if (!frame.playing || !get(sequencerArmed) || get(arrangementOverridden) || get(arrangement).length === 0) return;
+  // A new hand request overrides replay before it can recall another source.
+  if (manualCutSerialSeen !== null && get(manualCutRequests) !== manualCutSerialSeen) return;
+  const current = activeTakeCutAt(get(cuts), frame.positionSeconds,
+    step => stepSeconds(step, get(analysisBeatGrid), frame.bpm));
+  if (!current) return;
+  const target = moduleForSlotIndex(get(rackTop), get(rackBottom), current.slotIndex);
+  if (target && target !== get(pgmSource)) cutImmediate(target);
+}
+
 function runSequencer(frame: TimelineFrame) {
   const generationChanged = frame.generation !== sequencerGeneration;
   const previous = generationChanged ? null : sequencerAbsoluteStep;
@@ -515,8 +526,7 @@ function runSequencer(frame: TimelineFrame) {
   const bottom = get(rackBottom);
   if(mode==='play'){
     sequencerLastStep.set(crossed.currentAbsoluteStep % ARRANGEMENT_STEPS);
-    const current=activeTakeCutAt(cutList,frame.positionSeconds,step=>stepSeconds(step,beatGrid,frame.bpm));
-    if(current){const target=moduleForSlotIndex(top,bottom,current.slotIndex);if(target&&target!==landedPgm)cutImmediate(target);}
+    if (get(playbackWorkspace) === 'timing') applyRecordedPgmCut(frame);
     return;
   }
   let selected = get(queuedPgmSource) ?? landedPgm;
@@ -610,9 +620,19 @@ function syncControlledVideos(
   }
 }
 
+function timeSamplerActionKeyForPgm(source: unknown) {
+  return source === 'timesampler' ? 'on-air' : undefined;
+}
+
 /** Configure before AudioEngine's order-0 schedule advance, so a source/effect
  * swap is reflected in the very same authoritative timeline frame. */
 function configureTimeSampler(frame: TimelineFrame) {
+  // Replay must choose its incoming source before the order-0 sampler advance.
+  // Recording still writes cuts at its existing post-schedule stage.
+  if (get(playbackWorkspace) === 'perform' && get(arrangementMode) === 'play') {
+    if (frame.playing) runArrangement(frame);
+    applyRecordedPgmCut(frame);
+  }
   const params = get(moduleParams);
   const pgm = get(pgmSource), slot = currentRackSlotForModule(pgm);
   if (get(playbackWorkspace) === 'perform') {
@@ -673,10 +693,20 @@ function configureTimeSampler(frame: TimelineFrame) {
     liveFftTriggers: get(playbackWorkspace) === 'perform' && get(timingSettings).performCutSource === 'live-fft'
       && get(moduleTriggerSource).timesampler !== 'midi',
     finishRepeats: get(playbackWorkspace) === 'perform',
-    actionKey: get(playbackWorkspace) === 'perform' && pgm === 'timesampler' ? 'on-air' : undefined,
+    actionKey: get(playbackWorkspace) === 'perform' ? timeSamplerActionKeyForPgm(pgm) : undefined,
+    actionKeyForPgm: get(playbackWorkspace) === 'perform'
+      ? timeSamplerActionKeyForPgm : undefined,
     canTrigger: get(playbackWorkspace) === 'perform'
       ? beat => performEffectCompletion.complete('timesampler', beat, frame.positionSeconds) : undefined,
-    onRepeatAction: end => performEffectCompletion.holdUntil('timesampler', end),
+    onRepeatAction: (end, actionKey) => {
+      if (actionKey === 'on-air') {
+        // The automatic cut is selected inside order-0 advance. Establish its
+        // completion ownership before retaining the sampler's actual swing end.
+        performEffectCompletion.sync('timesampler', frame.beatPosition, frame.generation, tsParams,
+          samplerSource, moduleMusicalTriggers(frame).timesampler?.strength ?? 1, frame);
+      }
+      performEffectCompletion.holdUntil('timesampler', end);
+    },
     sourceDurationSeconds: tsDuration,
     sourceKey: timeSamplerSlot
       ? `${timeSamplerSlot}:${samplerSource?performTimeSamplerFrames.sourceIdentity(samplerSource):''}`

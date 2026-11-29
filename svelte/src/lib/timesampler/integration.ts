@@ -37,8 +37,10 @@ export interface LiveTimeSamplerInput {
   /** Perform: finish the current repeated slice before accepting another hit.
    * Timing compilation keeps its authored trigger semantics. */
   finishRepeats?: boolean;
-  onRepeatAction?: (endBeat: number) => void;
+  onRepeatAction?: (endBeat: number, actionKey?: string) => void;
   actionKey?: string;
+  /** Resolve action ownership after this tick's PGM decision, before sampling. */
+  actionKeyForPgm?: (source: unknown) => string | undefined;
   canTrigger?: (beat: number) => boolean;
   /**
    * The rack groove from the PGM rail. Not one of the module's controls -- it
@@ -203,7 +205,7 @@ export class LiveTimeSamplerSchedule {
         end = nextQuantizedBeat(end + 1e-9, params.jumpSizeBeats, params.feel ?? 0);
       }
       this.repeatBusyUntil = end;
-      input.onRepeatAction?.(end);
+      input.onRepeatAction?.(end, input.actionKey);
     }
     const triggers = input.finishRepeats ? orderedTransportTriggers.filter(event => {
       const eventSeconds = event.transportSeconds ?? transport.transportSeconds;
@@ -219,7 +221,7 @@ export class LiveTimeSamplerSchedule {
         end = nextQuantizedBeat(end + 1e-9, params.jumpSizeBeats, params.feel ?? 0);
       }
       this.repeatBusyUntil = end;
-      input.onRepeatAction?.(end);
+      input.onRepeatAction?.(end, input.actionKey);
       return true;
     }) : orderedTransportTriggers;
 
@@ -390,6 +392,13 @@ export class LiveScheduleRuntime<T = string> {
     // Otherwise an eligible cue can perpetually retrigger it before PGM gets
     // a chance to advance after the completed action.
     const pgm = this.advancePgm(transport, liveFftLevel);
+    const actionKeyForPgm = this.timeSamplerInput.actionKeyForPgm;
+    if (actionKeyForPgm) {
+      const actionKey = actionKeyForPgm(pgm.selected ?? this.pgmInput?.active);
+      if (actionKey !== this.timeSamplerInput.actionKey) {
+        this.configureTimeSampler({...this.timeSamplerInput, actionKey});
+      }
+    }
     const triggers: TimeSamplerTriggerEvent[] = this.timeSamplerInput.liveFftTriggers
       ? orderedTransportEvents.filter(event => event.type === 'manual-trigger') as TimeSamplerTriggerEvent[]
       : orderedTransportEvents.filter(isTriggerEvent);
