@@ -421,6 +421,7 @@
             if (e.key === 'Enter' && td.bpmLocked) audioEngine.unlockBPM();
           }}
           class="bpm-mode"
+          aria-disabled={!td.bpmLocked}
           style="color:{td.bpmLocked ? '#e2a030' : '#4a5060'};cursor:{td.bpmLocked ? 'pointer' : 'default'}"
         >
           {td.bpmLocked ? 'BPM·M' : 'BPM·A'}
