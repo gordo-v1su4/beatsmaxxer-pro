@@ -2,6 +2,7 @@ import { get } from 'svelte/store';
 import { qaTimelineFrame } from '$lib/qa/timelineFrame';
 import { beatPhaseRange } from '$lib/qa/beatMotion';
 import type { ResidentPresentedFrame } from '$lib/qa/residentProof';
+import type { SerialResidentFrame } from '$lib/qa/serialResidentProof';
 import { rateToY } from '$lib/runtime/timing/envelope';
 import { webGpuEngine } from '$lib/rendering/webgpu/WebGpuEngine';
 import { videoPool } from '$lib/media/VideoPool';
@@ -107,6 +108,19 @@ export function visualProofExpectedMediaTime(
     ? timeSamplerSourceSeconds!
     : transportSeconds;
   return ((sourceSeconds % durationSeconds) + durationSeconds) % durationSeconds;
+}
+
+function serialResidentFrame(sourceId: string): SerialResidentFrame | undefined {
+  if (get(playbackWorkspace) !== 'perform') return undefined;
+  const source = get(videoLayers)[sourceId];
+  const owned = performTimeSamplerFrames.textureFor(sourceId, source ?? null);
+  if (!source || !owned) return undefined;
+  const bankId = Number(performTimeSamplerFrames.sourceIdentity(source).replace('resident:', ''));
+  const bank = performTimeSamplerFrames.diagnostics.assets.find(asset => asset.id === bankId);
+  if (!bank) return undefined;
+  return { bankId, ready: bank.ready && !bank.loading && !bank.error, decodedFrames: bank.decodedFrames,
+    uploadedFrames: bank.uploadedFrames, htmlPaused: videoPool.get(sourceId)?.paused === true,
+    sourceFrameId: owned.frameId, sourcePts: owned.pts, width: owned.width, height: owned.height };
 }
 
 export function visualProofSlotForModule(moduleId: string) {
@@ -802,6 +816,10 @@ export function installBmxQaHook() {
       if (result.status !== 'success') throw new Error(`Real-media clip failed to load: ${file.name}`);
       cutImmediate(moduleId);
       webGpuEngine.setPgmLiveModule(moduleId, selectedCanvasId);
+      if (get(playbackWorkspace) === 'perform') {
+        await this.waitForVisualProofClip(moduleId, file.name, 60_000);
+        return this.readVisualProofLiveClip();
+      }
       videoPool.tick(audioTimeline.getLastFrame() ?? false);
       const deadline = performance.now() + 30_000;
       while (performance.now() < deadline) {
@@ -822,17 +840,20 @@ export function installBmxQaHook() {
     },
     async releaseVisualProofRealClip(moduleId: string, previousSource = '') {
       const sourceId = visualProofModuleSlots.get(moduleId) ?? currentRackSlotForModule(moduleId);
+      const previousBank = sourceId ? serialResidentFrame(sourceId)?.bankId : undefined;
       if (sourceId) await mediaRuntime.removeModuleClip(sourceId);
       visualProofModuleSlots.delete(moduleId);
       const deadline = performance.now() + 5_000;
       let pgm = webGpuEngine.getRenderDiagnostics().pgm as { source?: string | null; hasVideo?: number } | undefined;
-      while (previousSource && pgm?.source === previousSource && performance.now() < deadline) {
+      while (((previousSource && pgm?.source === previousSource) ||
+          (previousBank !== undefined && performTimeSamplerFrames.diagnostics.assets.some(asset => asset.id === previousBank))) && performance.now() < deadline) {
         await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
         pgm = webGpuEngine.getRenderDiagnostics().pgm as { source?: string | null; hasVideo?: number } | undefined;
       }
       return {
         moduleId,
-        released: !sourceId || !videoPool.get(sourceId),
+        released: (!sourceId || !videoPool.get(sourceId)) &&
+          (previousBank === undefined || !performTimeSamplerFrames.diagnostics.assets.some(asset => asset.id === previousBank)),
         previousSourceUnbound: !previousSource || pgm?.source !== previousSource,
         decodedCount: activeRackSlotIds().filter((slotId) => videoPool.hasReadyFrame(slotId)).length
       };
@@ -870,7 +891,13 @@ export function installBmxQaHook() {
           bindingId?: string; source?: string | null; externalTextureImported?: boolean;
           externalTextureBound?: boolean; samplePath?: string;
         } | undefined;
-        if (get(videoLayers)[sourceId]?.name === fileName && video && videoPool.hasReadyFrame(sourceId) &&
+        const resident = serialResidentFrame(sourceId);
+        if (get(playbackWorkspace) === 'perform') {
+          if (get(videoLayers)[sourceId]?.name === fileName && resident?.ready && resident.htmlPaused &&
+              pgm?.bindingId === 'pgm' && pgm.samplePath === 'resident-frame-bank' && pgm.source === video?.currentSrc) {
+            return { moduleId, sourceId, pgmModule: get(pgmSource), currentSrc: video!.currentSrc, bindingId: pgm.bindingId };
+          }
+        } else if (get(videoLayers)[sourceId]?.name === fileName && video && videoPool.hasReadyFrame(sourceId) &&
             pgm?.bindingId === 'pgm' && pgm.source === video.currentSrc && pgm.externalTextureImported === true &&
             pgm.externalTextureBound === true && pgm.samplePath === 'external-texture') {
           return { moduleId, sourceId, pgmModule: get(pgmSource), currentSrc: video.currentSrc, bindingId: pgm.bindingId };
@@ -892,6 +919,8 @@ export function installBmxQaHook() {
       const sourceId = render?.sourceId ?? visualProofModuleSlots.get(moduleId) ?? '';
       const video = sourceId ? videoPool.get(sourceId) : undefined;
       if (!video || !frame) throw new Error('Live real-media diagnostics are unavailable');
+      const resident = serialResidentFrame(sourceId);
+      if (get(playbackWorkspace) === 'perform' && !resident) throw new Error('Resident real-media frame is unavailable');
       return {
         moduleId,
         pgmModule: get(pgmSource),
@@ -900,10 +929,10 @@ export function installBmxQaHook() {
         fileName: get(videoLayers)[sourceId]?.name ?? '',
         currentSrc: video.currentSrc,
         readyState: video.readyState,
-        videoWidth: video.videoWidth,
-        videoHeight: video.videoHeight,
+        videoWidth: resident?.width ?? video.videoWidth,
+        videoHeight: resident?.height ?? video.videoHeight,
         durationSeconds: video.duration,
-        mediaTimeSeconds: video.currentTime,
+        mediaTimeSeconds: resident?.sourcePts ?? video.currentTime,
         transportSeconds: frame.transportSeconds,
         contextTimeSeconds: frame.contextTimeSeconds,
         centralFrameId: frame.frameId,
@@ -914,13 +943,21 @@ export function installBmxQaHook() {
         rendererSource: render?.source ?? null,
         rendererDimensions: render?.dimensions ?? null,
         rendererFrameId: render?.frameId ?? null,
-        videoSize: render?.videoSize ?? null
+        videoSize: resident ? `${resident.width}x${resident.height}` : render?.videoSize ?? null,
+        residentFrame: resident
       };
     },
     async warmVisualProofRealClip(moduleId: string, durationMs = 900) {
       const { sourceId } = this.focusVisualProofModule(moduleId);
       if (!audioEngine.getState().playing) {
         await this.startTransport();
+      }
+      if (get(playbackWorkspace) === 'perform') {
+        const deadline = performance.now() + durationMs;
+        while (performance.now() < deadline) {
+          await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+        }
+        return this.readVisualProofLiveClip();
       }
       const video = videoPool.get(sourceId);
       if (video?.paused) {
@@ -960,12 +997,22 @@ export function installBmxQaHook() {
     async sampleVisualProofFrameCadence(durationMs = 1100) {
       const before = this.readVisualProofLiveClip();
       const intervals: number[] = [];
+      const residentFrames: Array<{wall:number;renderFrameId:number;sourceFrameId:number;sourcePts:number}> = [];
+      const started = performance.now();
       let previous = performance.now();
       const deadline = previous + durationMs;
       while (performance.now() < deadline) {
         await new Promise<void>((resolve) => requestAnimationFrame((now) => {
           audioTimeline.publishFrame();
-          videoPool.tick(audioTimeline.getLastFrame() ?? true);
+          if (!before.residentFrame) videoPool.tick(audioTimeline.getLastFrame() ?? true);
+          if (before.residentFrame) {
+            const render = webGpuEngine.getRenderDiagnostics().pgm;
+            const last = residentFrames.at(-1);
+            if (render?.frameId != null && render.sourceFramePts != null && render.sourceFrameId != null &&
+                (!last || render.sourceFramePts !== last.sourcePts)) {
+              residentFrames.push({wall:now,renderFrameId:render.frameId,sourceFrameId:render.sourceFrameId,sourcePts:render.sourceFramePts});
+            }
+          }
           intervals.push(now - previous);
           previous = now;
           resolve();
@@ -976,6 +1023,8 @@ export function installBmxQaHook() {
       return {
         before,
         after: this.readVisualProofLiveClip(),
+        residentFrames,
+        durationMs: performance.now() - started,
         frameIntervalsMs: intervals,
         sampleCount: intervals.length,
         p95IntervalMs: p95,
@@ -1456,6 +1505,8 @@ export function installBmxQaHook() {
         timeSamplerSourceSeconds
       );
       const seekDeadline = performance.now() + 15_000;
+      const residentPath = get(playbackWorkspace) === 'perform';
+      if (!residentPath) {
       while (video.seeking && performance.now() < seekDeadline) {
         await new Promise((resolve) => setTimeout(resolve, 20));
       }
@@ -1472,6 +1523,7 @@ export function installBmxQaHook() {
         throw new Error(`Post-seek decoded frame is not ready for ${moduleId}`);
       }
       if (moduleId !== 'timesampler' && moduleId !== 'speedramp') videoPool.markFreeRun(sourceId);
+      }
       type ProofRender = {
         bindingId?: string;
         timelineFrameId?: number;
@@ -1487,6 +1539,8 @@ export function installBmxQaHook() {
         effectModuleId?: string;
         dimensions?: string | null;
         frameId?: number | null;
+        sourceFrameId?: number | null;
+        sourceFramePts?: number | null;
       };
       let frame = audioTimeline.getLastFrame()!;
       let proofSubscriberFrames: number[] = [];
@@ -1498,14 +1552,22 @@ export function installBmxQaHook() {
         frame = audioTimeline.publishFrame();
         unsubscribe();
         render = webGpuEngine.getRenderDiagnostics().pgm as ProofRender | undefined;
-        if (render?.bindingId === 'pgm' && render.timelineFrameId === frame.frameId && render.hasVideo === 1 &&
-            render.sourceId === sourceId && render.effectModuleId === moduleId && render.source === video.currentSrc && render.externalTextureImported === true &&
-            render.externalTextureBound === true && render.samplePath === 'external-texture') break;
+        const resident = serialResidentFrame(sourceId);
+        const bindingReady = residentPath ? resident?.ready && resident.htmlPaused &&
+          render?.samplePath === 'resident-frame-bank' && render.sourceFrameId === resident.sourceFrameId &&
+          render.sourceFramePts === resident.sourcePts && Math.abs(resident.sourcePts - expectedMediaTimeSeconds) <= 2 / 30 :
+          render?.externalTextureImported === true && render.externalTextureBound === true && render.samplePath === 'external-texture';
+        if (render?.bindingId === 'pgm' && render.timelineFrameId === frame.frameId && render.hasVideo === 1 && bindingReady &&
+            render.sourceId === sourceId && render.effectModuleId === moduleId && render.source === video.currentSrc) break;
         await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
       } while (performance.now() < renderDeadline);
-      if (!render || render.bindingId !== 'pgm' || render.timelineFrameId !== frame.frameId || render.hasVideo !== 1 ||
-          render.sourceId !== sourceId || render.effectModuleId !== moduleId || render.source !== video.currentSrc || render.externalTextureImported !== true ||
-          render.externalTextureBound !== true || render.samplePath !== 'external-texture') {
+      const residentFrame = serialResidentFrame(sourceId);
+      const bindingReady = residentPath ? residentFrame?.ready && residentFrame.htmlPaused &&
+        render?.samplePath === 'resident-frame-bank' && render.sourceFrameId === residentFrame.sourceFrameId &&
+        render.sourceFramePts === residentFrame.sourcePts && Math.abs(residentFrame.sourcePts - expectedMediaTimeSeconds) <= 2 / 30 :
+        render?.externalTextureImported === true && render.externalTextureBound === true && render.samplePath === 'external-texture';
+      if (!render || render.bindingId !== 'pgm' || render.timelineFrameId !== frame.frameId || render.hasVideo !== 1 || !bindingReady ||
+          render.sourceId !== sourceId || render.effectModuleId !== moduleId || render.source !== video.currentSrc) {
         throw new Error(`Renderer did not consume central frame ${frame.frameId} for ${moduleId}`);
       }
       return {
@@ -1521,13 +1583,13 @@ export function installBmxQaHook() {
         fixedStepIndex: frame.fixedStepIndex,
         uniformHash: render.uniformHash,
         expectedMediaTimeSeconds,
-        actualMediaTimeSeconds: video.currentTime,
+        actualMediaTimeSeconds: residentFrame?.sourcePts ?? video.currentTime,
         mediaTimeToleranceSeconds: 2 / 30,
         sourceId,
         fixtureClipName: get(videoLayers)[sourceId]?.name ?? '',
         currentSrc: video.currentSrc,
-        videoWidth: video.videoWidth,
-        videoHeight: video.videoHeight,
+        videoWidth: residentFrame?.width ?? video.videoWidth,
+        videoHeight: residentFrame?.height ?? video.videoHeight,
         durationSeconds: video.duration,
         rendererHasVideo: render.hasVideo === 1,
         bindingId: render.bindingId,
@@ -1537,6 +1599,7 @@ export function installBmxQaHook() {
         rendererSource: render.source ?? null,
         rendererDimensions: render.dimensions ?? null,
         rendererFrameId: render.frameId ?? null,
+        residentFrame,
         moduleId
       };
     },

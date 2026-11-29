@@ -1,4 +1,5 @@
 import { listCatalog } from '$lib/modules/catalog';
+import { validateSerialResidentObservation, type SerialResidentFrame, type SerialResidentObservation } from './serialResidentProof';
 import { MODULE_PRESETS } from '$lib/modules/presets';
 import { SHADER_EFFECT_MODE } from '$lib/rendering/webgpu/shaders/moduleFx.wgsl';
 import {
@@ -137,6 +138,7 @@ export interface VisualProofEvidence {
     rendererSource: string | null;
     rendererDimensions: string | null;
     rendererFrameId: number | null;
+    residentFrame?: SerialResidentFrame;
   };
   configuration?: {
     moduleId: string;
@@ -200,6 +202,7 @@ export interface VisualProofReport {
       currentSrc: string; pgmModule: string; bindingId: string; videoWidth: number; videoHeight: number; durationSeconds: number;
       readyState: number; hasVideo: boolean; externalTextureImported: boolean; externalTextureBound: boolean;
       samplePath: string; rendererSource: string | null; rendererDimensions: string | null; rendererFrameId: number | null; videoSize: string;
+      resident?: SerialResidentObservation;
       firstTimelineSeconds: number; secondTimelineSeconds: number; firstMediaTimeSeconds: number; secondMediaTimeSeconds: number;
       firstCentralFrameId: number; secondCentralFrameId: number;
       firstScreenshot: string; secondScreenshot: string;
@@ -245,6 +248,7 @@ export function realVideoMediaAdvanceSeconds(clip: RealVideoExercise): number {
 }
 
 export function validateVisualProofRealVideoExercise(clip: RealVideoExercise): string[] {
+  const resident = clip.resident;
   const intervals = [...(clip.frameIntervalsMs ?? [])].sort((a, b) => a - b);
   const recomputedP95 = intervals[Math.min(intervals.length - 1, Math.floor(intervals.length * 0.95))] ?? Infinity;
   const recomputedMax = intervals.length ? Math.max(...intervals) : Infinity;
@@ -262,13 +266,20 @@ export function validateVisualProofRealVideoExercise(clip: RealVideoExercise): s
     blockers.push('transport advance below 0.75s');
   }
   if (realVideoMediaAdvanceSeconds(clip) < 0.5) blockers.push('media time advance below 0.5s');
-  if (clip.readyState < 2) blockers.push(`readyState=${clip.readyState}`);
+  if (!resident && clip.readyState < 2) blockers.push(`readyState=${clip.readyState}`);
   if (!clip.hasVideo) blockers.push('renderer hasVideo=0');
-  if (!clip.externalTextureImported) blockers.push('external texture not imported');
-  if (!clip.externalTextureBound) blockers.push('external texture not bound');
+  if (resident) {
+    blockers.push(...validateSerialResidentObservation(resident));
+    if (clip.samplePath !== 'resident-frame-bank' || clip.externalTextureImported || clip.externalTextureBound) blockers.push('resident render binding mismatch');
+    if (clip.videoWidth !== resident.after.width || clip.videoHeight !== resident.after.height) blockers.push('resident render dimensions mismatch');
+    if (clip.firstMediaTimeSeconds !== resident.before.sourcePts || clip.secondMediaTimeSeconds !== resident.after.sourcePts) blockers.push('resident media time mismatch');
+  } else {
+    if (!clip.externalTextureImported) blockers.push('external texture not imported');
+    if (!clip.externalTextureBound) blockers.push('external texture not bound');
+  }
   if (clip.pgmModule !== 'transition') blockers.push(`pgmModule=${clip.pgmModule}`);
   if (clip.bindingId !== 'pgm') blockers.push(`bindingId=${clip.bindingId}`);
-  if (clip.samplePath !== 'external-texture') blockers.push(`samplePath=${clip.samplePath}`);
+  if (!resident && clip.samplePath !== 'external-texture') blockers.push(`samplePath=${clip.samplePath}`);
   if (clip.rendererSource !== clip.currentSrc) blockers.push('renderer source mismatch');
   if (clip.rendererFrameId === null) blockers.push('renderer frame id missing');
   const dims = `${clip.videoWidth}x${clip.videoHeight}`;
@@ -518,7 +529,7 @@ export function evaluateVisualProofReport(report: VisualProofReport): VisualProo
       const sample = report.provenance?.contentIntegrity?.primarySamples
         .find((entry) => entry.assetName === clip.fileName);
       if (!sample || sample.assetSha256 !== clip.sha256 || sample.observedSource !== clip.currentSrc ||
-          sample.rendererSource !== clip.rendererSource || sample.sourceFrameId !== clip.rendererFrameId ||
+          sample.rendererSource !== clip.rendererSource || sample.sourceFrameId !== (clip.resident?.after.sourceFrameId ?? clip.rendererFrameId) ||
           Math.abs(sample.sourceTimestampSeconds - clip.secondMediaTimeSeconds) > 1e-6 ||
           sample.width !== clip.videoWidth || sample.height !== clip.videoHeight) {
         blockers.push(`content-integrity sample does not match observed visual diagnostics: ${clip.fileName}`);
@@ -677,8 +688,14 @@ export function evaluateVisualProofReport(report: VisualProofReport): VisualProo
         !REDLINE_VIDEO_NAMES.includes(timeline.fixtureClipName) ||
         !timeline.currentSrc?.startsWith('blob:') || timeline.videoWidth < 1 || timeline.videoHeight < 1 ||
         timeline.durationSeconds <= 0 || timeline.rendererHasVideo !== true ||
-        timeline.externalTextureImported !== true || timeline.externalTextureBound !== true ||
-        timeline.bindingId !== 'pgm' || timeline.samplePath !== 'external-texture' || timeline.rendererSource !== timeline.currentSrc ||
+        (timeline.residentFrame ?
+          (!timeline.residentFrame.ready || !timeline.residentFrame.htmlPaused || timeline.residentFrame.bankId < 1 ||
+            timeline.residentFrame.sourceFrameId < 1 || !Number.isFinite(timeline.residentFrame.sourcePts) ||
+            timeline.samplePath !== 'resident-frame-bank' || timeline.externalTextureImported || timeline.externalTextureBound ||
+            timeline.actualMediaTimeSeconds !== timeline.residentFrame.sourcePts ||
+            timeline.videoWidth !== timeline.residentFrame.width || timeline.videoHeight !== timeline.residentFrame.height) :
+          (timeline.externalTextureImported !== true || timeline.externalTextureBound !== true || timeline.samplePath !== 'external-texture')) ||
+        timeline.bindingId !== 'pgm' || timeline.rendererSource !== timeline.currentSrc ||
         timeline.rendererDimensions !== `${timeline.videoWidth}x${timeline.videoHeight}` || timeline.rendererFrameId === null ||
         Math.abs(timeline.actualMediaTimeSeconds - timeline.expectedMediaTimeSeconds) >
           timeline.mediaTimeToleranceSeconds

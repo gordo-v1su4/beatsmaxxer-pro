@@ -380,6 +380,22 @@ describe('visual proof release gate', () => {
     expect(blockers).toContain(`fixed fixture media is not synchronized within tolerance: ${report.evidence[0]!.itemId}`);
   });
 
+  test('resident serial evidence requires immutable banks and genuine advancing source frames', () => {
+    const clip = completeReport().realMedia.videoExercise[0]!;
+    const before = {bankId:1,ready:true,decodedFrames:240,uploadedFrames:240,htmlPaused:true,
+      sourceFrameId:1,sourcePts:1,width:1920,height:1080};
+    clip.resident = {before,after:{...before,sourceFrameId:25,sourcePts:2},durationMs:1000,
+      frames:Array.from({length:24},(_,i)=>({wall:i*1000/24,renderFrameId:i+1,sourceFrameId:i+1,sourcePts:1+i/24}))};
+    clip.externalTextureImported=false;clip.externalTextureBound=false;clip.samplePath='resident-frame-bank';
+    expect(validateVisualProofRealVideoExercise(clip)).toEqual([]);
+    clip.samplePath='cached-video-texture';
+    expect(validateVisualProofRealVideoExercise(clip)).toContain('resident render binding mismatch');
+    clip.samplePath='resident-frame-bank';clip.resident.after.bankId=2;
+    expect(validateVisualProofRealVideoExercise(clip)).toContain('resident bank replaced');
+    clip.resident.after.bankId=1;clip.resident.frames.forEach(frame=>{frame.sourcePts=1;frame.sourceFrameId=1;});
+    expect(validateVisualProofRealVideoExercise(clip)).toContain('resident source frame did not advance');
+  });
+
   test('rejects thirteen claimed files that reuse one PGM source and screenshot', () => {
     const report = completeReport();
     for (const clip of report.realMedia.videoExercise) {

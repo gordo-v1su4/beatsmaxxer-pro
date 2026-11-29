@@ -17,6 +17,7 @@ import {
 } from '../src/lib/qa/visualProof.ts';
 import { REDLINE_EXPECTED_BPM, createArtifactProvenance, type ProofCapabilityStatus } from '../src/lib/qa/artifactProvenance.ts';
 import { resolveProofEnvironment } from '../src/lib/qa/proofEnvironment.ts';
+import type { SerialResidentFrame } from '../src/lib/qa/serialResidentProof.ts';
 import {
   REDLINE_AUDIO_NAME,
   REDLINE_AUDIO_SOURCE_PATH,
@@ -87,6 +88,7 @@ interface ScreenshotReading {
 }
 
 interface LiveClipReading {
+  residentFrame?: SerialResidentFrame;
   moduleId: string; pgmModule: string; bindingId: string; fileName: string; currentSrc: string; readyState: number;
   videoWidth: number; videoHeight: number; durationSeconds: number; mediaTimeSeconds: number;
   transportSeconds: number; contextTimeSeconds: number; centralFrameId: number;
@@ -614,7 +616,11 @@ await withChrome('capture-visual-proof', 9970, async (session) => {
         pixelMotionRatio: pixelDifferenceRatio(firstPng, secondPng), sampleCount: cadence.sampleCount,
         p95IntervalMs: cadence.p95IntervalMs, maxIntervalMs: cadence.maxIntervalMs,
         droppedFrames: cadence.droppedFrames, stalledFrames: cadence.stalledFrames,
-        frameIntervalsMs: cadence.frameIntervalsMs
+        frameIntervalsMs: cadence.frameIntervalsMs,
+        ...(firstTimeline.residentFrame && secondTimeline.residentFrame ? {
+          resident: {before:firstTimeline.residentFrame,after:secondTimeline.residentFrame,
+            frames:cadence.residentFrames,durationMs:cadence.durationMs}
+        } : {})
       };
       lastBlockers = validateVisualProofRealVideoExercise({
         ...candidateWithoutRelease,
@@ -877,9 +883,9 @@ await withChrome('capture-visual-proof', 9970, async (session) => {
     assetSha256: clip.sha256,
     observedSource: clip.currentSrc,
     rendererSource: clip.rendererSource ?? '',
-    sourceBackend: 'html-video' as const,
-    frameProducer: 'HTMLVideoElement.copyExternalImageToTexture' as const,
-    sourceFrameId: clip.rendererFrameId ?? 0,
+    sourceBackend: clip.resident ? 'resident-frame-bank' as const : 'html-video' as const,
+    frameProducer: clip.resident ? 'ResidentFrameBank.ownedTexture' as const : 'HTMLVideoElement.copyExternalImageToTexture' as const,
+    sourceFrameId: clip.resident?.after.sourceFrameId ?? clip.rendererFrameId ?? 0,
     sourceTimestampSeconds: clip.secondMediaTimeSeconds,
     outputFrameSha256: sha256(await readFile(clip.secondScreenshot)),
     width: clip.videoWidth,
@@ -889,7 +895,7 @@ await withChrome('capture-visual-proof', 9970, async (session) => {
   const mediaAdvanced = videoExercise.every((clip) => clip.secondMediaTimeSeconds !== clip.firstMediaTimeSeconds);
   const contentIntegrityPassed = primarySamples.length === videoExercise.length && primarySamples.every((sample) =>
     sample.rendererSource === sample.observedSource && sample.sourceFrameId > 0 && /^[0-9a-f]{64}$/.test(sample.outputFrameSha256));
-  const proofEnv = resolveProofEnvironment();
+  const proofEnv = resolveProofEnvironment({samplePath:videoExercise.every(clip=>clip.resident) ? 'resident-frame-bank' : 'external-texture'});
   const artifactProvenance = createArtifactProvenance({
     captureId: crypto.randomUUID(),
     capturedAt,
