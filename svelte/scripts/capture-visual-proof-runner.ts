@@ -223,7 +223,7 @@ async function discoverControls(session: CdpSession): Promise<BrowserControl[]> 
             } else if (text === 'MIDI') {
               fileInput = element.parentElement?.querySelector('input[type=file][accept*="midi"]');
               fixtureKind = 'midi';
-            } else if (text.includes('CLIP')) {
+            } else if (text.includes('CLIP') || label.toUpperCase() === 'LOAD CLIP') {
               fileInput = element.parentElement?.querySelector('input[type=file][accept^="video"]');
               fixtureKind = 'video';
             }
@@ -454,6 +454,7 @@ await withChrome('capture-visual-proof', 9970, async (session) => {
       (b.textContent || '').replace(/\\s+/g, ' ').trim().toUpperCase().includes('LOCAL ONLY') &&
       b.getBoundingClientRect().width > 0))()`
   );
+  const consentControls = consentVisible ? await discoverControls(session) : [];
   if (consentVisible) {
     console.log('[visual-proof] REAL AUDIO: consent dialog still visible — CDP LOCAL ONLY');
     await dispatchVisibleButtonClick(session, 'LOCAL ONLY');

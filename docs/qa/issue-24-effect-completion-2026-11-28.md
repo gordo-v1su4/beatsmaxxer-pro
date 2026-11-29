@@ -1,6 +1,16 @@
 # Effect completion implementation and capture checkpoint
 
-#24 remains unfinished. No listening approval, PR, integration, closure or workflow receipt has been claimed.
+## Context 4 acceptance update
+
+The owner reviewed the two 30-second clips with sound and explicitly selected **Approve candidate after listening** in this thread on 2026-11-28. This approval applies to `completion30-main-probe/review-720p24.mp4` versus `completion30-candidate-iterator/review-720p24.mp4`, candidate app revision `b6a5b641a8725627a443b30bb1531f0673b3f9ab`, and resolves the current effect-completion/musical-pacing listening gate. It does not certify the remaining technical acceptance gates.
+
+The owner then qualified that decision: "there are a few parts that seems a tad lag... but lets continue wiht that". The owner further clarified that individual clips are snappy, sharp and nice, while a few moments in the assembled playback seem to catch up. Continue is authorized; do not translate it into a lag-free physical-playback attestation. Slight perceived lag remains an observation for cadence attribution and technical acceptance.
+
+Count clarification from the prior writer: 732 renders includes setup/stopped renders; `completion-inspection.json` counts 730 playing renders in pass 1. Preserve these distinct scopes.
+
+The headed serial collector initially lacked this checkout's `test_media` path; an ignored junction now points to the existing original-media root. With that corrected, audio passed, then discovery required support for the accessible icon-only `Load clip` button. All 13 serial clips subsequently cleared motion/cadence, release and cross-file screenshot checks before the runner failed on an undefined `consentControls` reference ahead of the effect matrix. That attempt is preserved in ignored `musical-playback/context4-serial-13clips/` and `context4-serial-13clips-matrix-reference.log`. The harness now captures consent controls when a consent dialog is present. The rerun again cleared all 13 clips, then timed out in `attachVisualProofRealClipToModule('transition')` after centrally pausing for the matrix. Investigate the paused resident binding before rerunning; the full collector has not passed. Current log: `musical-playback/context4-serial-visual.log`. No physical-observation attestation was supplied or fabricated.
+
+#24 remains unfinished. Listening approval is recorded above with the owner's lag qualification. No PR, integration, closure or workflow receipt has been claimed. The older checkpoints below describe their state at capture time.
 
 Implementation commits: `f171cf2` introduces effect-specific completion shared by renderer trigger ages and automatic PGM eligibility; `65d24d8` corrects initial sampler repeats, shared repeat eligibility, STREAK's pulse, LOOP default normalization and seek-generation bank recalls. Busy musical events are discarded. Manual next-straight-bar launches retain their existing scheduler branch. Scheduled live bank recalls wait for the outgoing action. Incoming clip identity starts a fresh action. Exponential pulse actions settle at 1%; continuous looks initially run four beats. Time Sampler reserves every configured repeat through actual groove boundaries.
 
