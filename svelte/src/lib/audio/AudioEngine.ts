@@ -1016,6 +1016,8 @@ export class AudioEngine implements IAudioEngine {
       bypassed: config.bypassed,
       finishRepeats: config.finishRepeats,
       onRepeatAction: config.onRepeatAction,
+      actionKey: config.actionKey,
+      canTrigger: config.canTrigger,
     };
     liveScheduleRuntime.configureTimeSampler(input);
   }

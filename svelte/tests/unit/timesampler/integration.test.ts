@@ -81,14 +81,24 @@ describe("live TimeSampler integration", () => {
     const input = {controls: {...CONTROLS, loops:3}, sourceDurationSeconds:8, finishRepeats:true};
     schedule.sample(transport(0), [], input);
     schedule.sample(transport(.2), [{type:'midi-trigger', transportSeconds:.1}], input);
-    expect(schedule.sample(transport(1), [], input).jumpReason).toBe('forced');
-    expect(schedule.sample(transport(2), [{type:'midi-trigger', transportSeconds:1}], input).loopIteration).toBe(2);
-    const third = schedule.sample(transport(3), [{type:'midi-trigger', transportSeconds:1.5}], input);
+    expect(schedule.sample(transport(1), [], input).loopIteration).toBe(2);
+    const third = schedule.sample(transport(2), [{type:'midi-trigger', transportSeconds:1}], input);
     expect(third.loopIteration).toBe(3);
     expect(third.jumpReason).toBe('scheduled');
-    expect(schedule.sample(transport(4), [], input).jumpReason).toBe('scheduled');
+    expect(schedule.sample(transport(3), [], input).jumpReason).toBe('scheduled');
     schedule.sample(transport(4.2), [{type:'midi-trigger', transportSeconds:2.1}], input);
     expect(schedule.sample(transport(5), [], input).jumpReason).toBe('forced');
+  });
+
+  test('Perform initial repeat completion includes the third long swing division', () => {
+    const ends: number[] = [];
+    const schedule = new LiveTimeSamplerSchedule();
+    const input = {controls: {...CONTROLS, loops:3}, sourceDurationSeconds:8,
+      finishRepeats:true, feel:1 as const, onRepeatAction:(end:number)=>ends.push(end)};
+    schedule.sample(transport(0), [], input);
+    expect(ends[0]).toBeCloseTo(10/3);
+    expect(schedule.sample(transport(3), [{type:'midi-trigger',transportSeconds:1.5}], input).jumpReason).not.toBe('forced');
+    expect(schedule.sample(transport(10/3), [], input).jumpReason).toBe('scheduled');
   });
   test("incoming clip identity previews the same reset that its first live frame will use", () => {
     const runtime = new LiveScheduleRuntime<string>();

@@ -1,6 +1,6 @@
 import { transitionDurationBeats } from './manualFire';
 import { stutterTriggerWindowBeats } from './stutterTrigger';
-import { jumpSizeBeatsFromControl } from '$lib/timesampler/integration';
+import { timeSamplerParamsFromControls } from '$lib/timesampler/integration';
 
 /** Exponential shader envelopes have settled once less than 1% remains. */
 export const EFFECT_SETTLED = 0.01;
@@ -17,10 +17,14 @@ export function effectCompletionBeats(id: string, params: Readonly<Record<string
     case 'tapdelay': return stutterTriggerWindowBeats(params.time ?? 60, params.gate ?? 70);
     // LOOP repeats a slice before advancing. A three-repeat gesture owns all
     // three divisions, even when another musical cue arrives during it.
-    case 'timesampler': return jumpSizeBeatsFromControl(params.size) * Math.max(1, Math.round(params.loops ?? 1));
+    case 'timesampler': {
+      const sampler = timeSamplerParamsFromControls(params, 0);
+      return sampler.jumpSizeBeats * sampler.loopCount;
+    }
     case 'punch': return decayBeats(3 + unit(params.snap ?? 50) * 9);
     case 'shake': return (params.impact ?? 0) > 0 ? decayBeats(9) : 4;
     case 'orbit': return (params.nudge ?? 0) > 0 ? decayBeats(4) : 4;
+    case 'streak': return decayBeats(4);
     case 'dutch': return (params.snap ?? 0) > 0 ? decayBeats(8) : 4;
     case 'bulge': case 'mirror': case 'lens':
       return (params.beat ?? 0) > 0 ? decayBeats(5) : 4;

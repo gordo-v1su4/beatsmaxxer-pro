@@ -31,6 +31,8 @@ describe('Perform action completion', () => {
     expect(effectCompletionBeats('leak', {freq: 100, hold: 100})).toBeCloseTo(.46);
     expect(effectCompletionBeats('tapdelay', {time: 100, gate: 100})).toBeCloseTo(.35);
     expect(effectCompletionBeats('timesampler', {size: 30, loops: 3})).toBe(1.5);
+    expect(effectCompletionBeats('timesampler', {})).toBe(2);
+    expect(effectCompletionBeats('streak', {})).toBeCloseTo(-Math.log(.01)/4);
     expect(effectCompletionBeats('grain', {mix: 0})).toBe(0);
     const state = new EffectCompletion();
     state.sync('transition', 0, 0, {duration: 100});

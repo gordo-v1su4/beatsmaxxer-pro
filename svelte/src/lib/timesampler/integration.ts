@@ -36,6 +36,8 @@ export interface LiveTimeSamplerInput {
    * Timing compilation keeps its authored trigger semantics. */
   finishRepeats?: boolean;
   onRepeatAction?: (endBeat: number) => void;
+  actionKey?: string;
+  canTrigger?: (beat: number) => boolean;
   /**
    * The rack groove from the PGM rail. Not one of the module's controls -- it
    * is set once for the whole rack and every time module follows it.
@@ -184,9 +186,21 @@ export class LiveTimeSamplerSchedule {
       this.repeatGeneration = transport.discontinuityGeneration;
       this.repeatBusyUntil = -Infinity;
     }
+    if (input.finishRepeats && (this.reduction === null ||
+        this.reduction.nextState.discontinuityGeneration !== transport.discontinuityGeneration)) {
+      // Initial/on-air entry is itself an action. Follow the actual groove
+      // boundaries so all repeats finish even in a long swing segment.
+      let end = transport.beatPosition;
+      for (let repeat = 0; repeat < params.loopCount; repeat++) {
+        end = nextQuantizedBeat(end + 1e-9, params.jumpSizeBeats, params.feel ?? 0);
+      }
+      this.repeatBusyUntil = end;
+      input.onRepeatAction?.(end);
+    }
     const triggers = input.finishRepeats ? orderedTransportTriggers.filter(event => {
       const eventSeconds = event.transportSeconds ?? transport.transportSeconds;
       const beat = transport.beatPosition - (transport.transportSeconds - eventSeconds) / transport.beatIntervalSeconds;
+      if (input.canTrigger && !input.canTrigger(beat)) return false;
       if (beat + 1e-9 < this.repeatBusyUntil) return false;
       // A hit enters on the next slice boundary. Reserve every repetition,
       // including the last one, rather than only the first freeze.
@@ -291,7 +305,8 @@ export class LiveScheduleRuntime<T = string> {
     // new clip and decays against a playhead that has moved somewhere else
     // entirely, so the channel appears to work, then not work, depending on
     // whether a clip change happened to land mid-accent.
-    if (input.sourceKey !== this.timeSamplerInput.sourceKey) {
+    if (input.sourceKey !== this.timeSamplerInput.sourceKey ||
+        (input.actionKey !== undefined && input.actionKey !== this.timeSamplerInput.actionKey)) {
       this.timeSampler.reset();
       this.frame = null;
       this.accent = null;

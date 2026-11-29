@@ -384,7 +384,8 @@ function runArrangement(frame: TimelineFrame) {
   // A scheduled bank can replace the on-air clip without going through PGM.
   // Keep that action intact too; the section is reconsidered each frame,
   // without retaining any discarded musical triggers.
-  if (trackedSectionId !== null && get(playbackWorkspace) === 'perform' && get(arrangementMode) !== 'play'
+  if (trackedSectionId !== null && frame.generation === sequencerGeneration
+      && get(playbackWorkspace) === 'perform' && get(arrangementMode) !== 'play'
       && !performEffectCompletion.complete(get(pgmSource), frame.beatPosition)) return;
   trackedSectionId = id;
   activeSectionIndex.set(index);
@@ -586,8 +587,13 @@ function syncControlledVideos(
 
 /** Configure before AudioEngine's order-0 schedule advance, so a source/effect
  * swap is reflected in the very same authoritative timeline frame. */
-function configureTimeSampler() {
+function configureTimeSampler(frame: TimelineFrame) {
   const params = get(moduleParams);
+  const pgm = get(pgmSource), slot = currentRackSlotForModule(pgm);
+  if (get(playbackWorkspace) === 'perform') {
+    performEffectCompletion.sync(pgm, frame.beatPosition, frame.generation, params[pgm] ?? {},
+      slot ? get(videoLayers)[slot] : null);
+  }
   const tsParams = params.timesampler ?? {};
   const timeSamplerSlot = currentRackSlotForModule('timesampler');
   const tsMidi = (() => {
@@ -641,6 +647,9 @@ function configureTimeSampler() {
   const tsDuration = samplerSource?performTimeSamplerFrames.sourceDuration(samplerSource)||videoPool.getDuration(timeSamplerSlot!)||120:120;
   audioEngine.configureTimeSampler({
     finishRepeats: get(playbackWorkspace) === 'perform',
+    actionKey: get(playbackWorkspace) === 'perform' && pgm === 'timesampler' ? 'on-air' : undefined,
+    canTrigger: get(playbackWorkspace) === 'perform'
+      ? beat => performEffectCompletion.complete('timesampler', beat) : undefined,
     onRepeatAction: end => performEffectCompletion.holdUntil('timesampler', end),
     sourceDurationSeconds: tsDuration,
     sourceKey: timeSamplerSlot
