@@ -784,6 +784,12 @@ await withChrome('capture-visual-proof', 9970, async (session) => {
         if (isPlayControl) {
           await evalPage(session, `window.__BMX_QA__?.stopTransport?.()`, 15_000, 'restore paused transport after PLAY proof');
         }
+        if (['PERFORM', 'TIMING', 'ARRANGE'].includes(control.label.trim().toUpperCase())) {
+          // The next deterministic baseline needs Perform and a fresh resident binding.
+          await dispatchVisibleButtonClick(session, 'PERFORM');
+          await evalPage(session, `window.__BMX_QA__?.releaseAllVisualProofClips?.()`, 30_000);
+          activeMatrixModule = null;
+        }
         if (control.fixtureKind === 'video' || control.fixtureKind === 'clips') {
           await evalPage(session, `window.__BMX_QA__?.releaseAllVisualProofClips?.()`, 30_000);
         }

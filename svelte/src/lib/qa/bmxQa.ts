@@ -860,9 +860,11 @@ export function installBmxQaHook() {
     },
     async releaseAllVisualProofClips() {
       for (const slotId of RACK_SLOT_IDS) {
-        if (videoPool.get(slotId)) await mediaRuntime.removeModuleClip(slotId);
+        if (videoPool.get(slotId) || get(videoLayers)[slotId]) await mediaRuntime.removeModuleClip(slotId);
       }
       visualProofModuleSlots.clear();
+      // Let resident reconciliation observe the empty rack before a same-file reattach.
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
       return { decodedCount: activeRackSlotIds().filter((slotId) => videoPool.hasReadyFrame(slotId)).length };
     },
     realMediaDecodedCount() {
