@@ -123,7 +123,7 @@
             ? 'rand-blink border-red-500/50 bg-red-500/20 text-red-400 shadow-[0_0_8px_#ef444433]'
             : 'border-[#1e2226] bg-gradient-to-b from-[#1a1c1f] to-[#131517] text-[#4a5260]'}"
           disabled={triggerDriven}
-          title={triggerDriven?'PGM follows the Timing trigger source below. Choose PGM SOURCE there to use these controls.':eventDrivenPerform?`Switch at selected musical accents after a minimum ${quantizeLabel} hold`:`Auto-switch to a random channel on the next ${quantizeLabel} boundary`}
+          title={triggerDriven?'PGM follows the Timing trigger source below. Choose PGM SOURCE there to use these controls.':eventDrivenPerform?'Switch at selected musical accents after the current effect finishes':`Auto-switch to a random channel on the next ${quantizeLabel} boundary`}
           onclick={() => autoRandom.update((v) => !v)}
         >
           RAND
@@ -131,10 +131,11 @@
       </div>
 
       <span class="font-mono text-[7px] tracking-wide text-[#33383f]">
-        {triggerDriven?'PGM FOLLOWS TIMING TRIGGERS':$playbackWorkspace==='perform'&&$timingSettings.performCutSource!=='beat'?`MIN HOLD ${quantizeLabel}`:`CUTS ON NEXT ${quantizeLabel}`}
+        {triggerDriven?'PGM FOLLOWS TIMING TRIGGERS':eventDrivenPerform?'CUTS AFTER EFFECT FINISHES':`CUTS ON NEXT ${quantizeLabel}`}
       </span>
 
       <div class="mt-0.5 flex flex-col gap-1">
+        {#if !eventDrivenPerform}
         <div class="flex flex-wrap gap-0.5">
           {#each PGM_INTERVALS as option (option.label)}
             <button
@@ -153,7 +154,6 @@
             </button>
           {/each}
         </div>
-        {#if !eventDrivenPerform}
         <div class="flex gap-0.5">
           {#each [{ label: 'STR8', value: 0 as PgmFeel }, { label: 'SWNG', value: 1 as PgmFeel }, { label: 'DOT', value: 2 as PgmFeel }] as opt (opt.label)}
             <button

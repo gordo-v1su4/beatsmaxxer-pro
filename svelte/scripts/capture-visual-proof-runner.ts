@@ -208,7 +208,7 @@ async function discoverControls(session: CdpSession): Promise<BrowserControl[]> 
             .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || kind;
           const occurrence = (seen.get(base) || 0) + 1;
           seen.set(base, occurrence);
-          const id = base + ':' + occurrence;
+          let id = base + ':' + occurrence;
           element.dataset.bmxProofRuntimeId = id;
           let fileInput = null;
           let fixtureKind = undefined;
@@ -227,6 +227,10 @@ async function discoverControls(session: CdpSession): Promise<BrowserControl[]> 
               fileInput = element.parentElement?.querySelector('input[type=file][accept^="video"]');
               fixtureKind = 'video';
             }
+          }
+          if (fixtureKind === 'clips' && fileInput) {
+            id = 'clips:1';
+            element.dataset.bmxProofRuntimeId = id;
           }
           const fileInputId = fileInput ? 'file:' + id : undefined;
           if (fileInput) fileInput.dataset.bmxProofFileId = fileInputId;
