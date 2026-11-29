@@ -1,5 +1,23 @@
 # Issue 24 context rollover — 2026-11-28
 
+## Context 4 checkpoint — token-count correction
+
+Owner flagged total usage approaching 500k. Goal API readback was **488,391 tokens**, while the active provider context snapshot was **209,285**. The writer had been checking the smaller active-context number; no further substantial investigation should start before resolving continuation. Goal remains active pending explicit owner authorization to pause it; no successor has been created and no workflow binding has changed.
+
+App/QA head is `47f73a4e7096029a22ab55c89708c77865d9133f`; this later checkpoint commit is docs only. Checkout was clean. All original protected work/media/unpublished commits remain. Task preview/browser processes have been stopped; owned ports were checked without listeners. Current sole workflow remains `e56077956a59ede3c2e34ce36fa3336e`, waiting for actual #24 completion. Never send a completion receipt for this checkpoint.
+
+Owner explicitly approved the 30-second candidate with sound, then qualified occasional catch-up/lag in assembled playback while individual clips look snappy/sharp. Continue is authorized; this is not a lag-free physical attestation. Approval is recorded in the effect-completion QA document. Do not ask for the same listening review again unless cadence changes.
+
+Context 4 fixes: `4f8bcc18` accessible clip-picker discovery/consent inventory; `9c48ffa7` resident readiness triggers one stopped-clock repaint (regression failed before fix; headed release/reattach probe passed afterward); `c0de1129` invalidates PGM after Time Sampler QA priming; `13c5a416` respects saved Local Only selection; `72f74bc` stable CLIPS collector identity plus honest effect-completion rail UI; `47f73a4` makes already-auto BPM mode aria-disabled. Final BPM accessibility change passed Svelte check/build but its manual-to-auto headed probe and full collector rerun are still pending.
+
+Latest full collector at `72f74bc` cleared all 13 serial clips, all effect/module/preset entries, PLAY, SONG and CLIPS, then stopped at BPM A because its already-auto state was falsely advertised as actionable. Log: ignored `svelte/.artifacts/musical-playback/context4-serial-hold-ui.log`. No full release report or physical attestation exists. Earlier attempts and screenshots are preserved in the same artifact root. Full units at resident-repaint fix: 1,295 passed / 8 skipped; later focused QA tests, Svelte checks and builds passed. Latest build log: `context4-preview-bpm-mode.log`.
+
+Visible `event-cut-ui.png` and `beat-cut-ui.png` were inspected: event input hides ineffective beat intervals and says CUTS AFTER EFFECT FINISHES; Beat Grid retains interval/groove controls. Approved playback cadence was not changed. Whole-branch native subagent reviews at `13c5a416` found no hard Standards violation, one nonblocking repeated binding predicate, and one Spec finding (misleading hold UI, now fixed). Later source changes mean a final current-head whole-branch review remains required. No external review service was used.
+
+Approved capture gap attribution: exact song window render maxima 62.6/94.9 ms, each largest gap at startup, none over 100 ms. First-pass received-frame maximum 53.2 ms; repeat maximum 105.7 ms at startup. This does not negate owner-perceived lag or prove physical display smoothness. See effect-completion QA document for scopes/artifacts.
+
+**Next concrete work:** verify manual BPM restores auto and auto state is correctly unavailable on current built source, then rerun the strict collector. Existing `proof-with-analysis.mjs` is stopped; reuse only after infrastructure skill/runbook check. Ignored `test_media` junction points to original root and is necessary for collector file pickers. Avoid simultaneous Vite instances. Do not fabricate PHYSICAL_BROWSER_OBSERVED fields. Complete the remaining concurrent resident collector, cadence attribution/current-head native/export/ramp/soak/desktop/full-local checks, final review, integration/closure/readbacks/hardware release/fresh blocker boundary check and legitimate receipt. Preserve the full original goal. No PR, push, merge, closure or receipt exists.
+
 ## Current context 4 handoff — start here
 
 The owner clarified the context rule: finish a bounded operation already near completion, even across 250k; hand off before another substantial investigation. Context 3 finished its running capture, then stopped app edits. Its automatic goal is **paused**, zero background tasks, and `automaticResumeReleased=true` was verified. It only checks this transfer and settles afterward.
