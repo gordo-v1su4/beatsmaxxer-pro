@@ -3,6 +3,7 @@ import { get } from 'svelte/store';
 import { audioEngine } from '$lib/audio';
 import { importTimingFiles, timingInput } from '$lib/stores/timingSignals';
 import { activeChannelId, clearMidiChannels, midiChannels, pgmMidiChannelIds } from '$lib/stores/midiChannels';
+import { timingSettings } from '$lib/stores/timing';
 
 function part(name: string) {
   const track = [0,255,81,3,7,83,0, 131,96,144,60,100, 0,255,81,3,9,39,192, 131,96,144,62,80, 0,255,47,0];
@@ -47,5 +48,18 @@ describe('shared user MIDI import', () => {
     vi.spyOn(audioEngine,'getUploadedTrackLoadGeneration').mockReturnValueOnce(1).mockReturnValue(2);
     await expect(importTimingFiles([part('Vocals')])).rejects.toThrow('Song changed during import');
     expect(get(timingInput)).toBe(before.timing); expect(get(midiChannels)).toBe(before.perform);
+  });
+
+  it('migrates existing global and deck filename selections when part labels normalize', async () => {
+    const previous = get(timingSettings);
+    try {
+      timingSettings.set({ ...previous,
+        trigger: { ...previous.trigger, source: 'midi', channel: 'Redline (Remastered) (Bass).mid' },
+        deckTriggers: { 'top-0': { ...previous.trigger, source: 'midi-repeats', channel: 'Redline (Remastered) (Synth).mid' } }
+      });
+      await importTimingFiles([part('Bass'),part('Synth')]);
+      expect(get(timingSettings).trigger.channel).toBe('BASS');
+      expect(get(timingSettings).deckTriggers?.['top-0']?.channel).toBe('SYNTH');
+    } finally { timingSettings.set(previous); }
   });
 });

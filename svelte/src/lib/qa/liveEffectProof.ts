@@ -43,7 +43,9 @@ export function evaluateLiveEffectPasses(passes: LiveEffectPass[], moduleId: str
           r.rhythm?.playing !== 1 || !Number.isFinite(r.rhythm?.beat) ||
           r.effectModuleId !== moduleId || !r.sourceId || !r.source || r.hasVideo !== 1 ||
           r.samplePath !== 'resident-frame-bank' || !Number.isFinite(r.sourceFramePts) ||
-          !bank.ready || !bank.htmlPaused || !(bank.decodedFrames > 0) ||
+          !bank.ready || !bank.htmlPaused || !Number.isSafeInteger(bank.bankId) || bank.bankId < 1 ||
+          !Number.isSafeInteger(bank.decodedFrames) || bank.decodedFrames < 1 ||
+          !Number.isSafeInteger(bank.uploadedFrames) || bank.uploadedFrames < 1 ||
           bank.decodedFrames !== bank.uploadedFrames ||
           (pass.label === 'dry' ? r.mix !== 0 : !(r.mix > 0))) {
         blockers.push(`${pass.label}: invalid live resident/audio/effect observation`);

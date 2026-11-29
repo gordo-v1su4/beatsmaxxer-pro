@@ -3,6 +3,7 @@ import { audioEngine } from '$lib/audio';
 import { parseMidi } from '$lib/audio/MidiParser';
 import { analysisBeatGrid, analysisOnsets } from './triggerLane';
 import { channelNameFromFile, midiChannels, replaceImportedMidiChannels } from './midiChannels';
+import { timingSettings } from './timing';
 import { PERFORMANCE_MIDI_CHANNEL, performanceMidiChannel, type TimingChannel, type TimingEvent, type TimingSignal, type TimingTriggerConfig } from '$lib/runtime/timing/triggers';
 import { normalizeStructureAnalysis } from '$lib/audio/structureNormalize';
 import { applyStructureToArrangement, arrangementStructureStatus } from '$lib/stores/arrangement';
@@ -91,6 +92,18 @@ export async function importTimingFiles(files:File[]){
   replaceImportedMidiChannels(parsed.map(({ file, data }) => ({
     fileName: file.name, identity: `${file.name}:${file.size}:${file.lastModified}`, notes: data.notes
   })));
+  const importedNames = new Set(channels.map(channel => channel.name));
+  const migrateChannel = (trigger: TimingTriggerConfig): TimingTriggerConfig => {
+    if (!['midi', 'midi-repeats', 'phrase-tails'].includes(trigger.source)) return trigger;
+    const channel = channelNameFromFile(trigger.channel);
+    return importedNames.has(channel) ? { ...trigger, channel } : trigger;
+  };
+  timingSettings.update(settings => ({ ...settings,
+    trigger: migrateChannel(settings.trigger),
+    deckTriggers: settings.deckTriggers
+      ? Object.fromEntries(Object.entries(settings.deckTriggers).map(([slot, trigger]) => [slot, migrateChannel(trigger)]))
+      : settings.deckTriggers
+  }));
 }
 
 /** Returns stable input-array identities so the renderer can cache compiled schedules. */

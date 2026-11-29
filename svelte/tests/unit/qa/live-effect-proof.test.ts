@@ -38,4 +38,11 @@ describe('live effect evidence', () => {
     }
     expect(evaluateLiveEffectPasses(passes, 'prism').blockers.length).toBeGreaterThan(0);
   });
+  it.each([0,-1,1.5,Number.NaN,Number.POSITIVE_INFINITY,Number.MAX_SAFE_INTEGER+1])('rejects invalid resident bank/counter values %s', invalid => {
+    for (const field of ['bankId','decodedFrames','uploadedFrames'] as const) {
+      const passes = capture();
+      for (const pass of passes) for (const row of pass.rows) row.resident[field] = invalid;
+      expect(evaluateLiveEffectPasses(passes, 'prism').blockers.length).toBeGreaterThan(0);
+    }
+  });
 });
