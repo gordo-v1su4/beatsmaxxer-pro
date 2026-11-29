@@ -1,5 +1,17 @@
 # Issue 24 context rollover — 2026-11-28
 
+## Current context 5 handoff — start here
+
+The owner explicitly authorized pausing context 4 and transferring the same unfinished #24 to a fresh thread in this existing checkout. Context 4's goal is **paused**, zero background tasks, and `automaticResumeReleased=true` was verified. Its app work has stopped. The owner also gave standing authorization for future context handoffs: pause, create/verify the fresh thread, transfer the full goal, and release the old thread without asking again. Do not falsely complete unfinished work to clear a goal.
+
+New sole implementation/acceptance owner: `mcp:launch:810d8c196b7862a66e047a30e4949dce2a428493cc55895ce96cb8df4d3e3d15`, bound to this same checkout. Start from committed checkpoint `c922dab849443c174c03e5a2d588b5986fe52289`; app/QA head `47f73a4e7096029a22ab55c89708c77865d9133f`. Later commits are handoff docs only. Read the next Context 4 checkpoint and current effect-completion QA document for exact results, failures, artifacts and next concrete action. Do not restart settled implementation or the approved listening comparison.
+
+The unchanged beatsmaxxer-playback v2 has one current run: **`8932a6c2273f4d1f22224df80116da22`**, key `playback-24-25-26-63-57-20261128-v2-context5`, waiting at `issue-24-complete` for the new owner. Run `e56077956a59ede3c2e34ce36fa3336e` was cancelled solely to rebind ownership, with no receipt/successor. Never signal a cancelled run. Workflow alone launches #25 → #26 → #63 → #57 after actual closure.
+
+Create a fresh explicit goal carrying the **entire unfinished #24 objective**, no token budget: latest effect completion; already approved 30-second native-quality current-main A/B with sound (retain the owner's occasional-lag qualification); strict resident-aware physical/browser collectors; cadence/native/export/ramp/soak/desktop/full-local checks; final current-head whole-branch Standards/Spec review; integration; exact criterion evidence and closure read-backs; hardware release; fresh native-blocker boundary checker; legitimate receipt to the current run above; then stop. No PR/integration/closure/receipt exists. All protected media, UI draft, other worktrees and unpublished commits remain preserved. Exclusive RTX 5090/Chrome/WebView2 use remains authorized for #24; all task processes are stopped. Use Bun, one Vite instance.
+
+**First check:** acknowledge sole #24 ownership, verify checkout/head and latest collector failure, then verify the current BPM accessibility change's manual-to-auto behavior before continuing the strict collector. Check both total goal usage and active context; the owner flagged total usage approaching 500k, not just active context. Prepare rollover before another large phase. Context 4 will only verify acknowledgment/first check and settle, plus update the owner's requested global handoff policy in the separate infrastructure repository.
+
 ## Context 4 checkpoint — token-count correction
 
 Owner flagged total usage approaching 500k. Goal API readback was **488,391 tokens**, while the active provider context snapshot was **209,285**. The writer had been checking the smaller active-context number; no further substantial investigation should start before resolving continuation. Goal remains active pending explicit owner authorization to pause it; no successor has been created and no workflow binding has changed.
