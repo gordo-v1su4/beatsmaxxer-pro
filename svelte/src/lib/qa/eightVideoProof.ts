@@ -1,6 +1,6 @@
 import { PREVIEW_TARGET_FPS } from '$lib/platform/desktopPerformance';
 import { RACK_SLOT_COUNT } from '$lib/modules/rackSlots';
-import { residentPreparationBlockers, type ResidentProofSnapshot, type ResidentFrameProof } from './residentProof';
+import { residentPreparationBlockers, residentFrameCadenceBlockers, type ResidentPresentedFrame, type ResidentProofSnapshot, type ResidentFrameProof } from './residentProof';
 import {
   PROOF_REPORT_SCHEMA_VERSION,
   REDLINE_EXPECTED_BPM,
@@ -46,6 +46,7 @@ export interface EightVideoSlotSample {
 }
 
 export interface EightVideoScreenshotEvidence {
+  frozenFrame?: {frameId:number;pts:number;afterFrameId:number;afterPts:number};
   moduleId: string;
   firstPath: string;
   secondPath: string;
@@ -57,6 +58,9 @@ export interface EightVideoScreenshotEvidence {
 }
 
 export interface CatalogHotSwapSlotSample {
+  externalTextureImported?:boolean;
+  externalTextureBound?:boolean;
+  cachedTextureUploaded?:boolean;
   sourceFramePts?: number;
   canvasId: string;
   canvasIdentity: string;
@@ -122,7 +126,8 @@ export interface CatalogHotSwapStressEvidence {
 
 export interface EightVideoProofReport {
   analysisReference?: { path:'/presets/redline-studio.json'; sha256:string; songSha256:string; bpm:number };
-  resident?: { preparedWhilePlaying: boolean; prepared: ResidentProofSnapshot; afterStress: ResidentProofSnapshot };
+  resident?: { preparedWhilePlaying: boolean; prepared: ResidentProofSnapshot; afterStress: ResidentProofSnapshot;
+    presented: Record<string,ResidentPresentedFrame[]> };
   schemaVersion: typeof PROOF_REPORT_SCHEMA_VERSION;
   provenance: ArtifactProvenance;
   warmupMs: number;
@@ -297,7 +302,9 @@ export function evaluateCatalogHotSwapStress(evidence: CatalogHotSwapStressEvide
         const expected = catalogById.get(slot.moduleId)?.effectMode;
         fail(expected === undefined || slot.effectMode !== expected,
           `rendered shader effect mode mismatch: ${step.moduleId}:${slot.canvasId}`);
-        fail(slot.samplePath === 'test-card' || !['external-texture', 'cached-video-texture', ...(evidence.resident?['resident-frame-bank']:[])].includes(slot.samplePath),
+        fail(evidence.resident ? slot.samplePath!=='resident-frame-bank'||!slot.cachedTextureBound||
+          slot.externalTextureImported!==false||slot.externalTextureBound!==false||slot.cachedTextureUploaded!==false :
+          !['external-texture', 'cached-video-texture'].includes(slot.samplePath),
           `synthetic or missing video sample appeared during swap: ${step.moduleId}:${slot.canvasId}`);
         fail(!evidence.resident && slot.cachedTextureBound && slot.moduleId !== 'timesampler',
           `persistent video cache was used outside timesampler: ${step.moduleId}:${slot.canvasId}`);
@@ -347,11 +354,12 @@ export function evaluateEightVideoProof(report: EightVideoProofReport) {
   const last = report.samples.at(-1);
   const firstSlots = first?.slots ?? [];
   const lastByModule = new Map((last?.slots ?? []).map((slot) => [slot.moduleId, slot]));
-  const isRealVideoSample = (render: EightVideoSlotSample['render']) =>
+  const isRealVideoSample = (render: EightVideoSlotSample['render']) => resident ?
+    render.cachedTextureBound && render.samplePath === 'resident-frame-bank' &&
+      !render.externalTextureImported && !render.externalTextureBound && !render.cachedTextureUploaded &&
+      Number.isFinite(render.sourceFrameId) && (render.sourceFrameId??0)>0 && Number.isFinite(render.sourceFramePts) && (render.sourceFramePts??-1)>=0 :
     (render.externalTextureImported && render.externalTextureBound && render.samplePath === 'external-texture') ||
-    (render.cachedTextureBound && render.samplePath === 'cached-video-texture') ||
-    (resident && render.cachedTextureBound && render.samplePath === 'resident-frame-bank' &&
-      Number.isFinite(render.sourceFrameId) && (render.sourceFrameId??0)>0 && Number.isFinite(render.sourceFramePts) && (render.sourceFramePts??-1)>=0);
+    (render.cachedTextureBound && render.samplePath === 'cached-video-texture');
 
   fail(report.schemaVersion !== PROOF_REPORT_SCHEMA_VERSION, 'unsupported report schema');
   blockers.push(...validateArtifactProvenance(report.provenance));
@@ -416,8 +424,14 @@ export function evaluateEightVideoProof(report: EightVideoProofReport) {
   'every slot must remain ready, playing, and backed by a real video texture throughout observation');
 
   for (const slot of firstSlots) {
+    if(resident)blockers.push(...residentFrameCadenceBlockers(report.resident?.presented?.[slot.moduleId],report.observationMs)
+      .map(message=>`${message}: ${slot.moduleId}`));
     const end = lastByModule.get(slot.moduleId);
     const shot = report.screenshots.find((item) => item.moduleId === slot.moduleId);
+    if(resident)fail(!shot?.frozenFrame || !end || shot.frozenFrame.frameId!==end.render.sourceFrameId ||
+      shot.frozenFrame.pts!==end.render.sourceFramePts || shot.frozenFrame.afterFrameId!==shot.frozenFrame.frameId ||
+      shot.frozenFrame.afterPts!==shot.frozenFrame.pts,
+    `resident screenshot was not captured from its frozen frame: ${slot.moduleId}`);
     const slotSeries = report.samples.map((sample) => sample.slots.find((item) => item.moduleId === slot.moduleId));
     let cumulativeAdvance = 0;
     for (let index = 1; index < slotSeries.length; index++) {
@@ -471,10 +485,11 @@ export function evaluateEightVideoProof(report: EightVideoProofReport) {
       cut.pgmElementIdentity !== cut.selectedElementIdentity || cut.rendererSource !== cut.selectedCurrentSrc ||
       cut.rendererSourceId !== cut.selectedSourceId,
       `PGM used a ninth or mismatched decoder: ${cut.moduleId}`);
-    fail(!((cut.externalTextureImported && cut.externalTextureBound && cut.samplePath === 'external-texture') ||
-      (cut.cachedTextureBound && cut.samplePath === 'cached-video-texture') ||
-      (resident && cut.cachedTextureBound && cut.samplePath==='resident-frame-bank' && (cut.selectedOwnedFrameId??0)>0 &&
-        (cut.pgmOwnedFrameId??0)>0 && Number.isFinite(cut.selectedOwnedFramePts) && cut.selectedOwnedFramePts===cut.pgmOwnedFramePts)),
+    fail(!(resident ? cut.cachedTextureBound && cut.samplePath==='resident-frame-bank' &&
+      !cut.externalTextureImported && !cut.externalTextureBound && !cut.cachedTextureUploaded && (cut.selectedOwnedFrameId??0)>0 &&
+      (cut.pgmOwnedFrameId??0)>0 && Number.isFinite(cut.selectedOwnedFramePts) && cut.selectedOwnedFramePts===cut.pgmOwnedFramePts :
+      (cut.externalTextureImported && cut.externalTextureBound && cut.samplePath === 'external-texture') ||
+      (cut.cachedTextureBound && cut.samplePath === 'cached-video-texture')),
       `PGM video texture path failed: ${cut.moduleId}`);
   }
   fail(report.audio.fileName !== REDLINE_AUDIO_NAME || report.audio.loadedVia !== 'SONG -> ANALYZE' ||

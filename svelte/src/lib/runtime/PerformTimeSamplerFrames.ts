@@ -82,7 +82,7 @@ export class PerformTimeSamplerFrames {
 
   get diagnostics() {
     return {usedBytes:this.budget?.used??0,limit:this.limit,
-      assets:[...this.entries.values()].map(e=>({name:e.source.name,loading:e.loading,error:e.error,...e.bank.stats})),
+      assets:[...this.entries.values()].map(e=>({id:e.id,name:e.source.name,loading:e.loading,error:e.error,...e.bank.stats})),
       selections:[...this.selections].map(([slot,s])=>({slot,name:this.entries.get(s.key)?.source.name,pts:s.frame.pts,frameId:s.frame.frameId})),
       selected:this.selected?{slot:this.slot,pts:this.selected.pts,frameId:this.selected.frameId}:null};
   }

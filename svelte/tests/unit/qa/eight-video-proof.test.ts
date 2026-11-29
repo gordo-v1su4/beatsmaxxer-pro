@@ -142,10 +142,12 @@ function report(count=8): EightVideoProofReport {
 
 function residentReport():EightVideoProofReport {
   const value=report(12);
-  const assets=value.fixtures.filter(f=>f.width!==null).map(f=>({name:f.name,ready:true,loading:false,error:null,
+  const assets=value.fixtures.filter(f=>f.width!==null).map((f,index)=>({id:index+1,name:f.name,ready:true,loading:false,error:null,
     width:1280,height:720,frames:240,bytes:1000,decodedFrames:240,uploadedFrames:240,decoderDisposed:true}));
   const prepared={usedBytes:12000,limit:20000,assets};
-  value.resident={preparedWhilePlaying:false,prepared,afterStress:structuredClone(prepared)};
+  value.resident={preparedWhilePlaying:false,prepared,afterStress:structuredClone(prepared),presented:{}};
+  for(const slot of value.samples[0].slots)value.resident.presented[slot.moduleId]=Array.from({length:721},(_,i)=>({
+    elapsedMs:i*1000/24,pts:(i/24)%10,frameId:i+1,rate:1,samplePath:'resident-frame-bank',hasVideo:true}));
   value.provenance.environment.sourceBackend='resident-frame-bank';
   value.provenance.environment.frameProducer='ResidentFrameBank.ownedTexture';
   for(const sample of value.samples){
@@ -169,12 +171,38 @@ function residentReport():EightVideoProofReport {
   value.audio.sourceKind='decoded-buffer';value.audio.transportTimeDelta=31;value.audio.mediaPaused=true;value.audio.mediaTimeDelta=0;
   value.hotSwap.resident=true;
   for(const step of value.hotSwap.steps)for(const sample of step.samples)for(const slot of sample.slots){
-    slot.samplePath='resident-frame-bank';slot.cachedTextureBound=true;slot.totalVideoFrames=0;slot.sourceFramePts=sample.elapsedMs/1000+1;
+    slot.samplePath='resident-frame-bank';slot.cachedTextureBound=true;slot.externalTextureImported=false;slot.externalTextureBound=false;slot.cachedTextureUploaded=false;slot.totalVideoFrames=0;slot.sourceFramePts=sample.elapsedMs/1000+1;
+  }
+  for(const [index,shot] of value.screenshots.entries()){
+    const frame=value.samples.at(-1)!.slots[index].render;
+    shot.frozenFrame={frameId:frame.sourceFrameId!,pts:frame.sourceFramePts!,afterFrameId:frame.sourceFrameId!,afterPts:frame.sourceFramePts!};
   }
   return value;
 }
 
 describe('eight-video research benchmark gate', () => {
+  test.each(['external-texture','cached-video-texture'])('rejects %s fallback anywhere in resident evidence',path=>{
+    for(const stage of ['slot','pgm','swap']){
+      const value=residentReport();
+      const sample=stage==='slot'?value.samples[4].slots[0].render:stage==='pgm'?value.pgmCuts[0]:value.hotSwap.steps[0].samples[4].slots[0];
+      sample.samplePath=path;
+      expect(evaluateEightVideoProof(value).passed).toBe(false);
+    }
+  });
+  test('rejects bank replacement with identical per-bank counter totals',()=>{
+    const value=residentReport();value.samples[4].resident!.assets[0].id++;
+    expect(evaluateEightVideoProof(value).passed).toBe(false);
+  });
+  test('rejects a frozen source redrawn at 24 fps and moved only for the final screenshot',()=>{
+    const value=residentReport(),points=value.resident!.presented[value.samples[0].slots[0].moduleId];
+    points.forEach(point=>{point.pts=0;});points.at(-1)!.pts=1;
+    expect(evaluateEightVideoProof(value).passed).toBe(false);
+  });
+  test('rejects a screenshot whose image changed after its frame metadata was frozen',()=>{
+    const value=residentReport();value.screenshots[0].frozenFrame!.afterPts++;
+    expect(evaluateEightVideoProof(value).passed).toBe(false);
+  });
+
   test('uses the hash-bound bundled analysis BPM without pretending a new upload occurred',()=>{
     const value=residentReport();
     value.analysisReference={path:'/presets/redline-studio.json',sha256:'a'.repeat(64),

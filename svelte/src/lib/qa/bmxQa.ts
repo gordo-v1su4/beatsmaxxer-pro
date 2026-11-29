@@ -1,6 +1,8 @@
 import { get } from 'svelte/store';
 import { qaTimelineFrame } from '$lib/qa/timelineFrame';
 import { beatPhaseRange } from '$lib/qa/beatMotion';
+import type { ResidentPresentedFrame } from '$lib/qa/residentProof';
+import { rateToY } from '$lib/runtime/timing/envelope';
 import { webGpuEngine } from '$lib/rendering/webgpu/WebGpuEngine';
 import { videoPool } from '$lib/media/VideoPool';
 import { audioEngine } from '$lib/audio';
@@ -260,6 +262,8 @@ export function installBmxQaHook() {
   proofOverlay.dataset.bmxRealMediaOverlay = 'true';
   proofOverlay.style.cssText = 'display:none;position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:2147483647;padding:10px 16px;background:#05070aee;border:2px solid #22d3ee;color:#fff;font:700 15px/1.2 ui-monospace,monospace;letter-spacing:.04em;box-shadow:0 0 24px #22d3ee88;pointer-events:none';
   document.body.appendChild(proofOverlay);
+  let stopResidentFrames:(()=>void)|null=null;
+  let residentPresented:Record<string,ResidentPresentedFrame[]>={};
 
   const api = {
     mediaHistory(){return mediaPublicationHistory.slice();},
@@ -333,8 +337,42 @@ export function installBmxQaHook() {
       return this.eightVideoSnapshot();
     },
     configureResidentBenchmark() {
-      timingSettings.update(settings => ({...settings,preloadHeight:720,budgetGiB:20,performRemapping:false}));
+      timingSettings.update(settings => ({...settings,preloadHeight:720,budgetGiB:20,performRemapping:true,
+        performRamps:Object.fromEntries(RACK_SLOT_IDS.map(slot=>[slot,{enabled:true,ramp:{cycleBeats:2,shape:'linear' as const,
+          points:[{id:'start',x:0,y:rateToY(1),tension:0},{id:'end',x:1,y:rateToY(1),tension:0}]}}]))}));
       moduleParams.update(params => Object.fromEntries(Object.entries(params).map(([id,value]) => [id,{...value,mix:0}])));
+    },
+    beginResidentFrameObservation(){
+      stopResidentFrames?.();residentPresented={};
+      const start=performance.now(),last=new Map<string,number>();
+      stopResidentFrames=audioTimeline.subscribe(()=>{
+        const diagnostics=webGpuEngine.getRenderDiagnostics();
+        for(const {canvasId,moduleId} of rackSlotEntries()){
+          const render=diagnostics[canvasId];
+          if(!render || render.renderCount===last.get(canvasId))continue;
+          last.set(canvasId,render.renderCount);
+          const owned=performTimeSamplerFrames.textureFor(canvasId,get(videoLayers)[canvasId]??null);
+          (residentPresented[moduleId]??=[]).push({elapsedMs:performance.now()-start,pts:render.sourceFramePts??-1,
+            frameId:render.sourceFrameId??0,rate:owned?.rate??0,samplePath:render.samplePath,hasVideo:render.hasVideo===1});
+        }
+      },40);
+    },
+    endResidentFrameObservation(){
+      stopResidentFrames?.();stopResidentFrames=null;
+      return residentPresented;
+    },
+    async freezeResidentProofFrames(){
+      // Keep the rendered images and their diagnostics fixed during PNG capture.
+      // Playback clocks continue; these intentional pauses are outside observation.
+      proofOverlay.textContent='CAPTURING FROZEN PROOF FRAMES · outside playback observation';
+      proofOverlay.style.display='block';
+      for(const {canvasId} of rackSlotEntries())webGpuEngine.setCanvasActive(canvasId,false);
+      await webGpuEngine.getDevice()?.queue.onSubmittedWorkDone();
+      return this.eightVideoSnapshot();
+    },
+    restoreResidentProofFrames(){
+      for(const {canvasId} of rackSlotEntries())webGpuEngine.setCanvasActive(canvasId,true);
+      proofOverlay.style.display='none';
     },
     performSamplerSnapshot() { return performTimeSamplerFrames.diagnostics; },
     upcomingSceneSnapshot() { return mediaRuntime.upcomingSceneSnapshot; },
@@ -457,6 +495,9 @@ export function installBmxQaHook() {
           rendererSource: typeof render?.source === 'string' ? render.source : null,
           samplePath: String(render?.samplePath ?? ''),
           sourceFramePts: Number(render?.sourceFramePts ?? Number.NaN),
+          externalTextureImported: render?.externalTextureImported===true,
+          externalTextureBound: render?.externalTextureBound===true,
+          cachedTextureUploaded: render?.cachedTextureUploaded===true,
           cachedTextureBound: render?.cachedTextureBound === true
         };
       });

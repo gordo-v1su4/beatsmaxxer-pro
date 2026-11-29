@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { RACK_SLOT_COUNT } from '../src/lib/modules/rackSlots.ts';
-import type { ResidentProofSnapshot } from '../src/lib/qa/residentProof.ts';
+import type { ResidentProofSnapshot, ResidentPresentedFrame } from '../src/lib/qa/residentProof.ts';
 import { dispatchVisibleButtonClick, evalPage, navigateAndReady, withChrome, type CdpSession } from './cdp.ts';
 import { computeVisualProofBuildDigest, computeVisualProofSourceDigest, parsePngMetrics, pixelDifferenceRatio, readProductionPreviewIdentity, realMediaFileMetadata, resolveProofMediaPath } from './visual-proof-verification.ts';
 import {
@@ -151,7 +151,7 @@ async function capture() {
     await evalPage(session, 'window.__BMX_QA__?.waitForPlaying?.(10000)', 15_000, 'observe visible PLAY transport start');
 
     await Bun.sleep(EIGHT_VIDEO_WARMUP_MS);
-    const first = await evalPage<Snapshot>(session, 'window.__BMX_QA__?.eightVideoSnapshot?.()');
+    const first = await evalPage<Snapshot>(session, 'window.__BMX_QA__?.freezeResidentProofFrames?.()');
     if (!first) throw new Error('Initial eight-video snapshot unavailable');
     const firstAudio = await evalPage<any>(session, 'window.__BMX_QA__?.realAudioSnapshot?.()');
     const firstPaths = new Map<string, string>();
@@ -159,10 +159,13 @@ async function capture() {
       const path = `${OUTPUT_DIR}/${slot.moduleId}-first.png`; firstPaths.set(slot.moduleId, path);
       await screenshotCanvas(session, slot.canvasId, path);
     }
+    await evalPage(session,'window.__BMX_QA__?.restoreResidentProofFrames?.()');
+    await Bun.sleep(250);
 
     const samples: EightVideoProofReport['samples'] = [];
     let rmsPeak = Number(firstAudio?.rms ?? 0), amplitudePeak = Number(firstAudio?.amplitude ?? 0);
     const observationStart = performance.now();
+    await evalPage(session,'window.__BMX_QA__?.beginResidentFrameObservation?.()');
     while (performance.now() - observationStart < EIGHT_VIDEO_OBSERVATION_MS) {
       const snapshot = await evalPage<Snapshot>(session, 'window.__BMX_QA__?.eightVideoSnapshot?.()');
       const audio = await evalPage<any>(session, 'window.__BMX_QA__?.realAudioSnapshot?.()');
@@ -185,7 +188,8 @@ async function capture() {
       await Bun.sleep(1_000);
     }
     const observationMs = performance.now() - observationStart;
-    const last = await evalPage<Snapshot>(session, 'window.__BMX_QA__?.eightVideoSnapshot?.()');
+    const presented=await evalPage<Record<string,ResidentPresentedFrame[]>>(session,'window.__BMX_QA__?.endResidentFrameObservation?.()');
+    const last = await evalPage<Snapshot>(session, 'window.__BMX_QA__?.freezeResidentProofFrames?.()');
     const lastAudio = await evalPage<any>(session, 'window.__BMX_QA__?.realAudioSnapshot?.()');
     if (!last) throw new Error('Final eight-video snapshot unavailable');
     samples.push({ elapsedMs: observationMs, decoderCount: last.decoderCount, documentVideoCount: last.documentVideoCount,
@@ -196,14 +200,23 @@ async function capture() {
     for (const slot of last.slots) {
       const secondPath = `${OUTPUT_DIR}/${slot.moduleId}-second.png`;
       await screenshotCanvas(session, slot.canvasId, secondPath);
+      const frozen=await evalPage<Snapshot>(session,'window.__BMX_QA__?.eightVideoSnapshot?.()');
+      const after=frozen.slots.find(item=>item.moduleId===slot.moduleId);
+      if(after?.render.sourceFrameId!==slot.render.sourceFrameId || after?.render.sourceFramePts!==slot.render.sourceFramePts){
+        throw new Error(`Frozen screenshot frame changed during capture: ${slot.moduleId}`);
+      }
       const firstPath = firstPaths.get(slot.moduleId)!;
       const [firstBytes, secondBytes] = await Promise.all([Bun.file(firstPath).bytes(), Bun.file(secondPath).bytes()]);
       const [firstPng, secondPng] = [parsePngMetrics(firstBytes), parsePngMetrics(secondBytes)];
-      screenshots.push({ moduleId: slot.moduleId, firstPath, secondPath, firstSha256: sha256(firstBytes), secondSha256: sha256(secondBytes),
+      screenshots.push({ moduleId: slot.moduleId, firstPath, secondPath,
+        frozenFrame:{frameId:slot.render.sourceFrameId,pts:slot.render.sourceFramePts,
+          afterFrameId:after.render.sourceFrameId,afterPts:after.render.sourceFramePts},
+        firstSha256: sha256(firstBytes), secondSha256: sha256(secondBytes),
         firstNonBlackPixelRatio: firstPng.nonBlackPixelRatio, secondNonBlackPixelRatio: secondPng.nonBlackPixelRatio,
         pixelMotionRatio: pixelDifferenceRatio(firstPng, secondPng) });
     }
     const pgmCuts = [] as EightVideoProofReport['pgmCuts'];
+    await evalPage(session,'window.__BMX_QA__?.restoreResidentProofFrames?.()');
     for (const slot of last.slots) {
       const cut = await evalPage<any>(session, `window.__BMX_QA__?.cutEightVideoPgm?.(${JSON.stringify(slot.moduleId)}, 300)`);
       if (!cut) throw new Error(`PGM cut diagnostics unavailable: ${slot.moduleId}`);
@@ -323,7 +336,7 @@ async function capture() {
     });
     const report: EightVideoProofReport = {
       schemaVersion: 2, provenance: artifactProvenance, analysisReference,
-      resident:{preparedWhilePlaying:preparationAudio?.playing!==false,prepared:prepared.resident,
+      resident:{preparedWhilePlaying:preparationAudio?.playing!==false,prepared:prepared.resident,presented,
         afterStress:await evalPage<ResidentProofSnapshot>(session,'window.__BMX_QA__?.performSamplerSnapshot?.()')},
       warmupMs: EIGHT_VIDEO_WARMUP_MS, observationMs, environment: { browserProduct: version.product ?? '', userAgent: version.userAgent ?? '',
         headless: false, commandLine: command.arguments ?? [], gpu }, fixtures, loadedVia: 'UI CLIPS multi-file',
