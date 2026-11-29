@@ -147,10 +147,12 @@ export class ResidentFrameBank {
         this.textures.push(output);this.outputs.push({texture:output,view:output.createView(),frameIndex:-1});
       }
       const sink = new VideoSampleSink(track);
+      const samples = sink.samples();
       // Packed 2D regions avoid the driver's per-array-layer padding. Selection
       // copies one region on the GPU into that slot's stable output surface.
       let texture:GPUTexture|null=null,index=0,layout=atlasLayout(size.width,size.height,packets.packetCount,this.device.limits.maxTextureDimension2D);
-      for await (const sample of sink.samples()) {
+      try {
+      for await (const sample of samples) {
         this.decodedFrames++;
         try {
           if (this.stopped) throw new Error('Frame-bank loading cancelled');
@@ -181,6 +183,11 @@ export class ResidentFrameBank {
             progress({ frames: this.frames.length, total: packets.packetCount, bytes: this.bytes });
           }
         } finally { sample.close(); }
+      }
+      } finally {
+        // Mediabunny's iterator owns prefetched/last samples too. A normal
+        // exhaustion or rejected next() does not invoke return() for us.
+        await samples.return(undefined);
       }
       await this.device.queue.onSubmittedWorkDone();
       errorScopeOpen = false;

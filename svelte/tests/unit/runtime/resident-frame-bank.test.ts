@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const media = vi.hoisted(() => ({
   dispose: vi.fn(), close: vi.fn(), frameClose: vi.fn(),
+  iteratorReturn: vi.fn(),
   count: 3, width: 16, height: 9, failAfter: -1, onSample: null as null | (() => void),
   blockedMetadata: null as Promise<never>|null
 }));
@@ -18,13 +19,18 @@ vi.mock('mediabunny', () => ({
     }
   },
   VideoSampleSink: class {
-    async *samples() {
+    samples() {
+      const iterator = (async function* () {
       for (let i = 0; i < media.count; i++) {
         if (i === media.failAfter) throw new Error('decoder failed');
         media.onSample?.();
         yield { timestamp: i / 96, duration: 1 / 96, close: media.close,
           toVideoFrame: () => ({ displayWidth: media.width, displayHeight: media.height, close: media.frameClose }) };
       }
+      })();
+      const finish = iterator.return.bind(iterator);
+      iterator.return = async value => { media.iteratorReturn(); return finish(value); };
+      return iterator;
     }
   }
 }));
@@ -52,6 +58,18 @@ beforeEach(() => {
 });
 
 describe('resident production bank', () => {
+  it('explicitly releases decoder iterator buffers after exhaustion or next rejection', async () => {
+    const d=device(), budget=new ResidentMemoryBudget(100000);
+    const first=new ResidentFrameBank(d.gpu,budget);
+    await first.load('https://example.test/complete.mp4');
+    expect(media.iteratorReturn).toHaveBeenCalled();
+    first.dispose();
+    media.iteratorReturn.mockClear(); media.failAfter=1;
+    const second=new ResidentFrameBank(d.gpu,budget);
+    await expect(second.load('https://example.test/failing.mp4')).rejects.toThrow('decoder failed');
+    expect(media.iteratorReturn).toHaveBeenCalled();
+    expect(budget.used).toBe(0);
+  });
   it('releases the shared loader queue when cancelled during unresolved metadata',async()=>{
     const d=device(),budget=new ResidentMemoryBudget(100000);
     media.blockedMetadata=new Promise<never>(()=>{});
