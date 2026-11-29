@@ -7,6 +7,7 @@ export function resolveSectionBounds(
     starts: readonly number[],
     grid: readonly number[],
     tempo: number,
+    replayTake = false,
   ) {
     const gridOffset = beatGridSongOffset(grid);
     return sections.map((section, i) => {
@@ -23,6 +24,10 @@ export function resolveSectionBounds(
         endSeconds = Math.max(startSeconds, section.timeEndS - gridOffset);
       }
       if (i === 0) startSeconds = 0;
+      const recalledAt = replayTake ? section.deckSnapshot?.recalledAtSeconds : undefined;
+      if (recalledAt !== undefined && Number.isFinite(recalledAt)) {
+        startSeconds = Math.max(startSeconds, Math.min(endSeconds, recalledAt));
+      }
       return {
         id: section.id,
         name: section.name,

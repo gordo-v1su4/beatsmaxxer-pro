@@ -2,13 +2,23 @@
   import {timingSettings} from '$lib/stores/timing';
   import {arrangementMode} from '$lib/arrangement/transportMode';
   import {PERFORM_CUT_SOURCES,performCutStatus} from '$lib/runtime/pgm/PerformCutCues';
-  import type {TimingTriggerSource} from '$lib/runtime/timing/triggers';
+  import type {TimingSettings} from '$lib/stores/timing';
 </script>
 <fieldset disabled={$arrangementMode==='play'} aria-label="Cuts and timing">
-  <label>CUT INPUT <select aria-label="Musical cut input" value={$timingSettings.performCutSource??'midi'} onchange={e=>timingSettings.update(s=>({...s,performCutSource:e.currentTarget.value as TimingTriggerSource}))}>{#each PERFORM_CUT_SOURCES as [value,label] (value)}<option {value}>{label}</option>{/each}</select></label>
+  <label>CUT INPUT <select aria-label="Musical cut input" value={$timingSettings.performCutSource??'midi'} onchange={e=>timingSettings.update(s=>({...s,performCutSource:e.currentTarget.value as TimingSettings['performCutSource']}))}>{#each PERFORM_CUT_SOURCES as [value,label] (value)}<option {value}>{label}</option>{/each}</select></label>
+  {#if $timingSettings.performCutSource!=='beat'}
+    <label>CUT EVERY <select aria-label="Automatic cut trigger interval" value={$timingSettings.performCutEveryTriggers??1} onchange={e=>timingSettings.update(s=>({...s,performCutEveryTriggers:Number(e.currentTarget.value)===2?2:1}))}>
+      <option value={1}>Every trigger</option><option value={2}>Every other trigger (2)</option>
+    </select></label>
+  {/if}
   <div class="status" class:missing={$performCutStatus.missing} role="status">{$performCutStatus.missing??`${$performCutStatus.label}${$performCutStatus.count?' · '+$performCutStatus.count+' CUES':''}`}</div>
-  <label>DENSITY <input aria-label="Musical cut density" type="range" min="10" max="100" step="10" disabled={$timingSettings.performCutSource==='beat'} value={$timingSettings.performCutDensity??100} oninput={e=>timingSettings.update(s=>({...s,performCutDensity:Number(e.currentTarget.value)}))}/><span>{$timingSettings.performCutDensity??100}%</span></label>
-  <details><summary>ACCENT FLOOR</summary><label>STRENGTH <input aria-label="Musical cut strength floor" type="number" min="0" max="1" step="0.05" value={$timingSettings.performCutThreshold??0} onchange={e=>timingSettings.update(s=>({...s,performCutThreshold:Math.max(0,Math.min(1,Number(e.currentTarget.value)||0))}))}/></label></details>
+  {#if $timingSettings.performCutSource==='live-fft'}
+    <label>FFT THRESHOLD <input aria-label="Live FFT threshold" type="number" min="0.01" max="1" step="0.05" value={$timingSettings.performLiveFftThreshold??.7} onchange={e=>timingSettings.update(s=>({...s,performLiveFftThreshold:Math.max(.01,Math.min(1,Number(e.currentTarget.value)||.7))}))}/></label>
+    <div class="status">Strongest live band · rearm below 90% · holds still apply</div>
+  {:else}
+    <label>DENSITY <input aria-label="Musical cut density" type="range" min="10" max="100" step="10" disabled={$timingSettings.performCutSource==='beat'} value={$timingSettings.performCutDensity??100} oninput={e=>timingSettings.update(s=>({...s,performCutDensity:Number(e.currentTarget.value)}))}/><span>{$timingSettings.performCutDensity??100}%</span></label>
+    <details><summary>ACCENT FLOOR</summary><label>STRENGTH <input aria-label="Musical cut strength floor" type="number" min="0" max="1" step="0.05" value={$timingSettings.performCutThreshold??0} onchange={e=>timingSettings.update(s=>({...s,performCutThreshold:Math.max(0,Math.min(1,Number(e.currentTarget.value)||0))}))}/></label></details>
+  {/if}
 </fieldset>
 <style>
   fieldset { border:0;border-bottom:1px solid #22262b;padding:0 0 8px;margin:0 0 4px;min-width:0;display:flex;flex-direction:column;gap:6px; }

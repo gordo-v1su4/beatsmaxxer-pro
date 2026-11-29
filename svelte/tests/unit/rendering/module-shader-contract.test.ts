@@ -174,7 +174,10 @@ describe('uniform buffer capacity', () => {
     const members = struct
       .split('\n')
       .filter((line) => /^\s*[a-zA-Z_][a-zA-Z0-9_]*\s*:\s*(f32|u32|i32),/.test(line));
-    expect(members.length).toBe(37);
+    // The musical-envelope field is encoded at word 37, inside the existing
+    // 40-word allocation; preserve its ABI as well as the capacity guard.
+    expect(members[37]?.trim()).toBe('triggerStrength: f32,');
+    expect(members.length).toBe(38);
     expect(members.length).toBeLessThanOrEqual(BUFFER_WORDS);
   });
 });

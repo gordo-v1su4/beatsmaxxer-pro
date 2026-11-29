@@ -14,8 +14,10 @@
   } from '$lib/stores/pgm';
   import { pgmRailOpen, playbackWorkspace, viewMode } from '$lib/stores/rackUi';
   import { currentRackSlotForModule, rackBottom, rackTop, videoLayers, bypassed } from '$lib/stores/rack';
-  import { timingStatus, timingSettings, effectiveClipTiming, timingPgmFollowsTriggers } from '$lib/stores/timing';
+  import { timingStatus, timingSettings, effectiveClipTiming, timingPgmFollowsTriggers, timingSlotEnabled } from '$lib/stores/timing';
   import { timingEffectAccent } from './timing/presentation';
+  import { arrangementMode } from '$lib/arrangement/transportMode';
+  import PgmMidiLane from './PgmMidiLane.svelte';
   import RampReadiness from './timing/RampReadiness.svelte';
   import { pgmDigit, pgmSlotNumber } from '$lib/runtime/pgm/keyboard';
   import { ChevronLeft, ChevronRight } from '@lucide/svelte';
@@ -49,6 +51,7 @@
       hasVideo: !!(slot && $videoLayers[slot]),
       timing: $playbackWorkspace === 'timing',
       bypassed: !!$bypassed[id],
+      timingBypassed:$playbackWorkspace==='timing'&&!!slot&&!timingSlotEnabled($timingSettings,slot),
     });
   }
   function keySelect(e:KeyboardEvent) {
@@ -135,7 +138,22 @@
       </span>
 
       <div class="mt-0.5 flex flex-col gap-1">
-        {#if !eventDrivenPerform}
+        {#if eventDrivenPerform}
+          <div class="flex gap-0.5" role="group" aria-label="Global automatic cut trigger interval">
+            {#each [1,2] as every (every)}
+              <button type="button"
+                aria-label={every===1?'Every trigger':'Every other trigger (2)'}
+                aria-pressed={($timingSettings.performCutEveryTriggers??1)===every}
+                disabled={$arrangementMode==='play'}
+                title="Global across all clips. Counts eligible musical accents from the song start; cuts still wait for the current effect to finish."
+                class="flex-1 rounded border py-0.5 text-[7.5px] font-medium tracking-wide transition-colors"
+                style="color:{($timingSettings.performCutEveryTriggers??1)===every?activeColor:'#556070'};border-color:{($timingSettings.performCutEveryTriggers??1)===every?activeColor+'55':'#1e2226'};background:#17191c"
+                onclick={()=>timingSettings.update(s=>({...s,performCutEveryTriggers:every===2?2:1}))}
+              >{every===1?'EVERY 1':'EVERY 2'}</button>
+            {/each}
+          </div>
+          {#if ($timingSettings.performCutSource??'midi')==='midi'}<PgmMidiLane/>{/if}
+        {:else}
         <div class="flex flex-wrap gap-0.5">
           {#each PGM_INTERVALS as option (option.label)}
             <button

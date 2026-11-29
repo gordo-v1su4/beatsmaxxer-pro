@@ -10,6 +10,7 @@ import {
   timeSamplerParamsFromControls,
 } from "$lib/timesampler/integration";
 import { createTimeSamplerState } from "$lib/timesampler/reducer";
+import { compilePerformCutCues } from "$lib/runtime/pgm/PerformCutCues";
 
 function transport(
   beatPosition: number,
@@ -41,6 +42,68 @@ const CONTROLS = {
   rate: 43,
   accent: 0,
 };
+
+test('effects receive the same live FFT crossing even while a cut is busy, with captured strength',()=>{
+  const runtime=new LiveScheduleRuntime<string>();
+  runtime.configurePgm({active:'a',sources:['a','b'],queued:null,autoRandom:true,intervalBeats:1,feel:0,
+    liveFft:{threshold:.5,everyTriggers:1},canAutoAdvance:()=>false});
+  const sample=(beat:number,level:number,generation=0)=>runtime.advance(transport(beat,{discontinuityGeneration:generation}),[],level).pgm;
+  expect(sample(0,.2).fftTrigger).toBeUndefined();
+  expect(sample(.13,.7)).toMatchObject({selected:null,fftTrigger:{time:.065,strength:.7}});
+  expect(sample(.2,.9).fftTrigger).toEqual({time:.065,strength:.7});
+  sample(.3,.2);
+  expect(sample(.37,.8).fftTrigger).toEqual({time:.185,strength:.8});
+  expect(sample(4,.8,1).fftTrigger).toBeUndefined();
+});
+
+test('live FFT cuts only on rearmed crossings, preserving completion and manual priority',()=>{
+  const runtime=new LiveScheduleRuntime<string>();
+  const config={active:'a',sources:['a','b','c'],queued:null as string|null,autoRandom:false,linear:true,
+    intervalBeats:1,queueIntervalBeats:4,feel:0 as const,liveFft:{threshold:.5,everyTriggers:1 as const},canAutoAdvance:()=>true};
+  runtime.configurePgm(config);
+  const sample=(beat:number,level:number,generation=0)=>runtime.advance(transport(beat,{discontinuityGeneration:generation}),[],level).pgm;
+  expect(sample(0,.8).selected).toBeNull(); // Starting loud does not manufacture an edge.
+  expect(sample(.1,.2).selected).toBeNull();
+  expect(sample(.2,.6).selected).toBe('b');
+  runtime.configurePgm({...config,active:'b'});
+  expect(sample(.3,.9).selected).toBeNull();
+  expect(sample(.4,.475).selected).toBeNull(); // Still above the hysteresis floor.
+  expect(sample(.5,.6).selected).toBeNull();
+  sample(.6,.2);
+  runtime.configurePgm({...config,active:'b',canAutoAdvance:()=>false});
+  expect(sample(.7,.6).selected).toBeNull();
+  runtime.configurePgm({...config,active:'b'});
+  expect(sample(.8,.7).selected).toBeNull(); // Busy crossings are discarded, never deferred.
+  sample(.9,.2);
+  runtime.configurePgm({...config,active:'b',queued:'a'});
+  expect(sample(1,.7).selected).toBeNull();
+  expect(sample(4,.8).selected).toBe('a');
+  runtime.configurePgm(config);
+  expect(sample(8,.8,1).selected).toBeNull();
+  sample(8.1,.2,1);
+  expect(sample(8.2,.8,1).selected).toBe('b');
+});
+
+test('live FFT Every2 counts crossings before the completion gate and resets on seek',()=>{
+  const runtime=new LiveScheduleRuntime<string>();
+  runtime.configurePgm({active:'a',sources:['a','b'],queued:null,autoRandom:false,linear:true,
+    intervalBeats:1,feel:0,liveFft:{threshold:.5,everyTriggers:2},canAutoAdvance:beat=>beat>.5});
+  const sample=(beat:number,level:number,generation=0)=>runtime.advance(transport(beat,{discontinuityGeneration:generation}),[],level).pgm.selected;
+  sample(0,0);expect(sample(.1,.8)).toBeNull(); // first eligible crossing was busy
+  sample(.2,0);expect(sample(.8,.8)).toBeNull(); // second is filtered
+  sample(.9,0);expect(sample(1,.8)).toBe('b');
+  sample(2,0,1);expect(sample(2.1,.8,1)).toBe('b');
+});
+
+test('random preparation and selection exclude duplicated on-air footage',()=>{
+  const identities={a:'clip1',b:'clip1',c:'clip2'};
+  const runtime=new LiveScheduleRuntime<keyof typeof identities>();
+  runtime.configurePgm({active:'a',sources:['a','b','c'],queued:null,autoRandom:true,intervalBeats:1,feel:0,
+    sourceIdentity:source=>identities[source]});
+  runtime.advance(transport(0),[]);
+  expect(runtime.getPgmPreparation().source).toBe('c');
+  expect(runtime.advance(transport(1),[]).pgm.selected).toBe('c');
+});
 
 test('manual bar launches keep straight bar boundaries while automatic cuts use swing',()=>{
   const runtime=new LiveScheduleRuntime<string>();
@@ -364,6 +427,20 @@ describe("live TimeSampler integration", () => {
 
 describe("central deterministic PGM schedule", () => {
   const sources = ["a", "b", "c", "d"] as const;
+
+  test('every-other accents reach the real scheduler without replaying busy or skipped events', () => {
+    const runtime = new LiveScheduleRuntime<string>();
+    const midiNotes=compilePerformCutCues([{name:'mix',events:[.25,.75,1.25,1.75,2.25].map(time=>({time,strength:1}))}],.001,[],100,0,2);
+    runtime.configurePgm({active:'a',sources,queued:null,autoRandom:false,linear:true,
+      intervalBeats:.001,queueIntervalBeats:4,feel:0,midiNotes,canAutoAdvance:beat=>beat>=2});
+    runtime.advance(transport(0),[]);
+    expect(runtime.advance(transport(.5),[]).pgm.selected).toBeNull(); // busy first accent
+    expect(runtime.advance(transport(1.5),[]).pgm.selected).toBeNull(); // skipped second
+    expect(runtime.advance(transport(2.1),[]).pgm.selected).toBeNull(); // no deferred cut
+    expect(runtime.advance(transport(2.5),[]).pgm).toMatchObject({selected:'b',midiCueSeconds:1.25});
+    expect(runtime.advance(transport(3.5),[]).pgm.selected).toBeNull();
+    expect(runtime.advance(transport(4.5),[]).pgm).toMatchObject({selected:'b',midiCueSeconds:2.25});
+  });
 
   test('busy musical cues are consumed without a deferred cut; manual bar picks still land', () => {
     const runtime = new LiveScheduleRuntime<string>();

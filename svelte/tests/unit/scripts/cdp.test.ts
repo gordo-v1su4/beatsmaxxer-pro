@@ -42,6 +42,16 @@ describe('CDP browser isolation', () => {
     expect(args).toContain('--autoplay-policy=no-user-gesture-required');
   });
 
+  it('keeps headed Windows automation rendering when its window is occluded', () => {
+    const args = chromeLaunchArgs('/chrome', 10036, '/proof', true, false, 'win32');
+    expect(args).toContain('--disable-backgrounding-occluded-windows');
+    expect(args).toContain('--disable-renderer-backgrounding');
+    expect(args).toContain('--disable-features=CalculateNativeWinOcclusion');
+    expect(args).not.toContain('--headless=new');
+    const headless = chromeLaunchArgs('/chrome', 10036, '/proof', false, false, 'win32');
+    expect(headless).not.toContain('--disable-features=CalculateNativeWinOcclusion');
+  });
+
   it('clicks PLAY through trusted CDP mouse input at the visible button coordinates', async () => {
     const calls: Array<{ method: string; params: Record<string, unknown> }> = [];
     const session = {

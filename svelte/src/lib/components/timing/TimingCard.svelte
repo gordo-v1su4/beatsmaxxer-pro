@@ -3,14 +3,14 @@
   import { slotIndexForId } from '$lib/modules/rackSlots';
   import WebGpuCanvas from '$lib/components/WebGpuCanvas.svelte';
   import MediaPatchBay from '$lib/components/rack/MediaPatchBay.svelte';
-  import HeaderBtn from '$lib/components/rack/HeaderBtn.svelte';
-  import { toggleTimingBypass } from '$lib/stores/timing';
+  import { toggleTimingEnabled, toggleTimingSolo } from '$lib/stores/timing';
   import ScreenBadge from '$lib/components/rack/ScreenBadge.svelte';
   import { videoLayers } from '$lib/stores/rack';
-  import { effectiveClipTiming, selectedTimingSlot, timingSettings, timingStatus, timingClipRestrictions } from '$lib/stores/timing';
+  import { effectiveClipTiming, timingSlotEnabled, selectedTimingSlot, timingSettings, timingStatus, timingClipRestrictions } from '$lib/stores/timing';
   import { defaultClipTiming } from '$lib/runtime/timing/envelope';
   import { timingEffectAccent } from './presentation';
   import { parseAccentColor } from '$lib/modules/registry';
+  import { cutImmediate } from '$lib/stores/pgm';
   import { selectRackSource } from '$lib/runtime/pgm/selection';
   import { slotPreparation, retrySlotPreparation } from '$lib/runtime/timing/preparation';
   let { slot, moduleId, onAir = false, onVideoUpload, onVideosUpload, onClearVideo }: { slot: string; moduleId: string; onAir?: boolean; onVideoUpload?: (file:File)=>void; onVideosUpload?: (files:File[])=>void; onClearVideo?: ()=>void } = $props();
@@ -18,6 +18,7 @@
   const status = $derived($timingStatus[slot]);
   const number = $derived(slotIndexForId(slot)??0);
   const color = $derived(timingEffectAccent(config.effect));
+  const participating=$derived(timingSlotEnabled($timingSettings,slot));
   const selected = $derived($selectedTimingSlot === slot);
   const preparation=$derived($slotPreparation[slot]);
   async function retry(){if(!preparation)return;try{await retrySlotPreparation(slot,preparation);}catch(error){slotPreparation.update(s=>({...s,[slot]:{...preparation,error:String(error)}}));}}
@@ -25,16 +26,16 @@
   function select() { selectRackSource(moduleId); }
 </script>
 
-<div class="timing-card" class:is-on-air={onAir} style:--timing-accent={color} data-timing-slot={slot}>
+<div class="timing-card" class:is-on-air={onAir} class:is-bypassed={!participating} style:--timing-accent={color} data-timing-slot={slot}>
   <div class="timing-card-header module-live-header" data-on-air={onAir} class:is-selected={onAir} style:--module-accent={color}>
-    <button class="module-title" onclick={select} aria-label="Edit timing for source {number}" title={`S${number} · ${config.effect==='ramp'?'Speedramp':config.effect==='stutter'?'Stutter':config.effect==='timesampler'?'Timesampler':'Timing off'}${onAir?' · ON AIR':''}`} aria-pressed={$selectedTimingSlot===slot}><span class="source-number">S{number}</span><span class="effect-name">{config.effect==='ramp'?'SPEEDRAMP':config.effect==='stutter'?'STUTTER':config.effect==='timesampler'?'TIMESAMPLER':'OFF'}</span>{#if onAir}<span class="on-air-dot" aria-label="On air">●</span>{/if}</button>
+    <button class="module-title" onclick={select} aria-label="Edit timing for source {number}" title={`S${number} · ${config.effect==='ramp'?'Speedramp':config.effect==='stutter'?'Stutter':config.effect==='timesampler'?'Timesampler':'Timing off'}${onAir?' · ON AIR':''}`} aria-pressed={$selectedTimingSlot===slot}><span class="source-number">S{number}</span><span class="effect-name">{config.effect==='ramp'?'SPEEDRAMP':config.effect==='stutter'?'STUTTER':config.effect==='timesampler'?'TIMESAMPLER':'PASS'}</span>{#if onAir}<span class="on-air-dot" aria-label="On air">●</span>{/if}</button>
     {#if config.effect==='ramp'}<button class="interpolation-toggle" disabled={$arrangementMode!=='live'||$timingSettings.gpuInterpolation===false} aria-label={`GPU interpolation for source ${number}`} aria-pressed={$timingSettings.gpuInterpolation!==false && $timingSettings.deckInterpolation?.[slot]!==false} title={$timingSettings.gpuInterpolation===false?'Enable INTERPOLATION in the TIMING header first.':'Turn GPU frame interpolation on or off for this Speedramp. Realtime uses the original clip.'} onclick={()=>timingSettings.update(s=>({...s,deckInterpolation:{...s.deckInterpolation,[slot]:s.deckInterpolation?.[slot]===false}}))}>GPU {$timingSettings.deckInterpolation?.[slot]===false||$timingSettings.gpuInterpolation===false?'OFF':'ON'}</button>{/if}
-    <HeaderBtn label="B" active={config.effect==='off'} activeColor="#ef4444" onclick={()=>toggleTimingBypass(slot)}/>
+    <button class="timing-bypass timing-solo" aria-label={`Solo Timing source ${number}`} aria-pressed={$timingSettings.soloSlot===slot} title="Solo this video. Other videos are excluded until solo is released." onclick={()=>{toggleTimingSolo(slot);cutImmediate(moduleId);}}>S</button><button class="timing-bypass timing-mute" aria-label={`Mute Timing source ${number}`} aria-pressed={config.enabled===false} title="Mute this video and exclude it from automatic cuts. Its curve is kept." onclick={()=>toggleTimingEnabled(slot)}>M</button>
   </div>
   <MediaPatchBay showMidiUi={false} {color} moduleId={slot} videoLayer={$videoLayers[slot]??null} clipStatus={status?.state==='ready'?'ready':status?.state==='error'?'error':$videoLayers[slot]?'loading':'idle'} clipError={status?.message} onSetVideo={(file)=>{if(file)onVideoUpload?.(file);else onClearVideo?.();}} onSetVideos={onVideosUpload}/>
   <div class="timing-preview">
     {#if $timingClipRestrictions[slot]}<div class="clip-restriction" role="alert">{$timingClipRestrictions[slot]}</div>{/if}
-    <WebGpuCanvas id={slot} {moduleId} color={parseAccentColor(color)} class="absolute inset-0 w-full h-full" />
+    {#if !participating}<div class="bypassed-preview" aria-label={`Source ${number} muted`}>{config.enabled===false?'MUTED':'SOLO EXCLUDED'}</div>{:else}<WebGpuCanvas id={slot} {moduleId} color={parseAccentColor(color)} class="absolute inset-0 w-full h-full" />{/if}
     {#if preparation && preparation.state!=='realtime'}
       <div class="clip-preparation worker-preparation" role="status">
         {#if preparation.state==='working'}<span class="preparation-spinner" aria-hidden="true"></span>{/if}
@@ -60,6 +61,8 @@
 </div>
 
 <style>
+  .timing-bypass{min-width:24px;height:18px;background:#191b1d;border:1px solid #384146;color:#9da8ad;font:9px var(--font-ui);cursor:pointer}.timing-bypass[aria-pressed="true"]{background:#352020;border-color:#b45b5b;color:#ffaaaa}.bypassed-preview{position:absolute;inset:0;display:grid;place-items:center;background:#050607;color:#747a80;font:10px var(--font-ui)}.timing-card.is-bypassed .module-title{opacity:.5}.timing-solo[aria-pressed="true"]{background:#383018;border-color:#9e863a;color:#f5da83}
+
   .interpolation-toggle{background:#182326;border:1px solid #34484c;color:#b5c8cc;font:7px var(--font-ui);padding:3px;cursor:pointer}
   .clip-preparation.worker-preparation{z-index:4;pointer-events:auto;padding:10px;text-align:center}.worker-preparation button{background:#253331;color:#a6c9bf;border:0;padding:7px;font:8px var(--font-ui)}
   .clip-preparation progress{appearance:none;-webkit-appearance:none;border:0;outline:0;border-radius:0;background:#17332f;overflow:hidden}

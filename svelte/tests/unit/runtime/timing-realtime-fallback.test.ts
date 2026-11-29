@@ -11,8 +11,31 @@ import { videoLayers } from '$lib/stores/rack';
 import { arrangement } from '$lib/stores/arrangement';
 import { RACK_SLOT_IDS } from '$lib/modules/rackSlots';
 import { defaultClipTiming } from '$lib/runtime/timing/envelope';
+import { mediaRuntime } from '$lib/runtime/media/MediaRuntime';
 
 afterEach(()=>{videoLayers.set({});arrangement.set([]);vi.restoreAllMocks();});
+
+it('returns a completed interpolated ramp to its original when switched to Stutter',async()=>{
+  const original=new File(['original'],'clip.mp4'),prepared=new File(['prepared'],'clip.mp4');
+  vi.spyOn(preparation,'originalSlowMotionFile').mockImplementation(file=>file===prepared?original:file);
+  preparation.slotPreparation.set({});arrangement.set([]);
+  const settings={...parseTimingSettings(null),scope:'deck' as const};
+  settings.clips['top-0']={...defaultClipTiming('top-0'),effect:'ramp'};timingSettings.set(settings);
+  vi.spyOn(ResidentFrameBank.prototype,'load').mockResolvedValue();
+  vi.spyOn(ResidentFrameBank.prototype,'stats','get').mockReturnValue({ready:true,frames:1,bytes:1,width:1,height:1,fps:96,duration:1,decoderDisposed:true,decodedFrames:1,uploadedFrames:1,loadMs:0});
+  vi.spyOn(interpolation,'identifyInterpolation').mockResolvedValue(4);
+  const register=vi.spyOn(mediaRuntime,'registerModuleFileClip').mockResolvedValue({status:'success'} as never);
+  const streaming=vi.spyOn(StreamingFrameSource.prototype,'load').mockResolvedValue();
+  videoLayers.set({'top-0':{file:prepared,name:'clip.mp4',url:'blob:prepared'}});
+  const runtime=new TimingRuntime();
+  try{
+    runtime.setActive(true,{} as GPUDevice);
+    await vi.waitFor(()=>expect(get(timingStatus)['top-0']?.state).toBe('ready'));
+    timingSettings.update(s=>({...s,clips:{...s.clips,'top-0':{...s.clips['top-0'],effect:'stutter'}}}));
+    expect(register).toHaveBeenCalledWith('top-0',original);
+    expect(streaming).not.toHaveBeenCalledWith(prepared);
+  }finally{runtime.dispose();}
+});
 
 it.each([0,1,12])('plays %i Speedramp decks from originals when interpolation is off',async(count)=>{
   const settings={...parseTimingSettings(null),scope:'deck' as const,gpuInterpolation:false};
@@ -43,7 +66,7 @@ it('persists independent deck switches and falls back without claiming prepared 
   expect(preparation.rampUsesRealtime('top-0',file)).toBe(true);
   expect(preparation.rampUsesRealtime('top-1',file)).toBe(false);
   expect(preparation.fallbackSlowMotionFile(file,new Error('worker offline'))).toBe(file);
-  expect(preparation.rampUsesRealtime('top-1',file)).toBe(true);
+  expect(preparation.rampUsesRealtime('top-1',file)).toBe(false);
   expect(preparation.preparedSlowMotionFile(file)).toBeNull();
   preparation.clearRealtimeFailure(file);
   expect(preparation.rampUsesRealtime('top-1',file)).toBe(false);

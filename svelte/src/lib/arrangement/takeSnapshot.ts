@@ -12,7 +12,9 @@ import { resolveSectionBounds, sectionIndexAtSeconds } from './sectionBounds';
 import type { SectionScene } from '$lib/stores/arrangement';
 
 export interface DeckSnapshot { timing: TimingSettings; bank: ArrangementSection['bank']; scene: SectionScene;
-  params?:Record<string,Record<string,number>>; triggerSources?:Record<string,ModuleTriggerSource> }
+  params?:Record<string,Record<string,number>>; triggerSources?:Record<string,ModuleTriggerSource>;
+  /** Song time when this section's bank was actually recalled during REC. */
+  recalledAtSeconds?: number }
 let live: (DeckSnapshot & {pgm:string}) | null = null;
 let applied: string | null = null;
 
@@ -50,6 +52,7 @@ export function captureTakeSection(positionSeconds: number, bpm: number, expecte
   const snapshot: DeckSnapshot = { timing: structuredClone(get(timingSettings)),
     bank: { top: [...get(rackTop)], bottom: [...get(rackBottom)] }, scene: captureScene(get(videoLayers)),
     params:structuredClone(get(moduleParams)),triggerSources:{...get(moduleTriggerSource)} };
+  if(expectedSectionId && get(playbackWorkspace)==='perform') snapshot.recalledAtSeconds=positionSeconds;
   arrangement.update(list => list.map((s,i) => i === index ? { ...s, deckSnapshot: snapshot } : s));
   return sections[index];
 }
@@ -79,7 +82,7 @@ export function applyTakeSection(section: ArrangementSection) {
 }
 export function applyTakeAt(positionSeconds: number, bpm: number) {
   const sections=get(arrangement);
-  const bounds=resolveSectionBounds(sections,get(sectionStarts),get(analysisBeatGrid),bpm);
+  const bounds=resolveSectionBounds(sections,get(sectionStarts),get(analysisBeatGrid),bpm,true);
   const index=sectionIndexAtSeconds(bounds,positionSeconds);
   if(index>=0)return applyTakeSection(sections[index]);
 }

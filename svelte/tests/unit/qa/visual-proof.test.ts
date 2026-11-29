@@ -6,6 +6,7 @@ import {
   FIXED_VISUAL_PROOF_VIEWPORT,
   buildVisualProofManifest,
   evaluateVisualProofReport,
+  externalProofNetworkRequests,
   retainSerialVisualProofSelection,
   reduceSerialVisualProofSelection,
   realVideoMediaAdvanceSeconds,
@@ -25,7 +26,7 @@ import {
 import { verifyVisualProof } from '../../../scripts/verify-visual-proof-runner';
 import { realMediaFileMetadata } from '../../../scripts/visual-proof-verification';
 import { MODULE_PRESETS } from '$lib/modules/presets';
-import { catalogIds } from '$lib/modules/catalog';
+import { listCatalog } from '$lib/modules/catalog';
 import { createArtifactProvenance } from '$lib/qa/artifactProvenance';
 
 /** Derived, not hardcoded. These totals were literals, so adding presets to a
@@ -33,8 +34,8 @@ import { createArtifactProvenance } from '$lib/qa/artifactProvenance';
  *  mismatch that says nothing about what actually broke. Counting the catalog
  *  still catches a manifest that drops or dedupes entries, which is what the
  *  gate is for -- the manifest is built by different code than these. */
-const CATALOG_MODULE_COUNT = catalogIds().length;
-const CATALOG_PRESET_COUNT = Object.values(MODULE_PRESETS).reduce(
+const CATALOG_MODULE_COUNT = listCatalog().length;
+const CATALOG_PRESET_COUNT = listCatalog().map(module => MODULE_PRESETS[module.id]).reduce(
   (total, list) => total + list.length,
   0
 );
@@ -709,6 +710,72 @@ describe('visual proof release gate', () => {
     const blockers = evaluateVisualProofReport(report).blockers;
     expect(blockers).toContain('real Redline audio was not audibly played through SONG -> LOCAL ONLY');
     expect(blockers).toContain('network analysis/upload traffic occurred during the real-media phase');
+  });
+
+  test('accepts decoded song playback with source-owned transport and analyser signal', () => {
+    const report = completeReport();
+    Object.assign(report.realMedia.audioExercise, {
+      sourceKind: 'decoded-buffer', sourcePlaying: true, tempoRate: 1, pitchSemitones: 0,
+      transportTimeBefore: 10, transportTimeAfter: 13,
+      mediaTimeBefore: 0.032, mediaTimeAfter: 0.032, mediaPaused: true
+    });
+    expect(evaluateVisualProofReport(report).blockers).not.toContain(
+      'real Redline audio was not audibly played through SONG -> LOCAL ONLY'
+    );
+  });
+
+  test.each([
+    { transportTimeAfter: 10 },
+    { transportTimeAfter: Number.NaN },
+    { transportTimeBefore: undefined },
+    { transportTimeBefore: null },
+    { sourcePlaying: false },
+    { rmsPeak: 0, amplitudePeak: 0 },
+    { sourceKind: 'unknown' }
+  ])('rejects decoded playback without source motion or audible signal: %j', (invalid) => {
+    const report = completeReport();
+    Object.assign(report.realMedia.audioExercise, {
+      sourceKind: 'decoded-buffer', sourcePlaying: true, tempoRate: 1, pitchSemitones: 0,
+      transportTimeBefore: 10, transportTimeAfter: 13,
+      mediaTimeBefore: 0.032, mediaTimeAfter: 0.032,
+      ...invalid
+    });
+    expect(evaluateVisualProofReport(report).blockers).toContain(
+      'real Redline audio was not audibly played through SONG -> LOCAL ONLY'
+    );
+  });
+
+  test.each([{ tempoRate: 125 / 128 }, { pitchSemitones: 1 }, { tempoRate: undefined }])(
+    'rejects changed or unrecorded song transforms: %j', (transform) => {
+    const report = completeReport();
+    Object.assign(report.realMedia.audioExercise, {
+      sourceKind: 'media-element', tempoRate: 1, pitchSemitones: 0, ...transform
+    });
+    expect(evaluateVisualProofReport(report).blockers).toContain(
+      'real Redline audio was not audibly played through SONG -> LOCAL ONLY'
+    );
+  });
+
+  test('distinguishes inline resources from external network requests', () => {
+    expect(externalProofNetworkRequests([
+      'data:image/jpeg;base64,AAAA', 'blob:http://127.0.0.1:5194/clip',
+      'http://127.0.0.1:5194/local', 'https://example.test/clip.mp4', 'invalid-url'
+    ], 'http://127.0.0.1:5194')).toEqual(['https://example.test/clip.mp4', 'invalid-url']);
+  });
+
+  test('verifies the local media request interval against the full captured trace', () => {
+    const report = completeReport();
+    const local = 'http://127.0.0.1:5194/local';
+    const later = 'https://example.test/interpolation.mp4';
+    report.networkRequests = [local, later];
+    report.realMedia.noNetwork = { requests: [local], externalRequests: [], requestRange: { start: 0, end: 1 } };
+    expect(evaluateVisualProofReport(report).blockers).not.toContain('network analysis/upload traffic occurred during the real-media phase');
+    expect(evaluateVisualProofReport(report).blockers).not.toContain('real-media network interval does not match captured request trace');
+    report.realMedia.noNetwork.requestRange!.end = 2;
+    expect(evaluateVisualProofReport(report).blockers).toContain('real-media network interval does not match captured request trace');
+    report.realMedia.noNetwork.requests.push(later);
+    report.realMedia.noNetwork.externalRequests.push(later);
+    expect(evaluateVisualProofReport(report).blockers).toContain('network analysis/upload traffic occurred during the real-media phase');
   });
 
   test('classifies Redline as audio despite its embedded cover-art video stream', async () => {

@@ -6,11 +6,13 @@ import { INTERPOLATION_PROFILE, validInterpolationArtifact, type InterpolationJo
 import { rememberGeneratedInterpolation, meetsSlowMotionFrameRate } from './interpolation';
 import demoCatalog from '../publicDemo.json';
 import { hostedApiFetch } from '$lib/platform/hostedApi';
+import { downloadInterpolation } from './artifactDownload';
 const demoHashes = new Set(demoCatalog.clips.map(clip => clip.sha256));
 
 export interface PreparationProgress { stage:string; completed:number; total:number; jobId?:string }
 export interface SlotPreparation extends PreparationProgress { state:'working'|'failed'|'realtime'; name:string; original:File; error?:string }
 export const slotPreparation=writable<Record<string,SlotPreparation>>({});
+export const scenePreparation=writable<Record<string,PreparationProgress & {error?:string}>>({});
 derived([timingActive,slotPreparation,timingStatus,timingCacheCapacity,timingSceneErrors],([active,preparing,status,cache,errors])=>active&&(Object.values(preparing).some(p=>p.state!=='realtime')||Object.values(status).some(s=>s.state!=='ready')||cache.pending>0||Object.keys(errors).length>0)).subscribe(timingPreparationBlocked.set);
 export function clearSlotPreparation(slot:string){slotPreparation.update(states=>{const next={...states};delete next[slot];return next;});}
 const files=new WeakMap<File,Promise<File>>(), originals=new WeakMap<File,File>();
@@ -22,7 +24,7 @@ const renders=new Map<string,{promise:Promise<Render>;progress:PreparationProgre
 export const originalSlowMotionFile=(file:File)=>originals.get(file)??file;
 const realtimeFailures=new WeakMap<File,string>();
 export function rampUsesRealtime(slot:string,file?:File,settings:TimingSettings=get(timingSettings)){
-  return settings.gpuInterpolation===false || settings.deckInterpolation?.[slot]===false || !!(file&&realtimeFailures.has(originalSlowMotionFile(file)));
+  return settings.gpuInterpolation===false || settings.deckInterpolation?.[slot]===false;
 }
 export function fallbackSlowMotionFile(file:File,error:unknown){
   const original=originalSlowMotionFile(file);
@@ -70,9 +72,7 @@ async function createRender(file:File,sha256:string,id:string,notify:(p:Preparat
   const artifact=job.artifact;
   if(!validInterpolationArtifact(artifact))throw new Error('The render has no verified interpolation provenance');
   notify({stage:'downloading-render',completed:0,total:1,jobId:id});
-  const download=await fetch(artifact.url,{signal:AbortSignal.timeout(120000)});
-  if(!download.ok)throw new Error('The prepared clip could not be downloaded');
-  const bytes=await download.arrayBuffer();
+  const bytes=await downloadInterpolation(artifact.url,(completed,total,attempt)=>notify({stage:attempt>1?'retrying-download':'downloading-render',completed,total,jobId:id}));
   if(await digest(bytes)!==artifact.sha256)throw new Error('The prepared clip failed its content-hash check');
   const blob=new Blob([bytes],{type:'video/mp4'}),rendered=new File([blob],file.name,{type:'video/mp4'});
   const fps=await videoFps(rendered);

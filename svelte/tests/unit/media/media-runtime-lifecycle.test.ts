@@ -5,6 +5,29 @@ import { get } from 'svelte/store';
 import { timingActive, timingSettings, parseTimingSettings, timingClipRestrictions } from '$lib/stores/timing';
 import * as preparation from '$lib/runtime/timing/preparation';
 import * as interpolation from '$lib/runtime/timing/interpolation';
+import { videoLayers } from '$lib/stores/rack';
+import { captureScene, primeSceneRecallRuntime, recallScene } from '$lib/arrangement/sectionScenes';
+
+test('recalling an unchanged verse supersedes a pending chorus replacement', async () => {
+  const pending = deferred<HTMLVideoElement>();
+  let loads = 0;
+  const h = createHarness(async () => ++loads === 1 ? {} as HTMLVideoElement : pending.promise);
+  const verse = new File(['verse'], 'verse.mp4');
+  const chorus = new File(['chorus'], 'chorus.mp4');
+  await h.runtime.registerModuleFileClip('top-0', verse);
+  const current = h.runtime.clipRegistry.get('top-0')!;
+  videoLayers.set({'top-0':{name:verse.name,url:current.url,file:verse}});
+  const scene = captureScene(get(videoLayers));
+  const replacement = h.runtime.registerModuleFileClip('top-0', chorus);
+  await vi.waitFor(() => expect(loads).toBe(2));
+  primeSceneRecallRuntime(h.runtime);
+  await recallScene(scene);
+  pending.resolve({} as HTMLVideoElement);
+  expect((await replacement).status).toBe('superseded');
+  expect(h.runtime.clipRegistry.get('top-0')?.file).toBe(verse);
+  await h.runtime.dispose();
+  videoLayers.set({});
+});
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -152,6 +175,24 @@ describe('MediaRuntime clip transactions', () => {
       await expect(registering).resolves.toMatchObject({status:'success'});
       expect(published).toHaveLength(1);
     }finally{identify.mockRestore();timingActive.set(false);}
+  });
+
+  test('Timing replaces an HTML source with a resident interpolated ramp without starting another decoder',async()=>{
+    const ramp='https://fixture.invalid/prepared-ramp.mp4';
+    const {runtime,pool,published}=createHarness(async()=>({} as HTMLVideoElement),undefined,source=>source===ramp?4:null);
+    try{
+      await runtime.registerModuleFileClip('top-0',new File(['old'],'old.mp4'));
+      timingActive.set(true);
+      await expect(runtime.registerModuleClip('top-0','prepared ramp',ramp)).resolves.toMatchObject({status:'success'});
+      expect(pool.prepare).toHaveBeenCalledTimes(1);
+      expect(pool.detach).toHaveBeenCalledWith('top-0');
+      expect(runtime.clipRegistry.get('top-0')?.url).toBe(ramp);
+      expect(published.at(-1)).toEqual({id:'top-0',url:ramp});
+      expect(revoke).toHaveBeenCalledWith('blob:runtime-1');
+      timingSettings.update(s=>({...s,clips:{...s.clips,'top-0':{...s.clips['top-0'],effect:'stutter'}}}));
+      await expect(runtime.registerModuleFileClip('top-0',new File(['next'],'original.mp4'))).resolves.toMatchObject({status:'success'});
+      expect(pool.prepare).toHaveBeenCalledTimes(2);
+    }finally{timingActive.set(false);await runtime.dispose();}
   });
 
   test('publishes a ready verified bank synchronously without repeating verification',async()=>{
@@ -427,7 +468,7 @@ describe('MediaRuntime clip transactions', () => {
     expect(pool.prepare).toHaveBeenCalledTimes(2);
     expect(runtime.clipRegistry.get('fx')?.url).toBe('blob:runtime-2');
   });
-  test('a GPU preparation failure attaches the original clip and exposes a nonblocking realtime status',async()=>{
+  test('a GPU preparation failure blocks instead of attaching the original clip',async()=>{
     const {runtime}=createHarness(async()=>({} as HTMLVideoElement));
     Reflect.set(runtime,'enforceRackSlots',true);
     timingActive.set(true);preparation.slotPreparation.set({});
@@ -435,10 +476,9 @@ describe('MediaRuntime clip transactions', () => {
     const prepare=vi.spyOn(preparation,'prepareSlowMotionFile').mockRejectedValue(new Error('Decode diagnostic'));
     try{
       const result=await runtime.registerModuleFileClip('top-0',file);
-      expect(result.status).toBe('success');
-      expect(runtime.clipRegistry.get('top-0')?.file).toBe(file);
-      expect(get(preparation.slotPreparation)['top-0']).toMatchObject({state:'realtime',error:'Decode diagnostic'});
-      await runtime.registerModuleFileClip('top-0',file);
+      expect(result.status).toBe('failed');
+      expect(runtime.clipRegistry.get('top-0')).toBeNull();
+      expect(get(preparation.slotPreparation)['top-0']).toMatchObject({state:'failed',error:'Decode diagnostic'});
       expect(prepare).toHaveBeenCalledOnce();
     }finally{prepare.mockRestore();await runtime.dispose();timingActive.set(false);preparation.slotPreparation.set({});}
   });
@@ -451,10 +491,10 @@ describe('MediaRuntime clip transactions', () => {
     const prepare=vi.spyOn(preparation,'prepareSlowMotionFile').mockResolvedValue(new File(['render'],'render.mp4'));
     try{
       const result=await runtime.registerModuleFileClip('top-0',file);
-      expect(result.status).toBe(originalWorks?'success':'failed');
-      expect(get(preparation.slotPreparation)['top-0']).toMatchObject({state:originalWorks?'realtime':'failed',original:file});
+      expect(result.status).toBe('failed');
+      expect(get(preparation.slotPreparation)['top-0']).toMatchObject({state:'failed',original:file});
       expect(get(preparation.slotPreparation)['top-0'].error).toContain('decoder failed');
-      if(originalWorks)expect(runtime.clipRegistry.get('top-0')?.file).toBe(file);
+      expect(attempts).toBe(1);
     }finally{prepare.mockRestore();await runtime.dispose();timingActive.set(false);preparation.slotPreparation.set({});}
   });
 

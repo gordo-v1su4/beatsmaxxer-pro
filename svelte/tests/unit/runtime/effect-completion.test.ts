@@ -2,6 +2,20 @@ import { describe, expect, test } from 'vitest';
 import { EffectCompletion, effectCompletionBeats } from '$lib/runtime/effectCompletion';
 
 describe('Perform action completion', () => {
+  test('captures musical strength until completion and accepts the next offbeat event', () => {
+    const state = new EffectCompletion(), params = {snap:100};
+    state.sync('punch', 0, 0, params, undefined, 0);
+    expect(state.complete('punch', 0)).toBe(true);
+    expect(state.triggerAge('punch', .13, .13, params, .25)).toBe(0);
+    state.triggerAge('punch', .2, .2, params, 1);
+    expect(state.strength('punch')).toBe(.25);
+    expect(state.complete('punch', .2)).toBe(false);
+    expect(state.triggerAge('punch', .6, .2, params, 1)).toBeCloseTo(.47);
+    expect(state.strength('punch')).toBe(.25); // Busy hit cannot be deferred.
+    expect(state.triggerAge('punch', .63, .63, params, .8)).toBe(0);
+    expect(state.strength('punch')).toBe(.8);
+    expect(effectCompletionBeats('focus', {})).toBeCloseTo(-Math.log(.01)/5);
+  });
   test('busy notes are discarded and cannot restart the action when it finishes', () => {
     const state = new EffectCompletion();
     const params = { duration: 100 };

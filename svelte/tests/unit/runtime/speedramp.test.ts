@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { advanceSpeedRampSource, computeSpeedRampRate } from '$lib/runtime/speedramp';
+import { advanceSpeedRampSource, computeSpeedRampRate, musicalSpeedRampRate } from '$lib/runtime/speedramp';
+import { EffectCompletion } from '$lib/runtime/effectCompletion';
 
 describe('computeSpeedRampRate', () => {
   it('returns ~1× when curve midline crosses center', () => {
@@ -28,6 +29,19 @@ describe('computeSpeedRampRate', () => {
 });
 
 describe('speedramp timeline source mapping', () => {
+  it('starts on an offbeat note, keeps the full cycle, and waits without overlapping notes', () => {
+    const state = new EffectCompletion(), params = {len:0, spdMax:100, bzY0:100};
+    state.sync('speedramp', 0, 0, params, null, 0);
+    expect(musicalSpeedRampRate(.1, params, state.action('speedramp'))).toBe(1);
+    state.triggerAge('speedramp', .13, .13, params, .5);
+    expect(musicalSpeedRampRate(.13, params, state.action('speedramp'))).toBeCloseTo(2);
+    state.triggerAge('speedramp', .3, .3, params, 1);
+    expect(state.action('speedramp')?.startBeat).toBe(.13);
+    expect(state.complete('speedramp', 1.12)).toBe(false);
+    expect(musicalSpeedRampRate(1.14, params, state.action('speedramp'))).toBe(1);
+    state.triggerAge('speedramp', 1.2, 1.2, params, 1);
+    expect(musicalSpeedRampRate(1.2, params, state.action('speedramp'))).toBeCloseTo(4);
+  });
   const frame = (fixedStepIndex: number) => ({
     generation: 1,
     positionSeconds: fixedStepIndex / 60,

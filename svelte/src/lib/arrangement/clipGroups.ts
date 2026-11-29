@@ -45,3 +45,12 @@ export function assignClipGroupToSelection(id:string){
   const sections=get(arrangement),selected=get(selectedArrangementSections);
   for(const index of selected.size?selected:[get(activeSectionIndex)])if(sections[index])assignClipGroup(id,sections[index].id);
 }
+export function assignClipGroupToAll(id:string){
+  if(get(arrangementMode)!=='live')return;
+  for(const section of get(arrangement))assignClipGroup(id,section.id);
+}
+/** Referenced banks must be reassigned before removing the saved template. */
+export function removeUnusedClipGroup(id:string){
+  if(get(arrangementMode)!=='live'||get(arrangement).some(s=>s.clipGroupId===id))return;
+  clipGroups.update(groups=>groups.filter(group=>group.id!==id));
+}

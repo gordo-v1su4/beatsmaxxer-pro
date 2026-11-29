@@ -749,7 +749,7 @@ fn effectPunch(col: vec3f, uv: vec2f) -> vec3f {
     if (fract(floor(u.beat) * 0.5) >= 0.25) { dir = -1.0; }
   }
   // gentle breathing keeps the frame alive between hits
-  let breath = (0.5 - 0.5 * cos(u.beat * 1.2)) * (0.02 + amt * 0.03);
+  let breath = select((0.5 - 0.5 * cos(u.beat * 1.2)) * (0.02 + amt * 0.03), 0.0, u.triggerAge >= 0.0);
   let z = max(0.35, 1.0 + dir * pulse * (amt * amt * 1.4 + amt * 0.25 + u.bassAmp * 0.12) + dir * breath);
 
   var wet = vec3f(0.0);
@@ -825,7 +825,7 @@ fn effectFocus(col: vec3f, uv: vec2f) -> vec3f {
   let soft = u.p2;
   let xeye = u.p3;
 
-  let rack = 0.5 - 0.5 * cos(fract(u.beat / 2.0) * 6.28318530718);
+  let rack = select(0.5 - 0.5 * cos(fract(u.beat / 2.0) * 6.28318530718), beatPulse(5.0), u.triggerAge >= 0.0);
   let k = rack * (0.2 + pulseP * 0.8);
   let blur = k * (0.004 + amt * 0.045);
 
@@ -1508,34 +1508,36 @@ fn effectDutch(col: vec3f, uv: vec2f) -> vec3f {
   return sampleSourceMirrored(c / zoom + vec2f(0.5));
 }
 
-/** Highlight-selective red bloom. p0 = threshold, p1 = spread,
-    p2 = warm tint. */
+/** Soft highlight extraction avoids a hard threshold contour in the glow. */
+fn halationHighlight(rgb: vec3f, threshold: f32) -> vec3f {
+  let luminance = dot(rgb, vec3f(0.2126, 0.7152, 0.0722));
+  let knee = 0.10;
+  let soft = clamp(luminance - threshold + knee, 0.0, 2.0 * knee);
+  let excess = max(luminance - threshold, soft * soft / (4.0 * knee));
+  return rgb * excess / max(luminance, 0.0001);
+}
+
+/** Highlight bloom: p0 = threshold, p1 = spread, p2 = cool-to-warm tint. */
 fn effectHalation(col: vec3f, uv: vec2f) -> vec3f {
-  // Halation is light scattering back through the emulsion from bright areas,
-  // so the threshold has to key off LUMINANCE. Subtracting a threshold per
-  // channel, as this did, biases the bloom toward whichever channel happens to
-  // be hot and washes everything the same red regardless of the picture.
   let threshold = 0.20 + u.p0 * 0.64;
-  let inner = 0.002 + u.p1 * 0.020;
-  let outer = inner * 2.7;
+  let radius = 0.003 + u.p1 * 0.055;
+  let aspect = max(u.aspect, 0.0001);
   var bloom = vec3f(0.0);
-  for (var i = 0; i < 8; i = i + 1) {
-    let a = f32(i) * 0.78539816339;
-    let dir = vec2f(cos(a), sin(a));
-    // Two rings rather than one: the near ring carries the core, the far one
-    // the spread. A single radius gave a hard halo with nothing to vary.
-    let s1 = sampleSource(clamp(uv + dir * inner, vec2f(0.0), vec2f(1.0)));
-    let s2 = sampleSource(clamp(uv + dir * outer, vec2f(0.0), vec2f(1.0)));
-    let l1 = max(dot(s1, vec3f(0.2126, 0.7152, 0.0722)) - threshold, 0.0);
-    let l2 = max(dot(s2, vec3f(0.2126, 0.7152, 0.0722)) - threshold, 0.0);
-    bloom += s1 * l1 + s2 * l2 * 0.55;
+  var weightSum = 0.0;
+  // Sixteen samples fill a weighted disc instead of outlining two octagons.
+  // Correct x by aspect so the glow has the same radius in screen pixels.
+  for (var i = 0; i < 16; i = i + 1) {
+    let r = sqrt((f32(i) + 0.5) / 16.0);
+    let angle = f32(i) * 2.39996323;
+    let offset = vec2f(cos(angle) / aspect, sin(angle)) * radius * r;
+    let weight = exp(-3.0 * r * r);
+    bloom += halationHighlight(sampleSource(clamp(uv + offset, vec2f(0.0), vec2f(1.0))), threshold) * weight;
+    weightSum += weight;
   }
-  bloom /= 12.4;
-  // Cool blue-white through neutral into the classic red-orange halation, so
-  // the module covers more than one look. It only spanned orange to deep red.
+  bloom /= max(weightSum, 0.0001);
   let tint = mix(vec3f(0.58, 0.80, 1.0), vec3f(1.0, 0.22, 0.10), u.p2);
-  let amount = clamp(bloom * tint * (1.5 + u.p1 * 3.2), vec3f(0.0), vec3f(1.0));
-  // Screen so a hot core glows outward instead of clipping to a flat plate.
+  let amount = vec3f(1.0) - exp(-bloom * tint * (1.3 + u.p1 * 2.4));
+  // Bounded screen blend retains the source detail and rolls bright cores off.
   return vec3f(1.0) - (vec3f(1.0) - col) * (vec3f(1.0) - amount);
 }
 
@@ -1647,14 +1649,24 @@ fn effectVhs(col: vec3f, uv0: vec2f) -> vec3f {
   return clamp(wet, vec3f(0.0), vec3f(1.0));
 }
 
-/** Radially weighted RGB refraction. p0 = split, p1 = angle,
+/** Beat/trigger RGB glitch. p0 = split, p1 = angle,
     p2 = edge weighting. */
 fn effectPrism(col: vec3f, uv: vec2f) -> vec3f {
   let a = (u.p1 - 0.5) * 3.14159265;
   let dir = vec2f(cos(a), sin(a));
   let radial = length(vec2f((uv.x - 0.5) * max(u.aspect, 0.0001), uv.y - 0.5));
   let edge = smoothstep(0.05 + (1.0 - u.p2) * 0.35, 0.72, radial);
-  let offset = dir * u.p0 * (0.004 + 0.035 * edge);
+  // Both the free beat clock and authored MIDI/FIRE hits use the same envelope.
+  // A written hit owns its decay; never add clock hits between written notes.
+  let pulse = beatPulse(5.0);
+  let age = select(u.beatPhase, u.triggerAge, u.triggerAge >= 0.0);
+  // Three sharp channel positions at the front of the hit, then a clean return.
+  // Quantize in musical time so seeking/replaying produces the same glitch.
+  let step = floor(max(age, 0.0) * 24.0);
+  let polarity = select(1.0, -0.65, fract(step * 0.5) >= 0.5);
+  let band = floor(uv.y * 12.0);
+  let tear = select(0.0, 0.35, fract(band * 0.37 + step * 0.61) > 0.72);
+  let offset = dir * u.p0 * (0.012 + 0.055 * edge) * pulse * (polarity + tear);
   let r = sampleSource(clamp(uv + offset, vec2f(0.0), vec2f(1.0))).r;
   let g = sampleSource(uv).g;
   let b = sampleSource(clamp(uv - offset, vec2f(0.0), vec2f(1.0))).b;

@@ -6,6 +6,15 @@ Start validation with 720p video and the existing manual GPU Capacity control, w
 
 Scheduled bank changes are the normal way to change the active set during a performance. Both banks are ready before playback starts. The first delivery verifies resident playback through these scheduled swaps. Live clip drops are deferred.
 
+This is a protected playback architecture for both web Perform and its desktop
+shell. Selecting prepared GPU-owned frame textures must not silently revert to
+streaming HTML video, decoding or uploading frames on the music clock. A missing
+resident source blocks playback visibly. GPU capacity/resolution changes are
+explicit operator choices, not permission to substitute another playback path.
+Verify unchanged decode/upload counts through playback and scheduled bank swaps.
+Measure missed/repeated frame cadence and switch stalls separately from missing
+resident images; zero cache misses alone cannot establish smooth playback.
+
 Automatic cuts land on the selected musical event, including vocal or instrument MIDI notes and analyzed onsets between beats. The configured hold interval limits cut density. The initial Perform test uses the bundled Vocals, Synth and Bass MIDI stems, selected on load, with a one-beat hold and a visible missing-MIDI status when no stems are loaded.
 
 Manual picks made with the keypad or mouse queue and flash until the next bar boundary. This manual launch quantization applies to those operator picks. Automatic musical events retain their own timestamps.

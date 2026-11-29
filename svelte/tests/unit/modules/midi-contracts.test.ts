@@ -4,10 +4,10 @@ import { listCatalog } from '$lib/modules/catalog';
 import { MIDI_TIMING_CONTRACTS, supportsModuleMidi } from '$lib/modules/midiContracts';
 
 describe('per-module MIDI timing contracts', () => {
-  test('documents every current module and no retired module', () => {
+  test('documents current modules and retains the legacy anamorphic contract', () => {
     const catalogIds = listCatalog().map((module) => module.id).sort();
-    expect(Object.keys(MIDI_TIMING_CONTRACTS).sort()).toEqual(catalogIds);
-    expect(catalogIds).toHaveLength(19);
+    expect(Object.keys(MIDI_TIMING_CONTRACTS).sort()).toEqual([...catalogIds, 'anamorphic'].sort());
+    expect(catalogIds).toHaveLength(18);
   });
 
   test.each(listCatalog().map((module) => [module.id, module] as const))(
@@ -29,8 +29,8 @@ describe('per-module MIDI timing contracts', () => {
 
   test('one supported set drives import gating, rack UI, runtime, and Arrange projection', async () => {
     const expected = [
-      'transition', 'tapdelay', 'timesampler', 'punch', 'shake', 'orbit', 'leak',
-      'dutch', 'bulge', 'vhs', 'streak', 'mirror', 'lens'
+      'transition', 'speedramp', 'tapdelay', 'timesampler', 'punch', 'shake', 'orbit', 'focus', 'leak',
+      'dutch', 'bulge', 'vhs', 'prism', 'streak', 'mirror', 'lens'
     ];
     expect(Object.keys(MIDI_TIMING_CONTRACTS).filter(supportsModuleMidi)).toEqual(expected);
 

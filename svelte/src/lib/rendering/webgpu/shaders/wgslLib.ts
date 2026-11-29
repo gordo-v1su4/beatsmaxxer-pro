@@ -74,6 +74,7 @@ export const WGSL_UNIFORMS_AND_BINDINGS = /* wgsl */ `struct Uniforms {
   bassNorm: f32,
   /** High-band energy, for character that should follow the top end. */
   highAmp: f32,
+  triggerStrength: f32,
 }
 
 @group(0) @binding(0) var<uniform> u: Uniforms;
@@ -104,7 +105,7 @@ export const WGSL_RHYTHM = /* wgsl */ `fn beatPulse(sharpness: f32) -> f32 {
   // Explicit actions finish at the same 1% settling boundary as the CPU
   // completion gate; a completed hit cannot retain an infinite decay tail.
   if (u.triggerAge >= 0.0 && pulse <= 0.01) { return 0.0; }
-  return u.playing * pulse;
+  return u.playing * pulse * select(1.0, u.triggerStrength, u.triggerAge >= 0.0);
 }
 
 /** How much of an effect is on right now, given its BEAT control.

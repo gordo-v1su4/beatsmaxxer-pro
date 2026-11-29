@@ -5,7 +5,7 @@
   import { clipDragState } from '$lib/stores/clipDrag';
   import { arrangementMode } from '$lib/arrangement/transportMode';
   import { arrangement } from '$lib/stores/arrangement';
-  import { clipGroups,clipGroupDrag,addClipGroup,captureClipGroup,setClipGroupClip,assignClipGroup,assignClipGroupToSelection,renameClipGroup } from '$lib/arrangement/clipGroups';
+  import { clipGroups,clipGroupDrag,addClipGroup,captureClipGroup,setClipGroupClip,assignClipGroup,assignClipGroupToSelection,assignClipGroupToAll,removeUnusedClipGroup,renameClipGroup } from '$lib/arrangement/clipGroups';
   let selected=$state('');
   const slots=RACK_SLOT_IDS.map((id,number)=>({id,number}));
   function assign(id:string,slot:string,clipId=selected){const clip=$clipLibrary.find(c=>c.id===clipId);if(clip)setClipGroupClip(id,slot,clip);}
@@ -36,6 +36,7 @@
       <div class="section-heading"><button class="drag" aria-label="Drag {group.name} onto a song section" disabled={$arrangementMode!=='live'} onpointerdown={e=>begin(group.id,e)} title="Drag this whole clip group onto a verse or chorus in the SONG strip">⠿</button><input aria-label="Name of {group.name}" value={group.name} disabled={$arrangementMode!=='live'} onchange={e=>renameClipGroup(group.id,e.currentTarget.value)}/></div>
       <div class="actions"><button disabled={$arrangementMode!=='live'} onclick={()=>captureClipGroup(group.id)} title="Replace this group's clips with all ten current rack clips">CAPTURE RACK</button><button disabled={$arrangementMode!=='live'} onclick={()=>assignClipGroupToSelection(group.id)} title="Assign this group to the selected song sections">ASSIGN SELECTED</button></div>
       <div class="section-slots">{#each slots as slot (slot.id)}<button aria-label="{group.name} deck {slot.number} clip" disabled={$arrangementMode!=='live'} onclick={()=>assign(group.id,slot.id)} onpointerup={()=>{if($clipDragState.active&&$clipDragState.clipId)assign(group.id,slot.id,$clipDragState.clipId);}} title={group.scene.slots[slot.id]?.name??'Drag a clip here, or choose one above and click'}><b>S{slot.number}</b><span>{group.scene.slots[slot.id]?.name??'EMPTY'}</span></button>{/each}</div>
+      <div class="actions"><button disabled={$arrangementMode!=='live'} onclick={()=>assignClipGroupToAll(group.id)} aria-label={`Assign ${group.name} to all song sections`}>ASSIGN ALL</button><button disabled={$arrangementMode!=='live'||$arrangement.some(s=>s.clipGroupId===group.id)} onclick={()=>removeUnusedClipGroup(group.id)} aria-label={`Remove unused ${group.name}`} title="Reassign song sections before removing a bank. Source videos are kept.">REMOVE</button></div>
       <small>{$arrangement.filter(s=>s.clipGroupId===group.id).length} SONG SECTIONS ASSIGNED</small>
     </div>
   {/each}

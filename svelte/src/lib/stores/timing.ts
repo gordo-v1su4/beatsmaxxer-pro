@@ -1,7 +1,8 @@
 import { normalizeTimingRamp } from '$lib/runtime/timing/rampPresets';
 import { derived, get, writable } from 'svelte/store';
 import { defaultClipTiming, normalizePoints, type ClipTiming, type CurveShape, type RampConfig } from '$lib/runtime/timing/envelope';
-import { defaultTimingTrigger, TRIGGER_SOURCES, type TimingTriggerConfig } from '$lib/runtime/timing/triggers';
+import { defaultTimingTrigger, TRIGGER_SOURCES, TIMING_TRIGGER_SOURCES, type TimingTriggerConfig } from '$lib/runtime/timing/triggers';
+import { setClipOrder } from '$lib/stores/pgm';
 import { arrangementMode } from '$lib/arrangement/transportMode';
 
 const KEY = 'beatsmaxxer.timing.v1';
@@ -12,8 +13,9 @@ const transientQa = import.meta.env.DEV && typeof window !== 'undefined' && new 
 const slotPattern = /^(top|bottom)-[0-5]$/;
 export const DEFAULT_TIMING_BUDGET_GIB = 12;
 export const TIMING_BUDGET_OPTIONS = [.25,1,2,4,8,12,20,24,32];
-export interface TimingSettings { performCutSource?:TimingTriggerConfig["source"]; performCutDensity?:number; performCutThreshold?:number; performRemapping?:boolean; performRamps?:Record<string,{enabled:boolean;ramp:RampConfig}>; gpuInterpolation?: boolean; deckInterpolation?: Record<string, boolean>; version: 1; capacityRevision: 1; clips: Record<string, ClipTiming>; budgetGiB: number; outputFps: number; preloadHeight:number; trigger: TimingTriggerConfig; cutOrder?:'balanced'|'random'; scope?: 'global'|'deck'; master?: ClipTiming; deckTriggers?: Record<string,TimingTriggerConfig> }
-const initial = (): TimingSettings => ({ version: 1, capacityRevision: 1, clips: {}, budgetGiB: DEFAULT_TIMING_BUDGET_GIB, outputFps: 24, preloadHeight:0, trigger:defaultTimingTrigger(),scope:'global',master:defaultClipTiming('top-0') });
+export type TimingOrder = 'hold'|'linear'|'random'|'pass';
+export interface TimingSettings { order?:TimingOrder; soloSlot?:string|null; performCutSource?:TimingTriggerConfig["source"]|"live-fft"; performLiveFftThreshold?:number; performCutDensity?:number; performCutEveryTriggers?:1|2; performCutThreshold?:number; performRemapping?:boolean; performRamps?:Record<string,{enabled:boolean;ramp:RampConfig}>; gpuInterpolation?: boolean; deckInterpolation?: Record<string, boolean>; version: 1; capacityRevision: 1; clips: Record<string, ClipTiming>; budgetGiB: number; outputFps: number; preloadHeight:number; trigger: TimingTriggerConfig; cutOrder?:'balanced'|'random'|'linear'; scope?: 'global'|'deck'; master?: ClipTiming; deckTriggers?: Record<string,TimingTriggerConfig> }
+const initial = (): TimingSettings => ({ version: 1, capacityRevision: 1, clips: {}, budgetGiB: DEFAULT_TIMING_BUDGET_GIB, outputFps: 24, preloadHeight:0, trigger:defaultTimingTrigger(),scope:'deck',master:defaultClipTiming('top-0') });
 const finite = (n: unknown, fallback: number, min: number, max: number) => typeof n === 'number' && Number.isFinite(n) ? Math.max(min,Math.min(max,n)) : fallback;
 
 export function parseTimingSettings(raw: string | null): TimingSettings {
@@ -21,9 +23,11 @@ export function parseTimingSettings(raw: string | null): TimingSettings {
   try {
     const value = JSON.parse(raw || 'null');
     if (value?.version !== 1) return result;
+    result.order=['hold','linear','random','pass'].includes(value.order)?value.order:'pass';
+    result.soloSlot=typeof value.soloSlot==='string'&&slotPattern.test(value.soloSlot)?value.soloSlot:null;
     result.gpuInterpolation=value.gpuInterpolation!==false;
     result.deckInterpolation=Object.fromEntries(Object.entries(value.deckInterpolation??{}).filter(([slot,on])=>slotPattern.test(slot)&&typeof on==='boolean')) as Record<string,boolean>;
-    result.cutOrder=value.cutOrder==='random'?'random':'balanced';
+    result.cutOrder=value.cutOrder==='linear'?'linear':value.cutOrder==='random'?'random':'balanced';
     result.scope=value.scope==='global'?'global':'deck';
     if(value.master)result.master=parseTimingSettings(JSON.stringify({version:1,clips:{'top-0':value.master}})).clips['top-0'];
     result.deckTriggers={};
@@ -35,8 +39,10 @@ export function parseTimingSettings(raw: string | null): TimingSettings {
       ? DEFAULT_TIMING_BUDGET_GIB : finite(value.budgetGiB,DEFAULT_TIMING_BUDGET_GIB,0.25,32);
     result.outputFps = [24,30,60].includes(value.outputFps) ? value.outputFps : 24;
     result.preloadHeight=[270,360,540,720].includes(value.preloadHeight)?value.preloadHeight:0;
-    result.performCutSource=TRIGGER_SOURCES.some(([source])=>source===value.performCutSource)&&!['pgm','continuous'].includes(value.performCutSource)?value.performCutSource:'midi';
+    result.performCutSource=value.performCutSource==='live-fft'||TRIGGER_SOURCES.some(([source])=>source===value.performCutSource)&&!['pgm','continuous'].includes(value.performCutSource)?value.performCutSource:'midi';
+    result.performLiveFftThreshold=finite(value.performLiveFftThreshold,.7,.01,1);
     result.performCutDensity=finite(value.performCutDensity,100,10,100);
+    result.performCutEveryTriggers=value.performCutEveryTriggers===2?2:1;
     result.performCutThreshold=finite(value.performCutThreshold,0,0,1);
     result.performRemapping=value.performRemapping===true;
     result.performRamps={};
@@ -49,7 +55,7 @@ export function parseTimingSettings(raw: string | null): TimingSettings {
     const t=value.trigger;
     if(t && typeof t==='object'){
       result.trigger={...result.trigger,
-        source:TRIGGER_SOURCES.some(([id])=>id===t.source)?t.source:result.trigger.source,
+        source:TIMING_TRIGGER_SOURCES.some(([id])=>id===t.source)?t.source:result.trigger.source,
         channel:typeof t.channel==='string'?t.channel:'all',
 density:finite(t.density,100,10,100),repeatStyle:t.repeatStyle==='fixed'?'fixed':'energy',
         everyBeats:finite(t.everyBeats,4,.125,64),rampChance:finite(t.rampChance,40,0,100),stutterChance:finite(t.stutterChance,100,0,100),
@@ -58,9 +64,11 @@ density:finite(t.density,100,10,100),repeatStyle:t.repeatStyle==='fixed'?'fixed'
     for (const [slot, untyped] of Object.entries(value.clips ?? {})) {
       if (!slotPattern.test(slot) || !untyped || typeof untyped !== 'object') continue;
       const c = untyped as ClipTiming, next = defaultClipTiming(slot);
+      next.enabled=c.enabled!==false;
       next.effect = ['ramp','stutter','timesampler','off'].includes(c.effect) ? c.effect : 'ramp';
       next.lastEffect = next.effect !== 'off' ? next.effect : c.lastEffect === 'timesampler' ? 'timesampler' : c.lastEffect === 'stutter' ? 'stutter' : 'ramp';
       next.ramp.cycleBeats = finite(c.ramp?.cycleBeats,2,0.125,32);
+      next.ramp.retrigger=c.ramp?.retrigger==='finish'?'finish':'restart';
       next.ramp.cycleMode = c.ramp?.cycleMode === 'random' ? 'random' : 'fixed';
       const cycleChoices = Array.isArray(c.ramp?.cycleChoices) ? c.ramp.cycleChoices.filter(n => typeof n === 'number' && Number.isFinite(n) && n >= .125 && n <= 32).slice(0,4) : [];
       next.ramp.cycleChoices = cycleChoices.length ? cycleChoices : [1,2,4,8];
@@ -164,12 +172,15 @@ export function effectiveClipTiming(settings: TimingSettings, slot: string) {
   const result=settings.scope!=='deck'&&settings.master?{...clip,ramp:settings.master.ramp,stutter:settings.master.stutter,sampler:settings.master.sampler}:clip;
   cached.set(slot,result);return result;
 }
+export function timingSlotEnabled(settings:TimingSettings,slot:string){
+  return effectiveClipTiming(settings,slot).enabled!==false&&(!settings.soloSlot||settings.soloSlot===slot);
+}
 export function effectiveTimingTrigger(settings: TimingSettings, slot: string) {
   return settings.scope==='deck'?settings.deckTriggers?.[slot]??settings.trigger:settings.trigger;
 }
 /** Musical triggers own PGM; its independent interval controls are inactive. */
 export function timingPgmFollowsTriggers(settings: TimingSettings, usableSlots: readonly string[]) {
-  return usableSlots.some(slot=>effectiveClipTiming(settings,slot).effect!=='off'
+  return usableSlots.some(slot=>timingSlotEnabled(settings,slot)
     && !['pgm','beat','continuous'].includes(effectiveTimingTrigger(settings,slot).source));
 }
 export function clipTiming(slot: string) { return effectiveClipTiming(get(timingSettings),slot); }
@@ -229,7 +240,7 @@ export function setTimingScope(scope:'global'|'deck') {
   endTimingGesture();remember({settings:structuredClone(get(timingSettings))});
   timingSettings.update(s=>({...s,scope,master:scope==='global'?(s.master??structuredClone(effectiveClipTiming(s,get(selectedTimingSlot)))):s.master}));
 }
-export function setTimingCutOrder(cutOrder:'balanced'|'random') {
+export function setTimingCutOrder(cutOrder:'balanced'|'random'|'linear') {
   if(get(arrangementMode)!=='live'||(get(timingSettings).cutOrder??'balanced')===cutOrder)return;
   endTimingGesture();remember({settings:structuredClone(get(timingSettings))});
   timingSettings.update(s=>({...s,cutOrder}));
@@ -252,6 +263,20 @@ function moveHistory(from: TimingEdit[], to: TimingEdit[]) {
 export const undoTiming = () => moveHistory(undo, redo);
 export const redoTiming = () => moveHistory(redo, undo);
 export function resetTimingHistory() { undo.length = 0; redo.length = 0; gesture = null; notifyHistory(); }
+export function setTimingOrder(order:TimingOrder){
+  if(get(arrangementMode)!=='live')return;
+  endTimingGesture();remember({settings:structuredClone(get(timingSettings))});
+  timingSettings.update(s=>({...s,order}));if(order!=='pass')setClipOrder(order);
+}
+export function toggleTimingSolo(slot:string){
+  if(get(arrangementMode)!=='live'||!slotPattern.test(slot))return;
+  endTimingGesture();remember({settings:structuredClone(get(timingSettings))});
+  timingSettings.update(s=>({...s,soloSlot:s.soloSlot===slot?null:slot,
+    clips:{...s.clips,[slot]:{...(s.clips[slot]??defaultClipTiming(slot)),enabled:true}}}));
+}
+export function toggleTimingEnabled(slot:string){
+  const config=clipTiming(slot);setClipTiming(slot,{...config,enabled:config.enabled===false});
+}
 export function toggleTimingBypass(slot: string) {
   const config = clipTiming(slot);
   setClipTiming(slot, { ...config, effect: config.effect === 'off' ? config.lastEffect ?? 'ramp' : 'off' });

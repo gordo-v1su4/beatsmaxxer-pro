@@ -14,6 +14,9 @@ import { midiLayers } from '$lib/stores/rack';
 import { midiUiOpen } from '$lib/stores/rackUi';
 import { midiChannels, activeChannelId, pgmMidiChannelIds, restoreMidiChannels } from '$lib/stores/midiChannels';
 import { triggerSource, triggerMidiModule } from '$lib/stores/triggerLane';
+import { autoRandom, linearOrder } from '$lib/stores/pgm';
+import { moduleTriggerSource } from '$lib/stores/midiTrigger';
+import { supportsModuleMidi } from '$lib/modules/midiContracts';
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 test('a demo workflow with the wrong decoded song duration preserves the current take', async () => {
@@ -59,12 +62,20 @@ test('the complete Perform demo replaces stale custom MIDI routing without erasi
   vi.spyOn(persistence,'waitForArrangementRestore').mockResolvedValue();
   vi.spyOn(scenes,'recallScene').mockResolvedValue({failed:[]} as never);
   await loadCompleteDemo('perform');
+  expect(get(autoRandom)).toBe(true);expect(get(linearOrder)).toBe(false);
   expect(get(triggerSource)).toBe('audio');expect(get(triggerMidiModule)).toBeNull();
   const channels=get(midiChannels);
   expect(channels.map(channel=>channel.name)).toEqual(['VOCALS','SYNTH','BASS']);
   expect(get(activeChannelId)).toBe(channels[0].id);
   expect(get(pgmMidiChannelIds)).toEqual(channels.map(channel=>channel.id));
-  expect(get(midiLayers)).toEqual({});expect(get(midiUiOpen)).toBe(false);
+  expect(get(midiUiOpen)).toBe(true);
+  for (const id of [...get(arrangement)[0].bank.top, ...get(arrangement)[0].bank.bottom].filter(supportsModuleMidi)) {
+    expect(get(moduleTriggerSource)[id]).toBe('midi');
+    expect(get(midiLayers)[id]?.name).toBe('VOCALS + SYNTH + BASS');
+    expect(get(midiLayers)[id]?.notes).toEqual(stems.slice(0,3).flatMap(stem=>stem.notes));
+    expect(get(moduleParams)[id].density).toBe(100);
+    expect(get(arrangement)[0].deckSnapshot?.triggerSources?.[id]).toBe('midi');
+  }
   expect(get(signals.timingInput)?.midi[0].events).toEqual([{time:2,strength:1}]);
   expect(get(arrangement).map(section=>section.clipGroupId)).toEqual(['demo-verse','demo-chorus']);
   for(const section of get(arrangement)) {
@@ -73,7 +84,7 @@ test('the complete Perform demo replaces stale custom MIDI routing without erasi
     expect(new Set(modules).size).toBe(12);
     expect(modules).not.toContain('streak');
     expect(modules.some(id=>['halation','anamorphic','grain'].includes(id))).toBe(false);
-    expect(modules).toEqual(expect.arrayContaining(['bulge','lens','mirror','vhs']));
+    expect(modules).toEqual(expect.arrayContaining(['bulge','mirror','vhs','punch','tapdelay','shake','focus','prism','leak']));
     expect(section.deckSnapshot?.bank).toEqual(section.bank);
   }
 });

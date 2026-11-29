@@ -959,6 +959,8 @@ export class AudioEngine implements IAudioEngine {
     return {
       contextState: this.ctx?.state ?? 'uninitialized',
       sourceKind:this.decodedSourceActive?'decoded-buffer':'media-element',
+      tempoRate: this._tempo,
+      pitchSemitones: this._pitchSemitones + this._keyShift,
       contextCurrentTime: audioTimeline.getLastFrame()?.contextTimeSeconds ?? 0,
       mediaCurrentTime: this.mediaElement?.currentTime ?? 0,
       mediaDurationSeconds: this.mediaElement?.duration ?? 0,
@@ -1005,6 +1007,7 @@ export class AudioEngine implements IAudioEngine {
 
   configureTimeSampler(config: TimeSamplerConfig) {
     const input: LiveTimeSamplerInput = {
+      liveFftTriggers: config.liveFftTriggers,
       controls: config.controls,
       sourceDurationSeconds: config.sourceDurationSeconds,
       sourceKey: config.sourceKey,
@@ -1039,6 +1042,7 @@ export class AudioEngine implements IAudioEngine {
     if (!frame) return null;
 
     return {
+      fftTrigger: frame.pgm.fftTrigger,
       timeSampler: {
         sourceTimestampSeconds: frame.timeSampler.sourceTimestampSeconds,
         targetPlaybackRate: frame.timeSampler.targetPlaybackRate,
@@ -1097,6 +1101,7 @@ export class AudioEngine implements IAudioEngine {
     const frame = liveScheduleRuntime.advance(
       transport,
       this.transportClock.drainEvents(),
+      Math.max(...this._fftBands),
     );
     if (frame.pgm.selected !== null) {
       for (const listener of this.pgmSelectionListeners) {

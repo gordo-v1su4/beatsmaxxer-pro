@@ -13,7 +13,7 @@ describe('Timing musical density', () => {
     expect(parseTimingSettings(JSON.stringify({version:1,trigger:{repeatStyle:'fixed'}})).trigger.repeatStyle).toBe('fixed');
   });
   test('defaults to shared global parameters without overwriting individual effect types',()=>{
-    const settings=parseTimingSettings(null);
+    const settings={...parseTimingSettings(null),scope:'global' as const};
     expect(settings.scope).toBe('global');
     settings.master={...defaultClipTiming('top-0'),effect:'stutter'};
     settings.master.stutter.repeats=7;

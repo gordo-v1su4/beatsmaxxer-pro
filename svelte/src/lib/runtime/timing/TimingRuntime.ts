@@ -1,7 +1,7 @@
 import { RACK_SLOT_IDS, slotIndexForId } from '$lib/modules/rackSlots';
 import { get } from 'svelte/store';
 import { videoLayers, currentRackModuleForSlot, currentRackSlotForModule } from '$lib/stores/rack';
-import { pgmSource, queuedPgmSource, manualCutRequests, PGM_LAUNCH_QUANTIZE_BEATS, commitPgmCut } from '$lib/stores/pgm';
+import { pgmSource, queuedPgmSource, manualCutRequests, PGM_LAUNCH_QUANTIZE_BEATS, commitPgmCut, autoRandom, linearOrder } from '$lib/stores/pgm';
 import { arrangementMode } from '$lib/arrangement/transportMode';
 import { timingSettings, timingStatus, timingLive, timingActive, timingSchedules, timingSceneStatus, timingCacheCapacity, timingSceneErrors, timingSceneFallbacks, DEFAULT_TIMING_BUDGET_GIB, type TimingLive } from '$lib/stores/timing';
 import { arrangement, cuts, type Cut, type SceneClip } from '$lib/stores/arrangement';
@@ -19,14 +19,19 @@ import { advanceClipTiming, timingOutputFrame } from './clock';
 import { TimingTimeSampler } from './sampler';
 import { identifyInterpolation, meetsSlowMotionFrameRate } from './interpolation';
 import { allowTimingClip, RIFE_RAMP_ONLY } from '$lib/stores/timing';
-import { effectiveClipTiming, effectiveTimingTrigger, timingPgmFollowsTriggers } from '$lib/stores/timing';
+import { effectiveClipTiming, effectiveTimingTrigger, timingPgmFollowsTriggers, timingSlotEnabled } from '$lib/stores/timing';
 import { normalizeTimingRamp } from './rampPresets';
 import type { SpeedRampSourceState } from '$lib/runtime/speedramp';
 import type { TimelineFrame } from '$lib/transport';
 import type { TimingTexture } from './contracts';
 import type { VideoLayer } from '$lib/engine/contracts';
 import { mediaRuntime } from '$lib/runtime/media/MediaRuntime';
-import { slotPreparation, prepareSlowMotionFile, originalSlowMotionFile, resumeInterpolationJob, rampUsesRealtime, fallbackSlowMotionFile, clearRealtimeFailure } from './preparation';
+import type { UpcomingSceneClip } from '$lib/runtime/media/PreparedSceneClips';
+import type { TimingSettings } from '$lib/stores/timing';
+import { timingOriginalSceneClips } from './sceneOriginals';
+import { slotPreparation, scenePreparation, type PreparationProgress, preparedSlowMotionFile, prepareSlowMotionFile, originalSlowMotionFile, resumeInterpolationJob, rampUsesRealtime, clearRealtimeFailure } from './preparation';
+
+const preparedEffect=(config:ClipTiming)=>config.effect==='off'?config.lastEffect??'ramp':config.effect;
 
 /** Owns resident banks; AppLoop owns time and WebGpuEngine owns presentation. */
 type TimingAsset={bank:ResidentFrameBank|StreamingFrameSource;factor:number|null;source:VideoLayer|SceneClip;requiredBytes:number;loading:boolean;error:string|null;retainReady:boolean};
@@ -34,7 +39,7 @@ export class TimingRuntime {
   private assets=new Map<File|string,TimingAsset>();
   private originalAssets=new Map<File|string,TimingAsset>();
   private sceneInterpolationWanted=new Set<File>();
-  private sceneVariants=new Map<File,{source:SceneClip|null;loading:boolean;error:string|null;fallbackError?:string;jobId?:string}>();
+  private sceneVariants=new Map<File,{source:SceneClip|null;loading:boolean;error:string|null;fallbackError?:string;jobId?:string;progress?:PreparationProgress}>();
   private stopSections:(()=>void)|null=null;
   private banks = new Map<string, { source: VideoLayer; bank: ResidentFrameBank|StreamingFrameSource; clock: SpeedRampSourceState | null; factor: number | null }>();
   private normalized = new WeakMap<ClipTiming, ClipTiming>();
@@ -59,6 +64,7 @@ export class TimingRuntime {
   private preloadHeight=0;
   private program: { at: number; deck: number }[] = [];
   private programDirty = true;
+  private programOrder = '';
   private programSelection = '';
   private pgmSignals = new Map<string,TimingSignal>();
   private pgmGeneration = -1;
@@ -72,8 +78,24 @@ export class TimingRuntime {
   private manualPgm: string | null = null;
   private manualHoldUntil = -Infinity;
   private offlineExport=false;
+  private sceneOriginalKey: unknown[] = [];
+  private sceneOriginalClips: UpcomingSceneClip[] = [];
 
-  readonly textureFor = (slot: string) => this.selected.get(slot) ?? null;
+  upcomingOriginalClips(changes: readonly UpcomingSceneClip[], settings: TimingSettings, at: number, bpm: number) {
+    const durationFor=(source:File|string)=>this.originalAssets.get(source)?.bank.duration??0;
+    const key:unknown[]=[settings,at,bpm,this.signalKey,...changes.flatMap(({slotId,clip})=>[
+      slotId,clip.file??clip.url,durationFor(clip.file??clip.url)
+    ])];
+    if(key.length===this.sceneOriginalKey.length&&key.every((v,i)=>v===this.sceneOriginalKey[i]))return this.sceneOriginalClips;
+    this.sceneOriginalKey=key;
+    this.sceneOriginalClips=timingOriginalSceneClips(changes,settings,at,
+      trigger=>resolveTimingSignal(trigger,bpm,Math.ceil((at+1)/300)*300),durationFor);
+    return this.sceneOriginalClips;
+  }
+
+  readonly textureFor = Object.assign((slot: string) => this.selected.get(slot) ?? null,{
+    isDisabled:(slot:string)=>!timingSlotEnabled(get(timingSettings),slot)
+  });
   private readonly sourceResidentFactor=(source:File|string)=>{
     const asset=this.assets.get(source);
     // Only resident sources may land before the new HTML decoder is attached.
@@ -125,7 +147,8 @@ export class TimingRuntime {
   private reconcile() {
     if (!this.device) return;
     if(this.active)for(const [slot,p] of Object.entries(get(slotPreparation))){
-      if(p.state==='working'&&rampUsesRealtime(slot,p.original))void mediaRuntime.registerModuleFileClip(slot,originalSlowMotionFile(p.original));
+      const config=effectiveClipTiming(get(timingSettings),slot);
+      if(rampUsesRealtime(slot,p.original)||(config.effect!=='off'&&config.effect!=='ramp'))void mediaRuntime.registerModuleFileClip(slot,originalSlowMotionFile(p.original));
     }
     const sources = get(videoLayers);
     for (const [slot, current] of this.banks) {
@@ -140,12 +163,13 @@ export class TimingRuntime {
     for (const [slot, source] of Object.entries(sources)) {
       if (!source) continue;
       let current=this.banks.get(slot);
-      const effect=effectiveClipTiming(get(timingSettings),slot).effect;
+      const config=effectiveClipTiming(get(timingSettings),slot);
+      const effect=config.effect==='off'?config.lastEffect??'ramp':config.effect;
       const realtime=effect==='ramp'&&rampUsesRealtime(slot,source.file);
-      if(realtime&&source.file&&originalSlowMotionFile(source.file)!==source.file){
+      const original=(effect!=='ramp'&&effect!=='timesampler')||realtime;
+      if(original&&source.file&&originalSlowMotionFile(source.file)!==source.file){
         void mediaRuntime.registerModuleFileClip(slot,originalSlowMotionFile(source.file));continue;
       }
-      const original=(effect!=='ramp'&&effect!=='timesampler')||realtime;
       const sourceFps=current?.bank.stats.fps;
       if(current&&(current.bank instanceof StreamingFrameSource)!==original){
         videoPool.get(slot)?.pause();
@@ -214,7 +238,7 @@ export class TimingRuntime {
     const wanted=new Set<File|string>(),originalWanted=new Set<File|string>();
     for(const asset of this.assets.values())asset.retainReady=false;
     for(const [slot,source] of Object.entries(get(videoLayers)))if(source){
-      const effect=effectiveClipTiming(get(timingSettings),slot).effect,key=source.file??source.url;
+      const effect=preparedEffect(effectiveClipTiming(get(timingSettings),slot)),key=source.file??source.url;
       (['ramp','timesampler'].includes(effect)&&!(effect==='ramp'&&rampUsesRealtime(slot,source.file))?wanted:originalWanted).add(key);
       const asset=this.assets.get(key);if(asset&&effect==='ramp')asset.retainReady=true;
     }
@@ -227,25 +251,27 @@ export class TimingRuntime {
       const settings=replay?section.deckSnapshot?.timing??get(timingSettings):get(timingSettings);
       for(const [slot,source] of Object.entries(scene?.slots??{}))if(source&&(source.file||source.url)){
         let variant=source;
-        if(source.file&&effectiveClipTiming(settings,slot).effect==='ramp'){
+        if(source.file&&preparedEffect(effectiveClipTiming(settings,slot))==='ramp'){
           originals.add(source.file);
           if(settings.gpuInterpolation!==false&&settings.deckInterpolation?.[slot]!==false)enabledOriginals.add(source.file);
         }
-        if(source.file&&effectiveClipTiming(settings,slot).effect==='ramp'&&!rampUsesRealtime(slot,source.file,settings)){
+        if(source.file&&preparedEffect(effectiveClipTiming(settings,slot))==='ramp'&&!rampUsesRealtime(slot,source.file,settings)){
           const file=source.file;gpuOriginals.add(file);
           let entry=this.sceneVariants.get(file);
+          const recovered=preparedSlowMotionFile(file);
+          if(entry?.error&&recovered){entry.source={...source,file:recovered};entry.error=null;entry.loading=false;}
           if(!entry){
             entry={source:null,loading:true,error:null};this.sceneVariants.set(file,entry);
             const current=entry,generation=this.generation;
             void prepareSlowMotionFile(file,p=>{
-              if(generation===this.generation && this.sceneVariants.get(file)===current && p.jobId)current.jobId=p.jobId;
+              if(generation===this.generation && this.sceneVariants.get(file)===current){current.progress=p;if(p.jobId)current.jobId=p.jobId;this.publishCapacity();}
             }).then(prepared=>{
               if(generation!==this.generation||this.sceneVariants.get(file)!==current)return;
               current.source={...source,file:prepared};current.loading=false;
               this.prewarmScenes();
             }).catch(error=>{
               if(generation!==this.generation||this.sceneVariants.get(file)!==current)return;
-              current.fallbackError=error instanceof Error?error.message:String(error);current.source={...source,file:fallbackSlowMotionFile(file,error)};current.loading=false;
+              current.error=error instanceof Error?error.message:String(error);current.source=null;current.loading=false;
               this.reconcile();
             });
           }
@@ -259,12 +285,12 @@ export class TimingRuntime {
           }
           variant=entry.source;
         }
-        const effect=effectiveClipTiming(settings,slot).effect;
+        const effect=preparedEffect(effectiveClipTiming(settings,slot));
         const realtime=effect==='ramp'&&rampUsesRealtime(slot,source.file,settings);
         if(realtime&&source.file)variant={...source,file:originalSlowMotionFile(source.file)};
         const original=!['ramp','timesampler'].includes(effect)||realtime;
         (original?originalWanted:wanted).add(variant.file??variant.url);
-        this.assetFor(variant,original,original||effectiveClipTiming(settings,slot).effect==='ramp');
+        this.assetFor(variant,original,original||preparedEffect(effectiveClipTiming(settings,slot))==='ramp');
       }
     }
     this.sceneInterpolationWanted=enabledOriginals;
@@ -276,6 +302,12 @@ export class TimingRuntime {
 
   private publishCapacity(){
     const assets=[...this.assets.values(),...this.originalAssets.values()];
+    const preparing:Record<string,PreparationProgress & {error?:string}>={};
+    for(const [file,entry] of this.sceneVariants)if(entry.loading||entry.error){
+      let name=file.name,index=1;while(name in preparing)name=`${file.name} (${++index})`;
+      preparing[name]={...(entry.progress??{stage:'checking-clip',completed:0,total:0}),error:entry.error??undefined};
+    }
+    scenePreparation.set(preparing);
     timingCacheCapacity.set({usedBytes:this.budget.used,
       requiredBytes:this.budget.used+assets.reduce((total,asset)=>total+asset.requiredBytes,0),
       pending:assets.filter(asset=>asset.loading).length+[...this.sceneVariants.values()].filter(variant=>variant.loading).length});
@@ -435,6 +467,9 @@ export class TimingRuntime {
     const live: Record<string,TimingLive> = {};
     for (const [slot, entry] of this.banks) {
       if(entry.bank instanceof ResidentFrameBank)videoPool.get(slot)?.pause();
+      if(!timingSlotEnabled(settings,slot)){
+        this.selected.delete(slot);videoPool.get(slot)?.pause();continue;
+      }
       if (!entry.bank.stats.ready || entry.factor === null) continue;
       if(!this.defaults.has(slot))this.defaults.set(slot,defaultClipTiming(slot));
       const stored = effectiveClipTiming(settings,slot);
@@ -487,7 +522,8 @@ export class TimingRuntime {
       let sampler=this.samplers.get(slot);
       if(config.effect==='timesampler'&&!sampler){sampler=new TimingTimeSampler();this.samplers.set(slot,sampler);}
       if(config.effect!=='timesampler')this.samplers.delete(slot);
-      const clock=config.effect==='timesampler'?sampler!.sample(frame,config.sampler,signal,trigger,plan.schedule,entry.bank.duration):oldClock??sampleTimingSchedule(plan.schedule,frame.positionSeconds);
+      const passThrough=config.effect==='off';
+      const clock=passThrough?{sourceTimelineSeconds:plan.schedule.initialSource+frame.positionSeconds,sourceSeconds:((plan.schedule.initialSource+frame.positionSeconds)%entry.bank.duration+entry.bank.duration)%entry.bank.duration,rate:1,phase:0}:config.effect==='timesampler'?sampler!.sample(frame,config.sampler,signal,trigger,plan.schedule,entry.bank.duration):oldClock??sampleTimingSchedule(plan.schedule,frame.positionSeconds);
       if (updateOutput || !this.selected.has(slot) || entry.bank instanceof StreamingFrameSource) {
         const resident = entry.bank instanceof StreamingFrameSource
           ? entry.bank.frameAt(clock.sourceSeconds,slot,frame,clock.rate)
@@ -496,23 +532,26 @@ export class TimingRuntime {
           samplePath:entry.bank instanceof StreamingFrameSource?'cached-video-texture':'resident-frame-bank',
           sampler:'samplerJump' in clock&&(config.sampler.behavior==='continuous'||clock.state==='burst')?{controls:clock.samplerControls,accentTime:clock.samplerAccentTime,jump:clock.samplerJump,slice:clock.samplerSlice,slices:clock.samplerSlices}:undefined});
       }
-      const musical=config.effect==='timesampler'?clock:continuous?{state:'continuous' as const}:sampleTimingSchedule(plan.schedule,frame.positionSeconds);
+      const musical=passThrough?{state:'waiting' as const,triggerTime:null,burstEnd:null}:config.effect==='timesampler'&&'state' in clock?clock:continuous?{state:'continuous' as const,triggerTime:null,burstEnd:null}:sampleTimingSchedule(plan.schedule,frame.positionSeconds);
       live[slot] = { sourceDurationSeconds:entry.bank.duration,sourceTimelineSeconds:clock.sourceTimelineSeconds, phase:clock.phase,rate:clock.rate,sourceSeconds:clock.sourceSeconds,pts:this.selected.get(slot)?.pts??0,
         state:typeof musical.state==='string'?musical.state:'continuous',triggerTime:'triggerTime' in musical?musical.triggerTime:null,burstEnd:'burstEnd' in musical?musical.burstEnd:null,time:frame.positionSeconds,beat:frame.beatPosition,
         samplerNormal:'samplerNormal' in clock?clock.samplerNormal:undefined,samplerTrace:'samplerTrace' in clock?clock.samplerTrace:undefined,
         samplerQueuedAt:'samplerQueuedAt' in clock?clock.samplerQueuedAt:undefined };
     }
     if (updateOutput) timingLive.set(live);
-    if((this.lastSettings as {cutOrder?:string}|undefined)?.cutOrder!==settings.cutOrder)this.programDirty=true;
+    const order=settings.order??'pass';
+    const programOrder=order==='linear'||order==='random'?order:settings.cutOrder??'balanced';
+    if(settings!==this.lastSettings)this.programDirty=true;
+    if(this.programOrder!==programOrder){this.programDirty=true;this.programSelection='';this.programOrder=programOrder;}
     if (this.programDirty) {
       this.program = programTimeline(RACK_SLOT_IDS.map(slot=>{
         const plan=this.plans.get(slot);
-        return plan&&!['pgm','beat','continuous'].includes((plan.trigger as TimingTriggerConfig).source)?plan.schedule.bursts:[];
-      }),settings.cutOrder??'balanced',settings.trigger.seed);
+        return plan&&timingSlotEnabled(settings,slot)&&!['pgm','beat','continuous'].includes((plan.trigger as TimingTriggerConfig).source)?plan.schedule.bursts:[];
+      }),programOrder,settings.trigger.seed);
       this.programDirty = false;
     }
     const timingOwnsPgm=timingPgmFollowsTriggers(settings,[...this.selected.keys()]);
-    if (frame.playing && get(arrangementMode)!=='play' && timingOwnsPgm
+    if (frame.playing && get(arrangementMode)!=='play' && timingOwnsPgm && order!=='hold'
       && get(queuedPgmSource)===null) {
       let lo=0,hi=this.program.length;
       while(lo<hi){const mid=(lo+hi)>>>1;if(this.program[mid].at<=frame.positionSeconds)lo=mid+1;else hi=mid;}
@@ -552,6 +591,7 @@ export class TimingRuntime {
     timingSchedules.set({});
   }
   dispose() {
+    this.sceneOriginalKey=[];this.sceneOriginalClips=[];
     mediaRuntime.setResidentSourceFactor(null);
     this.active=false; this.stopPreparation?.(); this.stopPreparation=null; this.stopSources?.(); this.stopSources=null; this.stopSettings?.(); this.stopSettings=null;
     this.stopSections?.();this.stopSections=null;

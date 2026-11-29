@@ -7,19 +7,20 @@ import * as interpolation from '$lib/runtime/timing/interpolation';
 import { videoLayers } from '$lib/stores/rack';
 import { parseTimingSettings, timingSettings, timingStatus, toggleTimingBypass } from '$lib/stores/timing';
 import type { TimelineFrame } from '$lib/transport';
-import { pgmSource, queuedPgmSource, markManualCut, selectPgmSource, commitPgmCut, intervalBeats } from '$lib/stores/pgm';
+import { pgmSource, queuedPgmSource, markManualCut, selectPgmSource, commitPgmCut, intervalBeats, setClipOrder } from '$lib/stores/pgm';
 import { rackTop } from '$lib/stores/rack';
 import { timingLive } from '$lib/stores/timing';
 import * as timingSignals from '$lib/stores/timingSignals';
 import { defaultClipTiming } from '$lib/runtime/timing/envelope';
 
 const runtime = new TimingRuntime();
-afterEach(() => { runtime.dispose(); videoLayers.set({}); vi.restoreAllMocks(); });
+afterEach(() => { runtime.dispose();setClipOrder('hold'); videoLayers.set({}); vi.restoreAllMocks(); });
 
 it('keeps a landed manual cut on air through its reset interval during dense MIDI switching',async()=>{
+  setClipOrder('random');
   const settings=parseTimingSettings(null);
-  settings.master={...defaultClipTiming(),effect:'stutter'};
-  settings.clips={'top-0':{...defaultClipTiming(),effect:'stutter'},'top-1':{...defaultClipTiming(),effect:'stutter'}};
+  settings.master={...defaultClipTiming(),effect:'stutter',lastEffect:'stutter'};
+  settings.clips={'top-0':{...defaultClipTiming(),effect:'stutter',lastEffect:'stutter'},'top-1':{...defaultClipTiming(),effect:'stutter',lastEffect:'stutter'}};
   settings.trigger={...settings.trigger,source:'midi',threshold:0,density:100,gapSeconds:.12};
   timingSettings.set(settings);intervalBeats.set(4);
   vi.spyOn(timingSignals,'resolveTimingSignal').mockReturnValue({label:'dense notes',bpm:120,beats:[],duration:10,channels:[{name:'drums',events:Array.from({length:80},(_,i)=>({time:i/8,strength:1}))}]});
@@ -38,6 +39,14 @@ it('keeps a landed manual cut on air through its reset interval during dense MID
   expect(get(pgmSource)).toBe(decks[1]);
   runtime.tick(frame(2.3));expect(get(pgmSource)).toBe(decks[1]);
   runtime.tick(frame(4.5));expect(get(pgmSource)).toBe(decks[0]);
+  setClipOrder('hold');timingSettings.update(s=>({...s,order:'hold'}));runtime.tick(frame(7));expect(get(pgmSource)).toBe(decks[0]);
+  timingSettings.update(s=>({...s,clips:{...s.clips,'top-0':{...s.clips['top-0'],effect:'off'}}}));runtime.tick(frame(7.1));
+  expect(get(timingLive)['top-0'].rate).toBe(1);
+  expect(get(pgmSource)).toBe(decks[0]);
+  timingSettings.update(s=>({...s,clips:{...s.clips,'top-0':{...s.clips['top-0'],enabled:false}}}));
+  runtime.tick(frame(7.2));
+  expect(runtime.textureFor.isDisabled('top-0')).toBe(true);
+  expect(runtime.textureFor('top-0')).toBeNull();
 });
 
 it('PGM SOURCE starts a deck effect on its actual PGM cut rather than a beat interval',async()=>{

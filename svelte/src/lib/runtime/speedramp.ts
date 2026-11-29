@@ -1,5 +1,18 @@
 const CYCLE_BEATS = [1, 2, 4, 8, 16, 24, 32] as const;
 
+export function speedRampCycleBeats(params: Readonly<Record<string, number>>) {
+  return CYCLE_BEATS[Math.max(0, Math.min(6, Math.floor(((params.len ?? 36) / 100) * 7)))]!;
+}
+
+export interface SpeedRampAction { startBeat: number; durationBeats: number; strength: number }
+
+/** One complete note-driven curve, then neutral until the next accepted note. */
+export function musicalSpeedRampRate(beat: number, params: Record<string, number>, action: SpeedRampAction | null) {
+  if (!action || beat < action.startBeat || beat >= action.startBeat + action.durationBeats) return 1;
+  const curveBeat = (beat - action.startBeat) / action.durationBeats * speedRampCycleBeats(params);
+  return Math.pow(computeSpeedRampRate(curveBeat, params), Math.max(0, Math.min(1, action.strength)));
+}
+
 function cubicBezier(a: number, b: number, c: number, d: number, t: number) {
   const mt = 1 - t;
   return mt * mt * mt * a + 3 * mt * mt * t * b + 3 * mt * t * t * c + t * t * t * d;
@@ -17,8 +30,7 @@ export function computeSpeedRampRate(
 ): number {
   if (bypassed) return 1;
 
-  const lenP = (params.len ?? 36) / 100;
-  const cycleBeats = CYCLE_BEATS[Math.min(6, Math.floor(lenP * 7))]!;
+  const cycleBeats = speedRampCycleBeats(params);
   const phase = (((beat % cycleBeats) + cycleBeats) % cycleBeats) / cycleBeats;
 
   const y0 = (params.bzY0 ?? 100) / 100;
@@ -59,6 +71,7 @@ export interface SpeedRampSourceState {
   readonly generation: number;
   readonly fixedStepIndex: number;
   readonly sourceAtFixedStepSeconds: number;
+  readonly action?: SpeedRampAction | null;
 }
 
 /** Deterministic fixed-step source mapping; HTML media time is only an actuator. */
@@ -66,8 +79,12 @@ export function advanceSpeedRampSource(
   previous: SpeedRampSourceState | null,
   frame: SpeedRampTimelineSample,
   params: Record<string, number>,
-  bypassed = false
+  bypassed = false,
+  action?: SpeedRampAction | null
 ) {
+  const rateAt = (beat: number) => bypassed ? 1 : action === undefined
+    ? computeSpeedRampRate(beat, params)
+    : musicalSpeedRampRate(beat, params, action && beat < action.startBeat ? previous?.action ?? null : action);
   if (
     previous === null ||
     previous.generation !== frame.generation ||
@@ -76,12 +93,12 @@ export function advanceSpeedRampSource(
     const state = {
       generation: frame.generation,
       fixedStepIndex: frame.fixedStepIndex,
-      sourceAtFixedStepSeconds: frame.positionSeconds
+      sourceAtFixedStepSeconds: frame.positionSeconds, action
     } satisfies SpeedRampSourceState;
     return {
       state,
       targetSeconds: frame.positionSeconds,
-      rate: computeSpeedRampRate(frame.beatPosition, params, bypassed)
+      rate: rateAt(frame.beatPosition)
     };
   }
 
@@ -91,14 +108,14 @@ export function advanceSpeedRampSource(
     const stepPosition = step * frame.fixedStepSeconds;
     const stepBeat = frame.beatPosition + (stepPosition - frame.positionSeconds) / interval;
     sourceAtFixedStepSeconds +=
-      frame.fixedStepSeconds * computeSpeedRampRate(stepBeat, params, bypassed);
+      frame.fixedStepSeconds * rateAt(stepBeat);
   }
 
-  const rate = computeSpeedRampRate(frame.beatPosition, params, bypassed);
+  const rate = rateAt(frame.beatPosition);
   const state = {
     generation: frame.generation,
     fixedStepIndex: frame.fixedStepIndex,
-    sourceAtFixedStepSeconds
+    sourceAtFixedStepSeconds, action
   } satisfies SpeedRampSourceState;
   return {
     state,

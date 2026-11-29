@@ -12,6 +12,7 @@
 <button
   type="button"
   class="header-btn"
+  aria-pressed={active}
   {onclick}
   onmouseenter={() => (hov = true)}
   onmouseleave={() => (hov = false)}

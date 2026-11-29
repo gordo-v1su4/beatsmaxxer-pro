@@ -2,7 +2,7 @@ import { RACK_SLOT_COUNT } from '$lib/modules/rackSlots';
 import { get, writable } from 'svelte/store';
 import { audioEngine } from '$lib/audio';
 import { addClipsToLibrary } from '$lib/stores/clipLibrary';
-import { rackTop, rackBottom, moduleParams, bypassed, midiLayers } from '$lib/stores/rack';
+import { rackTop, rackBottom, moduleParams, bypassed, midiLayers, type MidiLayer } from '$lib/stores/rack';
 import { viewMode, midiUiOpen } from '$lib/stores/rackUi';
 import { loadBundledMidiChannels, restoreMidiChannels } from '$lib/stores/midiChannels';
 import { triggerSource, triggerMidiModule } from '$lib/stores/triggerLane';
@@ -14,9 +14,10 @@ import { waitForArrangementRestore } from '$lib/arrangement/persistence';
 import { clipGroups } from '$lib/arrangement/clipGroups';
 import { recallScene } from '$lib/arrangement/sectionScenes';
 import { arrangementMode } from '$lib/arrangement/transportMode';
-import { listCatalog } from '$lib/modules/catalog';
+import { DEFAULT_RACK_TOP, DEFAULT_RACK_BOTTOM, listCatalog } from '$lib/modules/catalog';
 import { setClipOrder, intervalBeats, feel, commitPgmCut } from '$lib/stores/pgm';
 import { moduleTriggerSource } from '$lib/stores/midiTrigger';
+import { supportsModuleMidi } from '$lib/modules/midiContracts';
 import { type DemoManifest, type DemoAsset } from './demoManifest';
 import { loadDemoCatalog } from './demoCatalog';
 import { hostedDemoFetch } from '$lib/platform/hostedApi';
@@ -66,16 +67,17 @@ export async function loadCompleteDemo(workspace: 'perform' | 'timing' = 'perfor
     const publishedSections = normalizeStructureAnalysis(analysis.structure).sections;
     // All bytes are verified before replacing the current song/take.
     workflowLoadStatus.set('Building demo arrangement…');
-    const bank = structuredClone(DEFAULT_ARRANGEMENT[0].bank);
+    const bank = { top: [...DEFAULT_RACK_TOP], bottom: [...DEFAULT_RACK_BOTTOM] };
     const modules = listCatalog();
-    moduleParams.set(Object.fromEntries(modules.map(def => [def.id, { ...def.params }])));
-    const triggerSources = Object.fromEntries(modules.map(def => [def.id, 'audio' as const]));
+    moduleParams.set(Object.fromEntries(modules.map(def => [def.id, { ...def.params, density: 100 }])));
+    const triggerSources = Object.fromEntries(modules.map(def => [def.id,
+      workspace === 'perform' && supportsModuleMidi(def.id) ? 'midi' as const : 'audio' as const]));
     moduleTriggerSource.set(triggerSources);
     // A demo replaces the previous song's MIDI routing.
     restoreMidiChannels([], null); midiLayers.set({}); midiUiOpen.set(false);
     triggerSource.set('audio'); triggerMidiModule.set(null);
     bypassed.set(Object.fromEntries(modules.map(def => [def.id, false])));
-    setClipOrder(workspace === 'perform' ? 'linear' : 'random');
+    setClipOrder('random');
     intervalBeats.set(workspace === 'perform' ? 1 : 4); feel.set(0);
     applySectionBank({ ...DEFAULT_ARRANGEMENT[0], bank });
     viewMode.set(workspace);
@@ -119,7 +121,19 @@ export async function loadCompleteDemo(workspace: 'perform' | 'timing' = 'perfor
     if (recalled.failed.length) throw new Error(`Demo clips did not load: ${recalled.failed.join(', ')}`);
     commitPgmCut(bank.top[0]);
     const demoStems = new Set(['vocals', 'synth', 'bass']);
-    loadBundledMidiChannels((midi.stems ?? []).filter((stem: { name: string }) => demoStems.has(stem.name)));
+    const selectedStems: Array<{name: string; notes?: MidiLayer['notes']}> = (midi.stems ?? []).filter((stem: { name: string }) => demoStems.has(stem.name));
+    loadBundledMidiChannels(selectedStems);
+    if (workspace === 'perform') {
+      // Only this explicit demo shares a musical input across modules. User
+      // imports still own their individual layers and source switches.
+      const layer: MidiLayer = { identity: `demo:${manifest.id}:vocals-synth-bass`, name: 'VOCALS + SYNTH + BASS',
+        duration: audioEngine.getState().duration,
+        notes: selectedStems.flatMap(stem => stem.notes ?? [])
+          .filter(note => Number.isFinite(note.time) && note.time >= 0 && note.velocity > 0)
+          .sort((a, b) => a.time - b.time) };
+      midiLayers.set(Object.fromEntries(modules.filter(def => supportsModuleMidi(def.id)).map(def => [def.id, layer])));
+      midiUiOpen.set(true);
+    }
     loadedDemo = { id: manifest.id, generation: audioEngine.getUploadedTrackLoadGeneration() };
     workflowLoadStatus.set(`${manifest.title} · ${sections.length} sections · 2 clip banks · ${workspace === 'timing' ? 'loaded; Ramp preparation may still be running' : 'ready'}`);
     return manifest;

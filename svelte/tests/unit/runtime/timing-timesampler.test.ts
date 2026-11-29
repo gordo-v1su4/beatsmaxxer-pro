@@ -210,7 +210,7 @@ describe('Timing uses the original Perform Timesampler', () => {
     expect(sampleSamplerPhrase(swing,.34).slice).toBe(1);
   });
   it('round-trips settings, bypass and undo across global and per-video scopes',()=>{
-    timingSettings.set(parseTimingSettings(null));resetTimingHistory();
+    timingSettings.set({...parseTimingSettings(null),scope:'global'});resetTimingHistory();
     const config={...clipTiming('top-1'),effect:'timesampler' as const};
     config.sampler={...config.sampler,controls:{...config.sampler.controls,mode:3,loops:4,rate:81,accent:1}};
     setClipTiming('top-1',config);

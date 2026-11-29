@@ -218,11 +218,18 @@ export interface VisualProofReport {
       contextStateBefore: string; contextStateAfter: string;
       contextTimeBefore: number; contextTimeAfter: number;
       mediaTimeBefore: number; mediaTimeAfter: number;
+      sourceKind?: 'media-element' | 'decoded-buffer';
+      sourcePlaying?: boolean;
+      tempoRate?: number; pitchSemitones?: number;
+      transportTimeBefore?: number; transportTimeAfter?: number;
       rmsPeak: number; amplitudePeak: number; currentSrc: string; mediaPaused: boolean; mediaMuted: boolean;
       expectedBpm: number; detectedBpm: number;
     };
     assignments: Record<string, { fileName: string; sha256: string }>;
-    noNetwork: { requests: string[]; externalRequests: string[] };
+    noNetwork: {
+      requests: string[]; externalRequests: string[];
+      requestRange?: { start: number; end: number };
+    };
     pausedBeforeEffectMatrix: boolean;
     maxSimultaneousDecoded: number;
     adjacentCrossFileDifferenceRatios: number[];
@@ -306,6 +313,18 @@ export function validateVisualProofRealVideoExercise(clip: RealVideoExercise): s
     blockers.push(`real MP4 was not visibly decoded and moving: ${clip.fileName}`);
   }
   return blockers;
+}
+
+export function externalProofNetworkRequests(requests: readonly string[], origin: string): string[] {
+  return requests.filter(request => {
+    try {
+      const url = new URL(request);
+      if (['data:', 'blob:', 'about:'].includes(url.protocol)) return false;
+      return url.origin !== origin;
+    } catch {
+      return true;
+    }
+  });
 }
 
 export interface RealAudioProofDiagnostics {
@@ -540,10 +559,20 @@ export function evaluateVisualProofReport(report: VisualProofReport): VisualProo
     blockers.push('real MP4s were not selected serially through the actual CLIP UI path');
   }
   const audio = report.realMedia?.audioExercise;
+  const audioSourceAdvance = audio?.sourceKind === 'decoded-buffer'
+    ? (audio.transportTimeAfter ?? Number.NaN) - (audio.transportTimeBefore ?? Number.NaN)
+    : (audio?.mediaTimeAfter ?? 0) - (audio?.mediaTimeBefore ?? 0);
+  const audioSourcePlaying = audio?.sourceKind === 'decoded-buffer'
+    ? audio.sourcePlaying === true : audio?.mediaPaused === false;
+  const knownAudioSource = audio?.sourceKind === undefined ||
+    audio.sourceKind === 'media-element' || audio.sourceKind === 'decoded-buffer';
   if (!audio || audio.fileName !== REDLINE_AUDIO_NAME || audio.loadedVia !== 'SONG -> LOCAL ONLY' ||
       !audio.currentSrc.startsWith('blob:') || audio.volume < 0.25 || audio.observationDurationMs < 2500 ||
       audio.contextStateAfter !== 'running' || audio.contextTimeAfter - audio.contextTimeBefore < 2 ||
-      audio.mediaTimeAfter - audio.mediaTimeBefore < 2 || audio.mediaPaused || audio.mediaMuted ||
+      !knownAudioSource || !Number.isFinite(audioSourceAdvance) || audioSourceAdvance < 2 ||
+      !audioSourcePlaying || audio.mediaMuted ||
+      ((audio.sourceKind !== undefined || audio.tempoRate !== undefined || audio.pitchSemitones !== undefined) &&
+        (audio.tempoRate !== 1 || audio.pitchSemitones !== 0)) ||
       audio.rmsPeak <= 0.005 || audio.amplitudePeak <= 0.005) {
     blockers.push('real Redline audio was not audibly played through SONG -> LOCAL ONLY');
   }
@@ -552,6 +581,15 @@ export function evaluateVisualProofReport(report: VisualProofReport): VisualProo
     blockers.push(`Redline BPM mismatch: expected ${REDLINE_EXPECTED_BPM}`);
   }
   if (!report.realMedia?.pausedBeforeEffectMatrix) blockers.push('transport was not centrally paused before deterministic effect capture');
+  const network = report.realMedia?.noNetwork;
+  const range = network?.requestRange;
+  if (range && (!Number.isInteger(range.start) || !Number.isInteger(range.end) ||
+      range.start < 0 || range.end < range.start || range.end > report.networkRequests.length ||
+      !same(network.requests, report.networkRequests.slice(range.start, range.end)) ||
+      !same(network.externalRequests,
+        externalProofNetworkRequests(network.requests, report.provenance?.server?.origin ?? '')))) {
+    blockers.push('real-media network interval does not match captured request trace');
+  }
   if (report.realMedia?.noNetwork?.externalRequests?.length ||
       report.realMedia?.noNetwork?.requests?.some((url) => /\/(?:__api|api)\/analyze\//.test(url))) {
     blockers.push('network analysis/upload traffic occurred during the real-media phase');

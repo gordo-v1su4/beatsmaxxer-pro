@@ -21,7 +21,7 @@ import {
   videoLayers
 } from '$lib/stores/rack';
 import { playbackWorkspace } from '$lib/stores/rackUi';
-import { timingStatus, timingSettings, timingPgmFollowsTriggers } from '$lib/stores/timing';
+import { timingStatus, timingSettings, timingPgmFollowsTriggers, timingSlotEnabled } from '$lib/stores/timing';
 import { pgmMidiNotes, midiChannels, pgmMidiChannelIds } from '$lib/stores/midiChannels';
 import { musicalAccentCues } from './musicalAccents';
 import {compilePerformCutCues,performMidiSignal,performCutStatus} from './PerformCutCues';
@@ -36,6 +36,7 @@ class PgmDirector {
   private stopSelection: (() => void) | null = null;
   private unsubs: (() => void)[] = [];
   private liveSourceId: string | null = null;
+  private normalizedRender: { module: string; slot: string; source: File | string | null } | null = null;
   private accentKey:unknown[]=[];
   private accentCues:ReturnType<typeof musicalAccentCues>|undefined;
 
@@ -87,6 +88,7 @@ class PgmDirector {
     this.stopSelection?.();
     this.stopSelection = null;
     this.liveSourceId = null;
+    this.normalizedRender = null;
     for (const u of this.unsubs) u();
     this.unsubs = [];
   }
@@ -97,7 +99,7 @@ class PgmDirector {
     const timing = get(playbackWorkspace) === 'timing';
     const status = get(timingStatus);
     return currentRackAssignments()
-      .filter(({ slotId, moduleId }) => !!layers[slotId] && (timing ? status[slotId]?.state === 'ready' : !bypass[moduleId]))
+      .filter(({ slotId, moduleId }) => !!layers[slotId] && (timing ? status[slotId]?.state === 'ready' && timingSlotEnabled(get(timingSettings),slotId) : !bypass[moduleId]))
       .map(({ moduleId }) => moduleId);
   }
 
@@ -110,14 +112,14 @@ class PgmDirector {
       && timingPgmFollowsTriggers(get(timingSettings), sources.flatMap(source => {
         const slot = currentRackSlotForModule(source); return slot ? [slot] : [];
       }));
-    const canAdvance = get(arrangementMode) !== 'play' && !timingOwnsPgm;
+    const canAdvance = get(arrangementMode) !== 'play' && !timingOwnsPgm && (get(playbackWorkspace)!=='timing'||get(timingSettings).order!=='hold');
     const notes=get(pgmMidiNotes);
     // Every eligible accent reaches the live completion gate. A precompiled
     // minimum hold would discard events before the current effect is known.
     const hold=.001;
     const sections=get(arrangement),automatic=get(autoClips);
     const settings=get(timingSettings),source=settings.performCutSource??'midi';
-    const accentKey=[notes,hold,sections,automatic,source,settings.performCutDensity,settings.performCutThreshold,get(timingInput),get(analysisOnsets)];
+    const accentKey=[notes,hold,sections,automatic,source,settings.performCutEveryTriggers,settings.performCutDensity,settings.performCutThreshold,get(timingInput),get(analysisOnsets)];
     if(accentKey.some((value,index)=>value!==this.accentKey[index])){
       this.accentKey=accentKey;
       const selected=get(pgmMidiChannelIds);
@@ -129,15 +131,21 @@ class PgmDirector {
         });
         return changed?[section.timeStartS]:[];
       });
-      const signal=source==='midi'||source==='beat'?null:resolveTimingSignal({...settings.trigger,source,channel:'all'},audioEngine.getAnalysisBpm(),300);
+      const signal=source==='midi'||source==='beat'||source==='live-fft'?null:resolveTimingSignal({...settings.trigger,source,channel:'all'},audioEngine.getAnalysisBpm(),300);
       const channels=source==='midi'?performMidiSignal(get(midiChannels).filter(c=>selected.includes(c.id))):signal?.channels??[];
-      this.accentCues=source==='beat'?undefined:compilePerformCutCues(channels,hold,changes,settings.performCutDensity??100,settings.performCutThreshold??0);
+      this.accentCues=source==='beat'||source==='live-fft'?undefined:compilePerformCutCues(channels,hold,changes,settings.performCutDensity??100,settings.performCutThreshold??0,settings.performCutEveryTriggers??1);
       performCutStatus.set({label:source.toUpperCase().replaceAll('-',' '),count:this.accentCues?.length??0,
-        missing:source==='beat'?undefined:source==='midi'&&!channels.length?'MIDI MISSING':signal?.missing??(!this.accentCues?.length?'NO ELIGIBLE ACCENTS':undefined)});
+        missing:source==='beat'||source==='live-fft'?undefined:source==='midi'&&!channels.length?'MIDI MISSING':signal?.missing??(!this.accentCues?.length?'NO ELIGIBLE ACCENTS':undefined)});
     }
     audioEngine.configurePgmSchedule({
       active,
       sources,
+      sourceIdentity: source => {
+        const slot=currentRackSlotForModule(source),layer=slot?get(videoLayers)[slot]:null;
+        return layer?.file??layer?.url??source;
+      },
+      liveFft: canAdvance && get(playbackWorkspace)==='perform' && source==='live-fft'
+        ? {threshold:settings.performLiveFftThreshold??.7,everyTriggers:settings.performCutEveryTriggers??1}:undefined,
       queued: queued && sources.includes(queued) ? queued : null,
       autoRandom: canAdvance && get(autoRandom),
       linear: canAdvance && get(linearOrder),
@@ -150,13 +158,21 @@ class PgmDirector {
     });
   }
 
+  private renderNormalizedSelection(module: string, slot: string) {
+    const layer=get(videoLayers)[slot],source=layer?.file??layer?.url??null;
+    const previous=this.normalizedRender;
+    if(previous?.module===module&&previous.slot===slot&&previous.source===source)return;
+    this.normalizedRender={module,slot,source};
+    webGpuEngine.setPgmLiveModule(module,slot);
+  }
+
   private normalizeSelection() {
     const current = get(pgmSource);
     if (this.liveSourceId) {
       const channelModule = currentRackModuleForSlot(this.liveSourceId);
       if (channelModule && channelModule !== current) {
         commitPgmCut(channelModule);
-        webGpuEngine.setPgmLiveModule(channelModule, this.liveSourceId);
+        this.renderNormalizedSelection(channelModule, this.liveSourceId);
         return;
       }
     }
@@ -174,13 +190,13 @@ class PgmDirector {
       sourceId = this.liveSourceId ?? currentRackSlotForModule(fallback);
       if (!sourceId) return;
       this.liveSourceId = sourceId;
-      webGpuEngine.setPgmLiveModule(fallback, sourceId);
+      this.renderNormalizedSelection(fallback, sourceId);
       return;
     }
     this.liveSourceId = sourceId;
     const queued = get(queuedPgmSource);
     if (queued && !currentRackSlotForModule(queued)) commitPgmCut(current);
-    webGpuEngine.setPgmLiveModule(current, sourceId);
+    this.renderNormalizedSelection(current, sourceId);
   }
 }
 

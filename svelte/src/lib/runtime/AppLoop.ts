@@ -61,7 +61,6 @@ import {
 } from '$lib/stores/triggerLane';
 import {
   firingNotes,
-  firingTimes,
   lastTriggerTime,
   moduleTriggerSource,
 } from '$lib/stores/midiTrigger';
@@ -71,6 +70,8 @@ import type { MidiLayer } from '$lib/stores/rack';
 import { activeChannel } from '$lib/stores/midiChannels';
 import { gpuUniformsForModule } from '$lib/modules/controlContracts';
 import { supportsModuleMidi } from '$lib/modules/midiContracts';
+import { modulateModuleParams, sampleModulationEnvelope, effectiveModuleParams } from '$lib/modules/modulation';
+import { timingInput } from '$lib/stores/timingSignals';
 import {
   advanceManualFire,
   mergeTriggerAge,
@@ -83,7 +84,6 @@ import {
   advanceLiveOnsetStutter,
   type LiveOnsetStutterState
 } from '$lib/runtime/stutterTrigger';
-import { midiUiOpen } from '$lib/stores/rackUi';
 import { performEffectCompletion } from './effectCompletion';
 import { recordFrame, startRenderBudget, stopRenderBudget } from '$lib/runtime/renderBudget';
 import { tickArrangementRecorder, recordingTakeSerial } from '$lib/arrangement/recorder';
@@ -91,6 +91,8 @@ import { audioTimeline, type TimelineFrame } from '$lib/transport';
 import { captureRecalledTakeSection, applyTakeSection } from '$lib/arrangement/takeSnapshot';
 
 let running = false;
+let lastModulationPublish = -Infinity;
+let lastModulationParams: unknown = null;
 let takeSerialSeen = -1;
 let rafId = 0;
 let unsubscribeTimeline: (() => void) | null = null;
@@ -106,14 +108,16 @@ const SPEEDRAMP_CYCLE_BEATS = [1, 2, 4, 8, 16, 24, 32] as const;
  * loaded part or the DENSITY dial changes, so the cache is keyed on both and the
  * per-frame cost drops to one binary search.
  */
-const midiFiringCache = new Map<string, { layer: MidiLayer | null; density: number; times: number[] }>();
+const midiFiringCache = new Map<string, { layer: MidiLayer | null; density: number; times: number[]; strengths: Map<number, number> }>();
 const manualFireByModule = new Map<string, ManualFireState>();
 
 function firingTimesFor(moduleId: string, layer: MidiLayer | null, density: number): number[] {
   const hit = midiFiringCache.get(moduleId);
   if (hit && hit.layer === layer && hit.density === density) return hit.times;
-  const times = firingTimes(layer, density);
-  midiFiringCache.set(moduleId, { layer, density, times });
+  const notes = firingNotes(layer, density).map(({note}) => note);
+  const times = notes.map(note => note.time), strengths = new Map<number, number>();
+  for (const note of notes) strengths.set(note.time, Math.max(strengths.get(note.time) ?? 0, Math.min(1, note.velocity / 127)));
+  midiFiringCache.set(moduleId, { layer, density, times, strengths });
   return times;
 }
 
@@ -133,35 +137,53 @@ export function midiNotesForTriggerSource(
  * "use the beat grid" -- so a module that is not MIDI-driven costs one map
  * lookup and nothing on the GPU.
  */
-function midiTriggerAges(frame: TimelineFrame): Record<string, number> {
-  if (!get(midiUiOpen)) return {};
+export function midiTriggerAges(frame: TimelineFrame, forModulation = false): Record<string, { age: number; strength: number }> {
   const sources = get(moduleTriggerSource);
-  const ages: Record<string, number> = {};
-  const ids = Object.keys(sources);
-  if (ids.length === 0) return ages;
+  const ages: Record<string, { age: number; strength: number }> = {};
   const layers = get(midiLayers);
+  const ids = Object.keys(forModulation ? layers : sources);
+  if (ids.length === 0) return ages;
   const params = get(moduleParams);
   for (const id of ids) {
-    if (sources[id] !== 'midi' || !supportsModuleMidi(id)) continue;
+    if ((!forModulation && sources[id] !== 'midi') || !supportsModuleMidi(id)) continue;
     const layer = layers[id];
     if (!layer) continue;
     const density = (params[id]?.density ?? 100) / 100;
     const times = firingTimesFor(id, layer, density);
     const triggerTime = lastTriggerTime(times, frame.positionSeconds);
     if (triggerTime === null) {
-      ages[id] = -1;
+      // Armed but not fired: never substitute the beat grid before note one.
+      ages[id] = { age: 1e6, strength: 0 };
       continue;
     }
     // Source time already advances at playbackRate. Using display BPM here as
     // well would apply tempo twice (2x playback became a 4x MIDI envelope).
     // Compare positions on the same hosted/fallback beat grid instead.
     const sourceBpm = frame.bpm / Math.max(0.01, frame.playbackRate);
-    ages[id] = Math.max(
+    ages[id] = { age: Math.max(
       0,
-      frame.beatPosition - beatAt(triggerTime, get(analysisBeatGrid), sourceBpm)
-    );
+      frame.beatPosition - beatAt(triggerTime, audioEngine.getBeatGrid(), sourceBpm)
+    ), strength: midiFiringCache.get(id)!.strengths.get(triggerTime) ?? 1 };
   }
   return ages;
+}
+
+function moduleMusicalTriggers(frame: TimelineFrame) {
+  const triggers = midiTriggerAges(frame);
+  if (get(timingSettings).performCutSource !== 'live-fft') return triggers;
+  const event = audioEngine.getLiveScheduleFrame()?.fftTrigger;
+  for (const [id, source] of Object.entries(get(moduleTriggerSource))) {
+    if (source !== 'audio' || !supportsModuleMidi(id)) continue;
+    triggers[id] = event ? { age: Math.max(0, (frame.positionSeconds - event.time) / frame.beatIntervalSeconds), strength: event.strength }
+      : { age: 1e6, strength: 0 };
+  }
+  return triggers;
+}
+
+function speedRampMusicalAction() {
+  const source = get(moduleTriggerSource).speedramp ?? 'audio';
+  const musical = source === 'midi' ? !!get(midiLayers).speedramp : get(timingSettings).performCutSource === 'live-fft';
+  return musical ? performEffectCompletion.action('speedramp') : undefined;
 }
 
 /**
@@ -287,7 +309,7 @@ function tapdelayTriggerAge(
   const analysisAge = audioStutterTriggerAge(
     frame,
     audioEngine.getAnalysisOnsets(),
-    get(analysisBeatGrid),
+    audioEngine.getBeatGrid(),
     density
   );
   const window = stutterTriggerWindowBeats(params.time ?? 60, params.gate ?? 70);
@@ -335,10 +357,10 @@ export function timeSamplerVideoTarget(
 }
 
 /** Prepare only the next changed bank, eight beats before its musical boundary. */
-function prepareUpcomingScene(frame: TimelineFrame, songDuration: number) {
+function prepareUpcomingScene(frame: TimelineFrame, songDuration: number, timing = false) {
   if (!frame.playing) { void mediaRuntime.clearUpcomingScene(); return; }
   const sections = get(arrangement), replay = get(arrangementMode) === 'play';
-  const bounds = resolveSectionBounds(sections, get(sectionStarts), get(analysisBeatGrid), frame.bpm);
+  const bounds = resolveSectionBounds(sections, get(sectionStarts), get(analysisBeatGrid), frame.bpm, replay);
   const layers = get(videoLayers), loop = get(arrangementLoopRegion);
   for (const { index, at, positionSeconds } of upcomingSectionBoundaries(bounds, frame.positionSeconds, loop, songDuration)) {
     const section = sections[index];
@@ -353,8 +375,10 @@ function prepareUpcomingScene(frame: TimelineFrame, songDuration: number) {
       .filter(a => SYNC_MODULES.has(a.moduleId)).map(a => a.slotId));
     // TimeSampler already has future GPU banks. SpeedRamp needs its live
     // mapped clock; neither may be parked using the ordinary source clock.
-    const ordinary = changes.filter(c => !nextControlled.has(c.slotId)).map(c => ({ ...c, positionSeconds }));
-    mediaRuntime.prepareUpcomingScene(`${frame.generation}:${section.id}:${replay}:${positionSeconds}`, ordinary, at);
+    const ordinary = timing
+      ? timingRuntime.upcomingOriginalClips(changes,replay?section.deckSnapshot?.timing??get(timingSettings):get(timingSettings),positionSeconds,frame.bpm/Math.max(.01,frame.playbackRate))
+      : changes.filter(c => !nextControlled.has(c.slotId)).map(c => ({ ...c, positionSeconds }));
+    mediaRuntime.prepareUpcomingScene(`${frame.generation}:${section.id}:${replay}:${positionSeconds}:${timing}:${ordinary.map(c=>c.positionSeconds).join(',')}`, ordinary, at);
     return;
   }
   void mediaRuntime.clearUpcomingScene();
@@ -373,7 +397,7 @@ function runArrangement(frame: TimelineFrame) {
   const sections = get(arrangement);
   if (sections.length === 0) return;
 
-  const bounds = resolveSectionBounds(sections, get(sectionStarts), get(analysisBeatGrid), frame.bpm);
+  const bounds = resolveSectionBounds(sections, get(sectionStarts), get(analysisBeatGrid), frame.bpm, get(arrangementMode)==='play');
   const index = sectionIndexAtSeconds(bounds, frame.positionSeconds);
   if (index < 0) return;
   const barSeconds = (frame.beatIntervalSeconds || 60 / (frame.bpm || 120)) * 4;
@@ -562,7 +586,8 @@ function syncControlledVideos(
       speedRampSourceState,
       frame,
       sr,
-      get(bypassed).speedramp === true
+      get(bypassed).speedramp === true,
+      speedRampMusicalAction()
     );
     speedRampSourceState = mapped.state;
     const rate = mapped.rate;
@@ -592,16 +617,14 @@ function configureTimeSampler(frame: TimelineFrame) {
   const pgm = get(pgmSource), slot = currentRackSlotForModule(pgm);
   if (get(playbackWorkspace) === 'perform') {
     performEffectCompletion.sync(pgm, frame.beatPosition, frame.generation, params[pgm] ?? {},
-      slot ? get(videoLayers)[slot] : null);
+      slot ? get(videoLayers)[slot] : null, moduleMusicalTriggers(frame)[pgm]?.strength ?? 1);
   }
   const tsParams = params.timesampler ?? {};
   const timeSamplerSlot = currentRackSlotForModule('timesampler');
   const tsMidi = (() => {
     // A file attached to the TIMESAMPLER card is the first authority. Loading
     // it selects MIDI; removing it returns this source to audio/onsets.
-    const cardSource = get(midiUiOpen)
-      ? (get(moduleTriggerSource).timesampler ?? 'audio')
-      : 'audio';
+    const cardSource = get(moduleTriggerSource).timesampler ?? 'audio';
     const cardLayer = get(midiLayers).timesampler ?? null;
     const density = (tsParams.density ?? 100) / 100;
     if (cardLayer) {
@@ -646,6 +669,8 @@ function configureTimeSampler(frame: TimelineFrame) {
   const samplerSource=timeSamplerSlot?get(videoLayers)[timeSamplerSlot]:null;
   const tsDuration = samplerSource?performTimeSamplerFrames.sourceDuration(samplerSource)||videoPool.getDuration(timeSamplerSlot!)||120:120;
   audioEngine.configureTimeSampler({
+    liveFftTriggers: get(playbackWorkspace) === 'perform' && get(timingSettings).performCutSource === 'live-fft'
+      && get(moduleTriggerSource).timesampler !== 'midi',
     finishRepeats: get(playbackWorkspace) === 'perform',
     actionKey: get(playbackWorkspace) === 'perform' && pgm === 'timesampler' ? 'on-air' : undefined,
     canTrigger: get(playbackWorkspace) === 'perform'
@@ -655,7 +680,7 @@ function configureTimeSampler(frame: TimelineFrame) {
     sourceKey: timeSamplerSlot
       ? `${timeSamplerSlot}:${samplerSource?performTimeSamplerFrames.sourceIdentity(samplerSource):''}`
       : 'timesampler-off-rack',
-    triggerKey: tsMidi?.triggerKey ?? 'audio',
+    triggerKey: tsMidi?.triggerKey ?? (get(timingSettings).performCutSource === 'live-fft' ? 'live-fft' : 'audio'),
     controls: {
       mode: tsParams.mode,
       size: tsParams.size,
@@ -679,7 +704,7 @@ export function startAppLoop() {
   videoPool.setCandidateClockResolver((slot, duration, frame, source) => {
     if (get(playbackWorkspace) !== 'perform') return null;
     if (currentRackSlotForModule('speedramp') === slot) {
-      const mapped = advanceSpeedRampSource(speedRampSourceState, frame, get(moduleParams).speedramp ?? {}, get(bypassed).speedramp === true);
+      const mapped = advanceSpeedRampSource(speedRampSourceState, frame, get(moduleParams).speedramp ?? {}, get(bypassed).speedramp === true, speedRampMusicalAction());
       return { seconds:mapped.targetSeconds, rate:mapped.rate, controlGeneration:0 };
     }
     if (currentRackSlotForModule('timesampler') !== slot) return { seconds:frame.positionSeconds, rate:frame.playbackRate };
@@ -729,11 +754,13 @@ export function startAppLoop() {
     if (timing) webGpuEngine.setTimingTextures(timingRuntime.textureFor, get(timingSettings).outputFps);
     else webGpuEngine.setTimingTextures(null);
     if (timing) {
-      void mediaRuntime.clearUpcomingScene();
       // Timing owns each source: ramps use resident frames, while originals
       // keep normal browser decoding and one reusable video texture.
       if(frame.playing)runArrangement(frame);
       timingRuntime.tick(frame);
+      // Let the boundary recall claim its staged originals before advancing
+      // or clearing the upcoming cache for the next section.
+      prepareUpcomingScene(frame,state.duration,true);
       runSequencer(frame);
       // Timing has the same PGM occupancy recorder as Perform. Its effects
       // come from compiled bursts, so it has no shader triggerAge marks.
@@ -757,10 +784,24 @@ export function startAppLoop() {
     const livePgm = get(pgmSource);
     const livePgmSlot = currentRackSlotForModule(livePgm);
     const params = get(moduleParams);
+    const musical = moduleMusicalTriggers(frame);
+    const modulationMidi = midiTriggerAges(frame, true);
+    const input=get(timingInput);
+    const features=input?.generation===audioEngine.getUploadedTrackLoadGeneration()?input.features:{};
+    const visualParams=Object.fromEntries(moduleIds.map(id=>[id,modulateModuleParams(id,params[id]??{}, {
+      amplitude:frame.playing?state.amplitude:0,bass:frame.playing?state.bassAmp:0,high:frame.playing?state.highAmp:0,
+      midi:frame.playing?Math.max(0,(modulationMidi[id]?.strength??0)*Math.exp(-Math.max(0,modulationMidi[id]?.age??1e6)*5)):0,
+      vocals:sampleModulationEnvelope(features.vocals?.envelope,frame.positionSeconds),
+      synth:sampleModulationEnvelope(features.synth?.envelope,frame.positionSeconds),
+      bassStem:sampleModulationEnvelope(features.bass?.envelope,frame.positionSeconds)
+    })]));
+    if(params!==lastModulationParams||Math.abs(frame.positionSeconds-lastModulationPublish)>.1){
+      effectiveModuleParams.set(visualParams);lastModulationPublish=frame.positionSeconds;lastModulationParams=params;
+    }
     performEffectCompletion.sync(livePgm, frame.beatPosition, frame.generation, params[livePgm] ?? {},
-      livePgmSlot ? get(videoLayers)[livePgmSlot] : null);
+      livePgmSlot ? get(videoLayers)[livePgmSlot] : null, musical[livePgm]?.strength ?? 1);
     const tapdelayParams = params.tapdelay ?? {};
-    const midiAges = midiTriggerAges(frame);
+    const midiAges = Object.fromEntries(Object.entries(musical).map(([id, signal]) => [id, signal.age]));
     const fireAges = fireTriggerAges(frame, params);
     const tapdelay = tapdelayTriggerAge(
       frame,
@@ -771,8 +812,6 @@ export function startAppLoop() {
     );
     liveOnsetStutterState = tapdelay.liveState;
 
-    syncControlledVideos(assignments, params, frame);
-    getVideoSourcePort().tick(false);
     const layers = get(videoLayers);
     const triggerAges: Record<string, number> = {};
     for (const id of moduleIds) {
@@ -781,13 +820,28 @@ export function startAppLoop() {
           ? tapdelay.age
           : mergeTriggerAge(midiAges[id], fireAges[id]);
       const triggerAge = performEffectCompletion.triggerAge(id, frame.beatPosition,
-        rawAge >= 0 ? frame.beatPosition - rawAge : null, params[id] ?? {});
-      triggerAges[id] = triggerAge;
+        rawAge >= 0 ? frame.beatPosition - rawAge : null, params[id] ?? {},
+        fireAges[id] != null && fireAges[id] >= 0 && fireAges[id] <= (midiAges[id] ?? Infinity) ? 1 : musical[id]?.strength ?? 1);
+      // Prism without a written/FFT part follows each beat. The completion
+      // owner still gates cuts, but its initial action must not latch the
+      // shader silent after the first split. Armed parts retain their ages,
+      // including the silent pre-note sentinel and completed-note hold.
+      triggerAges[id] = id === 'prism' && !musical[id] ? -1 : triggerAge;
       webGpuEngine.setModuleParams(id, {
-        ...paramsForGpu(id, params[id] ?? {}),
-        triggerAge
+        ...paramsForGpu(id, visualParams[id] ?? params[id] ?? {}),
+        triggerAge: triggerAges[id], triggerStrength: performEffectCompletion.strength(id)
       });
     }
+
+    // Musical actions must be accepted before their resident source clocks
+    // and shader parameters are selected for this presentation tick.
+    syncControlledVideos(assignments, params, frame);
+    getVideoSourcePort().tick(false);
+    webGpuEngine.setModuleParams('speedramp', {
+      ...paramsForGpu('speedramp', visualParams.speedramp ?? params.speedramp ?? {}),
+      triggerAge: triggerAges.speedramp ?? -1,
+      triggerStrength: performEffectCompletion.strength('speedramp')
+    });
 
     if (livePgmSlot && layers[livePgmSlot]) {
       const rawAge =
@@ -795,11 +849,11 @@ export function startAppLoop() {
           ? tapdelay.age
           : mergeTriggerAge(midiAges[livePgm], fireAges[livePgm]);
       const triggerAge = triggerAges[livePgm] ?? performEffectCompletion.triggerAge(livePgm,
-        frame.beatPosition, rawAge >= 0 ? frame.beatPosition - rawAge : null, params[livePgm] ?? {});
-      triggerAges[livePgm] = triggerAge;
+        frame.beatPosition, rawAge >= 0 ? frame.beatPosition - rawAge : null, params[livePgm] ?? {}, musical[livePgm]?.strength ?? 1);
+      triggerAges[livePgm] = livePgm === 'prism' && !musical[livePgm] ? -1 : triggerAge;
       webGpuEngine.setModuleParams(livePgm, {
-        ...paramsForGpu(livePgm, params[livePgm] ?? {}),
-        triggerAge
+        ...paramsForGpu(livePgm, visualParams[livePgm] ?? params[livePgm] ?? {}),
+        triggerAge: triggerAges[livePgm], triggerStrength: performEffectCompletion.strength(livePgm)
       });
     }
 

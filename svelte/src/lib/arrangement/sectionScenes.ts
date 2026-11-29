@@ -64,7 +64,7 @@ export function sceneChanges(
  * an unhandled rejection with no clue which slot broke.
  */
 export async function recallScene(scene: SectionScene): Promise<{ loaded: number; failed: string[] }> {
-  const changes = sceneChanges(scene, get(videoLayers));
+  let changes = sceneChanges(scene, get(videoLayers));
   let mediaRuntime=recalledRuntime;
   try {
     // Resolve the circular dependency lazily once, before PLAY starts.
@@ -77,6 +77,14 @@ export async function recallScene(scene: SectionScene): Promise<{ loaded: number
     runtimeLoad=null;
     console.error('[arrangement] clip recall could not load the media runtime:', err);
     return { loaded: 0, failed: changes.map((c) => c.slotId) };
+  }
+  const layers = get(videoLayers);
+  changes = sceneChanges(scene, layers);
+  for (const slot of RACK_SLOT_IDS) {
+    const clip = scene.slots[slot];
+    if (clip && sameClip(layers[slot], clip)) {
+      mediaRuntime.retainModuleClip(slot, clip.file ?? clip.url);
+    }
   }
   if (changes.length === 0) return { loaded: 0, failed: [] };
   const results = await Promise.allSettled(

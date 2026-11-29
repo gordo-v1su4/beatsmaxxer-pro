@@ -8,8 +8,16 @@ const curves:Record<string,number[]>={
   'EASE+':[100,8,64,20,50,50],'EASE-':[0,8,36,20,50,50],
   'INV-S':[0,90,100,10,0,100],SLAM:[0,96,0,99,100,100]
 };
-export const RAMP_PRESET_NAMES=['COSINE','SMASH',...Object.keys(curves)];
+export const RAMP_PRESET_NAMES=['PHRASE-TAIL','HIT-SLOW','COSINE','SMASH',...Object.keys(curves)];
 export function rampPreset(name:string,cycleBeats=2):RampConfig {
+  if(name==='PHRASE-TAIL')return {cycleBeats,shape:'smooth',points:[
+    {id:'start',x:0,y:rateToY(1),tension:0},{id:'tail',x:1,y:rateToY(.35),tension:0}]};
+  if(name==='HIT-SLOW')return {cycleBeats,shape:'smooth',points:[
+    {id:'hit',x:0,y:rateToY(2),tension:0},
+    // A short attack stays readable even when another note interrupts a long gesture.
+    {id:'slow',x:Math.min(.25,.25/cycleBeats),y:rateToY(.25),tension:0},
+    {id:'hold',x:.75,y:rateToY(.25),tension:0},
+    {id:'end',x:1,y:rateToY(1),tension:0}]};
   if(name==='COSINE')return {...defaultClipTiming().ramp,shape:'sine',cycleBeats,points:[
     {id:'start',x:0,y:rateToY(.5),tension:0},{id:'peak',x:.5,y:rateToY(2),tension:0},
     {id:'end',x:1,y:rateToY(.5),tension:0}]};

@@ -1,6 +1,7 @@
 import { transitionDurationBeats } from './manualFire';
 import { stutterTriggerWindowBeats } from './stutterTrigger';
 import { timeSamplerParamsFromControls } from '$lib/timesampler/integration';
+import { speedRampCycleBeats } from './speedramp';
 
 /** Exponential shader envelopes have settled once less than 1% remains. */
 export const EFFECT_SETTLED = 0.01;
@@ -14,6 +15,7 @@ export function effectCompletionBeats(id: string, params: Readonly<Record<string
   if ((params.mix ?? 100) <= 0) return 0;
   switch (id) {
     case 'transition': return transitionDurationBeats(params.duration ?? 40);
+    case 'speedramp': return speedRampCycleBeats(params);
     case 'tapdelay': return stutterTriggerWindowBeats(params.time ?? 60, params.gate ?? 70);
     // LOOP repeats a slice before advancing. A three-repeat gesture owns all
     // three divisions, even when another musical cue arrives during it.
@@ -22,6 +24,7 @@ export function effectCompletionBeats(id: string, params: Readonly<Record<string
       return sampler.jumpSizeBeats * sampler.loopCount;
     }
     case 'punch': return decayBeats(3 + unit(params.snap ?? 50) * 9);
+    case 'focus': case 'prism': return decayBeats(5);
     case 'shake': return (params.impact ?? 0) > 0 ? decayBeats(9) : 4;
     case 'orbit': return (params.nudge ?? 0) > 0 ? decayBeats(4) : 4;
     case 'streak': return decayBeats(4);
@@ -36,7 +39,7 @@ export function effectCompletionBeats(id: string, params: Readonly<Record<string
   }
 }
 
-interface Action { start: number; end: number; lastEvent: number | null }
+interface Action { start: number; end: number; lastEvent: number | null; strength: number }
 
 /** Shared by the automatic cut gate and renderer trigger ages. Busy events
  * advance lastEvent but never replace start/end: there is no deferred trigger. */
@@ -46,7 +49,7 @@ export class EffectCompletion {
   private active: string | null = null;
   private source: unknown;
 
-  sync(active: string, beat: number, generation: number, params: Readonly<Record<string, number>>, source?: unknown) {
+  sync(active: string, beat: number, generation: number, params: Readonly<Record<string, number>>, source?: unknown, strength = 1) {
     if (generation !== this.generation) {
       this.actions.clear();
       this.active = null;
@@ -55,7 +58,7 @@ export class EffectCompletion {
     if (active !== this.active || source !== this.source) {
       this.active = active;
       this.source = source;
-      this.actions.set(active, { start: beat, end: beat + effectCompletionBeats(active, params), lastEvent: null });
+      this.actions.set(active, { start: beat, end: beat + (strength > 0 ? effectCompletionBeats(active, params) : 0), lastEvent: null, strength });
     }
   }
 
@@ -71,11 +74,18 @@ export class EffectCompletion {
     if (action) action.end = Math.max(action.end, end);
   }
 
-  triggerAge(id: string, beat: number, eventBeat: number | null, params: Readonly<Record<string, number>>): number {
+  strength(id: string): number { return this.actions.get(id)?.strength ?? 1; }
+
+  action(id: string) {
+    const action = this.actions.get(id);
+    return action && action.strength > 0 ? { startBeat: action.start, durationBeats: action.end - action.start, strength: action.strength } : null;
+  }
+
+  triggerAge(id: string, beat: number, eventBeat: number | null, params: Readonly<Record<string, number>>, strength = 1): number {
     let action = this.actions.get(id);
     if (eventBeat !== null && Number.isFinite(eventBeat) && (!action || action.lastEvent === null || eventBeat > action.lastEvent + 1e-9)) {
       if (!action || eventBeat + 1e-9 >= action.end) {
-        action = { start: eventBeat, end: eventBeat + effectCompletionBeats(id, params), lastEvent: eventBeat };
+        action = { start: eventBeat, end: eventBeat + effectCompletionBeats(id, params), lastEvent: eventBeat, strength: Math.max(0, Math.min(1, strength)) };
         this.actions.set(id, action);
       } else {
         action.lastEvent = eventBeat;

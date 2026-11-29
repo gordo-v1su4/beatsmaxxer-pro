@@ -6,6 +6,24 @@ Before changing hosting or deployment, read [`docs/deploy-app-vm.md`](./docs/dep
 
 Backend and hosting URLs come from environment variables / `.env.local` and must never be hardcoded or committed.
 
+## Resident WebGPU playback invariant
+
+Perform playback, including the desktop shell, selects frames from GPU-owned
+resident WebGPU textures. Decode and upload the complete bounded automatic clip
+set, including every scheduled clip bank, before enabling Play. Keep those banks
+resident across scheduled switches. Missing preparation or insufficient capacity
+must block playback with visible progress/error and an explicit resolution or
+capacity choice; never silently fall back to HTML video streaming, decode, or
+per-frame uploads on the music clock. WebGPU rendering alone does not prove this
+invariant: streaming video uploaded to WebGPU is a different playback path.
+
+For playback or bank-switch changes, verify the real Perform view with unchanged
+decode/upload counters during playback, resident source identities, no missing
+images, and measured frame cadence across switches. Report missed/repeated frames
+and stalls separately from cache misses; zero cache misses does not prove zero
+dropped frames. Preserve this architecture when changing UI or QA. See
+[`resident playback ADR`](./docs/adr/0001-perform-resident-playback-readiness.md).
+
 Use **`bun`** for all installs, dev, test, and build commands.
 
 ## Commands

@@ -18,18 +18,17 @@ import {
 import { MIDI_TIMING_CONTRACTS } from '$lib/modules/midiContracts';
 import type { ModuleRenderParams } from '$lib/rendering/webgpu/WebGpuEngine';
 
-export const LIVE_IDENTITY_COUNT = 19;
+export const LIVE_IDENTITY_COUNT = 18;
 export const BRIEF_IDENTITY_COUNT_LEGACY = 18;
-export const RETIRED_IDENTITIES = ['camcorder'] as const;
+export const RETIRED_IDENTITIES = ['camcorder', 'anamorphic'] as const;
 
 /** Extra identities the default rack does not hold — one drag from the FX rail. */
 export const EXPECTED_PALETTE_SWAP_IDENTITIES = [
-  'anamorphic',
   'grain',
   'dutch',
   'halation',
-  'shake',
-  'prism',
+  'orbit',
+  'lens',
   'streak'
 ] as const;
 

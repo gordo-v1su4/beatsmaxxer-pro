@@ -77,6 +77,8 @@ export function parseArrangementFile(raw:string) {
     ids.add(s.id);
     if(s.clipGroupId!==undefined&&!groupIds.has(s.clipGroupId))throw new Error('Invalid assigned clip group');
     if(s.deckSnapshot&&(!validBank(s.deckSnapshot.bank)||s.deckSnapshot.timing?.version!==1))throw new Error('Invalid deck snapshot');
+    const recalledAt=s.deckSnapshot?.recalledAtSeconds;
+    if(recalledAt!==undefined&&(!Number.isFinite(recalledAt)||recalledAt<0||recalledAt>doc.song.duration))throw new Error('Invalid take recall time');
     const params=s.deckSnapshot?.params,sources=s.deckSnapshot?.triggerSources;
     if(params!==undefined&&(!params||typeof params!=='object'||Array.isArray(params)||Object.keys(params).length>100
       ||Object.values(params).some(values=>!values||typeof values!=='object'||Array.isArray(values)||Object.keys(values).length>100

@@ -52,11 +52,11 @@ function surfaceParamKeys(id: string): Set<string> {
 }
 
 describe('G002 control contracts', () => {
-  test('locks 19 live identities against the stale 18-count brief', () => {
+  test('keeps retired effects out of the live inventory', () => {
     const ids = listCatalog().map((module) => module.id);
     expect(ids).toHaveLength(LIVE_IDENTITY_COUNT);
     expect(BRIEF_IDENTITY_COUNT_LEGACY).toBe(18);
-    expect([...RETIRED_IDENTITIES]).toEqual(['camcorder']);
+    expect([...RETIRED_IDENTITIES]).toEqual(['camcorder', 'anamorphic']);
     expect(ids).not.toContain('camcorder');
     expect(Object.keys(MODULE_CONTROL_CONTRACTS).sort()).toEqual([...ids].sort());
   });
@@ -68,7 +68,7 @@ describe('G002 control contracts', () => {
     expect(swaps.sort()).toEqual([...EXPECTED_PALETTE_SWAP_IDENTITIES].sort());
     expect(new Set([...held, ...swaps]).size).toBe(LIVE_IDENTITY_COUNT);
     expect(held).toHaveLength(12);
-    expect(swaps).toHaveLength(7);
+    expect(swaps).toHaveLength(6);
   });
 
   test('FX palette lists every swap identity by category', () => {
@@ -191,13 +191,13 @@ describe('module-semantic-oracles.v1', () => {
   test('records inventory, not a placeholder identity count', () => {
     const oracles = moduleSemanticOraclesV1();
     expect(oracles.version).toBe(MODULE_SEMANTIC_ORACLES_VERSION);
-    expect(oracles.liveIdentityCount).toBe(19);
+    expect(oracles.liveIdentityCount).toBe(18);
     expect(oracles.briefIdentityCountLegacy).toBe(18);
-    expect(oracles.retiredIdentities).toEqual(['camcorder']);
+    expect(oracles.retiredIdentities).toEqual(['camcorder', 'anamorphic']);
     expect(oracles.paletteSwapIdentities.sort()).toEqual(
       [...EXPECTED_PALETTE_SWAP_IDENTITIES].sort()
     );
-    expect(Object.keys(oracles.modules)).toHaveLength(19);
+    expect(Object.keys(oracles.modules)).toHaveLength(18);
     expect(oracles.modules.transition.params.trig.consumers).toContain('event');
     expect(oracles.modules.transition.params.mix.consumers).toContain('gpu');
   });

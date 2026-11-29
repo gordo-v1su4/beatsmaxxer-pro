@@ -84,6 +84,20 @@ describe('bounded WebGPU render scheduling', () => {
     expect(new Set(outputs).size).toBe(outputs.length);
   });
 
+  test.each([24,30,60])('Timing presents every selected %i fps song tick once despite hardware clock jitter',fps=>{
+    const {engine,encodeBinding}=scheduledEngine();
+    engine.setTimingTextures(()=>null,fps);
+    const expected=new Set<number>(),outputs:number[]=[];
+    for(let i=0;i<120;i++){
+      const position=.002+i/120+.003*Math.sin(i);
+      const tick=Math.floor(position*fps+1e-6);expected.add(tick);
+      encodeBinding.mockClear();
+      engine.renderAll({...frame(i/120,Math.floor(position*60),1,true),positionSeconds:position});
+      if(encodeBinding.mock.calls.some(call=>call[3]==='transition'))outputs.push(tick);
+    }
+    expect(outputs).toEqual([...expected]);
+  });
+
   test('caps PGM and previews at the 24 fps output cadence', () => {
     const { engine, encodeBinding } = scheduledEngine();
 

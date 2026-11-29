@@ -16,7 +16,7 @@ import {
 import type { DeckFrameHandleRef } from '$lib/engine/contracts';
 import { get } from 'svelte/store';
 import { timingActive, allowTimingClip, RIFE_RAMP_ONLY, clipTiming } from '$lib/stores/timing';
-import { prepareSlowMotionFile, preparedSlowMotionFile, slotPreparation, clearSlotPreparation, rampUsesRealtime, originalSlowMotionFile, fallbackSlowMotionFile } from '$lib/runtime/timing/preparation';
+import { prepareSlowMotionFile, preparedSlowMotionFile, slotPreparation, clearSlotPreparation, rampUsesRealtime, originalSlowMotionFile } from '$lib/runtime/timing/preparation';
 import { identifyInterpolation } from '$lib/runtime/timing/interpolation';
 import { PreparedSceneClips, type UpcomingSceneClip } from './PreparedSceneClips';
 
@@ -101,6 +101,17 @@ export class MediaRuntime {
     return sourceId;
   }
 
+  /** A scene can retain its published clip while superseding an unfinished recall. */
+  retainModuleClip(moduleId: string, source: File | string) {
+    const sourceId = this.resolveSourceId(moduleId);
+    const current = this.clipRegistry.get(sourceId);
+    if (!current || (current.file ?? current.url) !== source) return;
+    if (!this.queues.has(sourceId) && !get(slotPreparation)[sourceId]) return;
+    this.bumpGeneration(sourceId);
+    clearSlotPreparation(sourceId);
+    setClipReady(sourceId, current.name);
+  }
+
   registerModuleFileClip(moduleId: string, file: File): Promise<ClipRegistrationResult> {
     let sourceId: string;
     try {
@@ -145,31 +156,26 @@ export class MediaRuntime {
       const attachedGeneration=this.generations.get(sourceId);
       const result=await operation;
       if(this.generations.get(sourceId)===attachedGeneration){
-        if(result.status==='failed')return this.registerRealtimeFallback(sourceId,file,result.error);
+        if(result.status==='failed')return this.failInterpolationPreparation(sourceId,file,result.error);
         else clearSlotPreparation(sourceId);
       }
       return result;
     }catch(error){
       const message=error instanceof Error?error.message:String(error);
       if(this.isFresh(sourceId,generation)){
-        return this.registerRealtimeFallback(sourceId,file,message);
+        return this.failInterpolationPreparation(sourceId,file,message);
       }
       return {status:'failed',error:message,previous};
     }
   }
 
-  private async registerRealtimeFallback(sourceId:string,file:File,message:string){
-    // Pin this source to realtime until explicit retry, without letting a late
-    // fallback result overwrite a newer clip assignment or its error status.
-    const entry=get(slotPreparation)[sourceId],original=fallbackSlowMotionFile(file,message);
-    const operation=this.registerModuleFileClip(sourceId,original),generation=this.generations.get(sourceId);
-    const result=await operation;
-    if(this.generations.get(sourceId)===generation&&result.status!=='superseded'){
-      slotPreparation.update(s=>({...s,[sourceId]:{...entry,state:result.status==='success'?'realtime':'failed',name:file.name,original,stage:'realtime',completed:0,total:0,error:result.status==='failed'?`${message} · Realtime clip: ${result.error}`:message}}));
-    }
-    return result;
+  private async failInterpolationPreparation(sourceId:string,file:File,message:string){
+    // Requested interpolation is mandatory until the owner explicitly turns it off.
+    const entry=get(slotPreparation)[sourceId];
+    slotPreparation.update(s=>({...s,[sourceId]:{...entry,state:'failed',name:file.name,original:file,stage:'failed',completed:0,total:0,error:message}}));
+    setClipError(sourceId,message,file.name);
+    return {status:'failed' as const,error:message,previous:this.clipRegistry.get(sourceId)};
   }
-
   /** URL clips are supported for bundled/QA media; file URLs are always created by ClipRegistry. */
   registerModuleClip(
     moduleId: string,
@@ -318,6 +324,18 @@ export class MediaRuntime {
         this.clipRegistry.releaseReference(clip);
         this.clipRegistry.rollback(clip);
         return {status:'superseded',previous};
+      }
+      if(residentCommit&&get(timingActive)&&interpolationFactor>1){
+        // Interpolated Timing ramps already select resident GPU frames. Retire
+        // the outgoing HTML owner without allocating a redundant decoder.
+        const poolClip=this.poolClips.get(moduleId);
+        await this.pool.detach(moduleId);
+        this.poolClips.delete(moduleId);
+        if(poolClip)this.clipRegistry.releaseReference(poolClip);
+        this.clipRegistry.releaseReference(clip);
+        return this.isFresh(moduleId,generation)
+          ? {status:'success',clip,previous:residentCommit.previous}
+          : {status:'superseded',previous};
       }
       return await this.attachViaHtmlVideo(moduleId, generation, clip, previous, interpolationFactor,residentCommit);
     } catch (error) {

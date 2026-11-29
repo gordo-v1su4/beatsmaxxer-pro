@@ -15,13 +15,13 @@ test('explicit preset preserves the chosen vocal MIDI settings independently of 
   expect(get(timingSettings).preloadHeight).toBe(270);
 });
 
-test('legacy saved per-deck curves remain effective while new projects use global defaults',()=>{
+test('legacy saved per-deck curves remain effective while new projects use independent deck defaults',()=>{
   const clip=defaultClipTiming('top-0');clip.ramp.cycleBeats=8;clip.stutter.repeats=11;
   const legacy=parseTimingSettings(JSON.stringify({version:1,clips:{'top-0':clip}}));
   expect(legacy.scope).toBe('deck');
   expect(effectiveClipTiming(legacy,'top-0').ramp.cycleBeats).toBe(8);
   expect(effectiveClipTiming(legacy,'top-0').stutter.repeats).toBe(11);
-  expect(parseTimingSettings(null).scope).toBe('global');
+  expect(parseTimingSettings(null).scope).toBe('deck');
   expect(parseTimingSettings(JSON.stringify({...legacy,scope:'global'})).scope).toBe('global');
 });
 
@@ -31,7 +31,7 @@ test('an empty MIDI deck cannot take PGM ownership from usable Beat decks',()=>{
   settings.deckTriggers={'bottom-4':{...settings.trigger,source:'midi'}};
   expect(timingPgmFollowsTriggers(settings,['top-0','top-1'])).toBe(false);
   expect(timingPgmFollowsTriggers(settings,['top-0','bottom-4'])).toBe(true);
-  const disabled={...settings,clips:{...settings.clips,'bottom-4':{...defaultClipTiming('bottom-4'),effect:'off' as const}}};
+  const disabled={...settings,clips:{...settings.clips,'bottom-4':{...defaultClipTiming('bottom-4'),enabled:false}}};
   expect(timingPgmFollowsTriggers(disabled,['top-0','bottom-4'])).toBe(false);
   expect(timingPgmFollowsTriggers(settings,[])).toBe(false);
 });

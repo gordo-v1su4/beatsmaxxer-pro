@@ -21,8 +21,8 @@ export interface ModuleDefinition extends ModuleConfig {
 }
 
 /**
- * Live identities: 19. The M1 brief said 18 because camcorder (shader mode 16)
- * merged into VHS / CAM. There is no 20th module — extras live on the FX rail
+ * Live identities: 18. ANAMORPHIC remains readable for saved projects but is
+ * retired from the picker. Camcorder merged into VHS / CAM. Extras live on the FX rail
  * (`paletteSwapIdentities` in controlContracts) and swap into a default-rack slot.
  */
 const defs: ModuleDefinition[] = [
@@ -49,6 +49,7 @@ const defs: ModuleDefinition[] = [
     row: 'top',
     category: 'beat',
     shaderKey: 'speedramp',
+    midiControl: 'trigger',
     description: 'Bezier playback-rate curve',
     params: {
       len: 36, spdMin: 25, spdMax: 75,
@@ -145,6 +146,7 @@ const defs: ModuleDefinition[] = [
     category: 'camera',
     compact: true,
     shaderKey: 'focus',
+    midiControl: 'trigger',
     description: 'Rack focus pull',
     params: { amt: 35, pulse: 55, soft: 45, xeye: 0, mix: 100 }
   },
@@ -187,11 +189,11 @@ const defs: ModuleDefinition[] = [
     // freq = how often a pass fires (0 is off entirely), hold = how long one
     // lasts once it starts. See the firing-cycle note in effectLeak.
     params: {
-      type: 0, edge: 50, warmth: 34, drift: 35,
+      type: 1, edge: 60, warmth: 16, drift: 35,
       // blades 0-100 maps to a 5..9 blade iris; squeeze 0 is a round aperture
       // and 100 is a hard anamorphic stretch. Both are lens properties.
-      blades: 25, squeeze: 0,
-      freq: 45, hold: 30, audio: 40, mix: 55
+      blades: 100, squeeze: 90,
+      freq: 45, hold: 35, audio: 55, mix: 75
     }
   },
   {
@@ -259,7 +261,8 @@ const defs: ModuleDefinition[] = [
     category: 'camera',
     compact: true,
     shaderKey: 'prism',
-    description: 'Chromatic edge split',
+    midiControl: 'modulation',
+    description: 'Beat and trigger RGB split glitch',
     params: { split: 40, angle: 50, edge: 35, mix: 65 }
   },
   {
@@ -309,14 +312,14 @@ export const MODULE_CATALOG = new Map<string, ModuleDefinition>(
 
 // The showcase favours visible timing, lens and camera moves over finishing looks.
 export const DEFAULT_RACK_TOP = ['transition', 'speedramp', 'tapdelay', 'timesampler', 'leak', 'vhs'];
-export const DEFAULT_RACK_BOTTOM = ['punch', 'mirror', 'bulge', 'orbit', 'lens', 'focus'];
+export const DEFAULT_RACK_BOTTOM = ['punch', 'mirror', 'bulge', 'shake', 'prism', 'focus'];
 
 export function getModuleDef(id: string): ModuleDefinition | undefined {
   return MODULE_CATALOG.get(id);
 }
 
 export function listCatalog(): ModuleDefinition[] {
-  return [...MODULE_CATALOG.values()];
+  return [...MODULE_CATALOG.values()].filter(module => module.id !== 'anamorphic');
 }
 
 export function listByCategory(category: ModuleCategory): ModuleDefinition[] {

@@ -3,7 +3,7 @@ import { get } from 'svelte/store';
 import { arrangement, activeSectionIndex, resetArrangement } from '$lib/stores/arrangement';
 import { timingSettings, setTimingTrigger, effectiveTimingTrigger } from '$lib/stores/timing';
 import { setArrangementMode } from '$lib/arrangement/transportMode';
-import { captureTakeSection, captureRecalledTakeSection, applyTakeSection } from '$lib/arrangement/takeSnapshot';
+import { captureTakeSection, captureRecalledTakeSection, applyTakeSection, applyTakeAt } from '$lib/arrangement/takeSnapshot';
 import { beginArrangementRecording, endArrangementRecording } from '$lib/arrangement/recorder';
 import * as scenes from '$lib/arrangement/sectionScenes';
 import { viewMode, playbackWorkspace } from '$lib/stores/rackUi';
@@ -14,6 +14,20 @@ import { moduleTriggerSource } from '$lib/stores/midiTrigger';
 
 afterEach(()=>{setArrangementMode('live',0);viewMode.set('perform');resetArrangement();vi.restoreAllMocks();});
 describe('section take reproduction',()=>{
+  test('PLAY and seek retain the performed bank until its recorded delayed recall',()=>{
+    const previous=get(moduleParams);
+    try {
+    resetArrangement();playbackWorkspace.set('perform');
+    const base=get(arrangement)[0];
+    moduleParams.set({focus:{mix:12}});captureTakeSection(0,120);
+    const verse=get(arrangement)[0].deckSnapshot!;
+    arrangement.set([{...base,id:'verse',timeStartS:0,timeEndS:4,deckSnapshot:verse},
+      {...base,id:'chorus',timeStartS:4,timeEndS:8,deckSnapshot:{...verse,params:{focus:{mix:75}},recalledAtSeconds:4.5}}] as never);
+    applyTakeAt(4.2,120);expect(get(moduleParams).focus.mix).toBe(12);
+    applyTakeAt(4.5,120);expect(get(moduleParams).focus.mix).toBe(75);
+    applyTakeAt(4.1,120);expect(get(moduleParams).focus.mix).toBe(12);
+    } finally { moduleParams.set(previous); }
+  });
   test('Perform replays recorded effect settings and sources without inventing a FIRE, then restores the live settings',()=>{
     const previousParams=get(moduleParams),previousSources=get(moduleTriggerSource);
     try{
@@ -115,7 +129,10 @@ test.each(['landed','section changed','take changed','stopped'])('async section 
     if(change==='take changed')beginArrangementRecording(4);
     if(change==='stopped')endArrangementRecording(4.5);
     finish();await capture;
-    if(change==='landed')expect(get(arrangement)[1].deckSnapshot?.scene.slots['top-0']?.name).toBe('chorus.mp4');
+    if(change==='landed'){
+      expect(get(arrangement)[1].deckSnapshot?.scene.slots['top-0']?.name).toBe('chorus.mp4');
+      expect(get(arrangement)[1].deckSnapshot?.recalledAtSeconds).toBe(4.5);
+    }
     else expect(get(arrangement)[1].deckSnapshot).toBeUndefined();
   }finally{endArrangementRecording(5);videoLayers.set(previous);}
 });

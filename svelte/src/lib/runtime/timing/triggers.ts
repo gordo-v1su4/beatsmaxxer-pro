@@ -10,15 +10,17 @@ export const TRIGGER_SOURCES = [
   ['vocals-onsets','VOCAL ONSETS'], ['stem-onsets','STEM ONSETS'],
   ['vocals-activity','VOCAL PHRASE STARTS'], ['mix-loudness','RMS PEAKS'], ['continuous','CONTINUOUS']
 ] as const;
-export type TimingTriggerSource = typeof TRIGGER_SOURCES[number][0];
+export const TIMING_TRIGGER_SOURCES=[...TRIGGER_SOURCES,['midi-repeats','REPEATED NOTES'],['phrase-tails','PHRASE TAILS']] as const;
+export type TimingTriggerSource = typeof TIMING_TRIGGER_SOURCES[number][0];
 export interface TimingTriggerConfig {
   source: TimingTriggerSource; channel: string; everyBeats: number; rampChance: number;
   stutterChance: number; gapSeconds: number; threshold: number; seed: number;
   density?: number; repeatStyle?: 'fixed' | 'energy';
 }
 export const defaultTimingTrigger = (): TimingTriggerConfig => ({source:'beat',channel:'all',everyBeats:4,rampChance:40,stutterChance:100,density:100,repeatStyle:'energy',gapSeconds:.12,threshold:.45,seed:42});
-export interface TimingEvent { time: number; strength: number }
-export interface TimingChannel { name: string; events: TimingEvent[] }
+export interface TimingNote { time:number; note:number; velocity:number }
+export interface TimingEvent { time: number; strength: number; pattern?:{kind:'repetition'|'phrase-tail';end:number;onsets?:number[]} }
+export interface TimingChannel { name: string; events: TimingEvent[]; notes?:TimingNote[] }
 export interface TimingSignal { channels: TimingChannel[]; beats: readonly number[]; bpm: number; duration: number; label: string; missing?: string }
 export const PERFORMANCE_MIDI_CHANNEL = 'vocals-synth-bass';
 const PERFORMANCE_MIDI_PARTS = ['vocals', 'synth', 'bass'] as const;
@@ -38,6 +40,7 @@ export function performanceMidiChannel(channels: readonly TimingChannel[]): Timi
 export interface TimingBurst {
   at: number; end: number; blockedUntil: number; source: number; exitSource: number;
   repeats: number[]; triggerIndex: number; triggerAt?: number; phrase?: SamplerPhrase;
+  rampDuration?: number;
 }
 export interface TimingSchedule { bursts: TimingBurst[]; initialSource: number; config: ClipTiming; duration: number }
 
@@ -73,10 +76,11 @@ export function burstShape(rank: number, step: number): number[] {
 }
 
 /** Only eligible burst starts may take PGM; seed makes random cuts replayable. */
-export function programTimeline(schedules: readonly TimingBurst[][], order:'balanced'|'random'='balanced', seed=42) {
-  const bursts = schedules.flatMap((list, deck) => list.map(b => ({ at: b.at, end: b.end, deck })))
+export function programTimeline(schedules: readonly TimingBurst[][], order:'balanced'|'random'|'linear'='balanced', seed=42) {
+  const bursts = schedules.flatMap((list, deck) => list.map(b => ({ at: b.at, end: b.end, blockedUntil:b.blockedUntil, deck })))
     .sort((a, b) => a.at - b.at || a.deck - b.deck);
   const shown = schedules.map(() => -Infinity), out: { at: number; deck: number }[] = [];
+  const linearDecks=schedules.flatMap((list,deck)=>list.length?[deck]:[]);
   let busyUntil = -Infinity;
   let randomState=seed>>>0;
   for (let i = 0; i < bursts.length;) {
@@ -86,13 +90,22 @@ export function programTimeline(schedules: readonly TimingBurst[][], order:'bala
     i = j;
     if (candidates[0].at < busyUntil - 1e-9) continue;
     let b=candidates.reduce((best,c)=>shown[c.deck]<shown[best.deck]?c:best);
+    if(order==='linear'){
+      const previous=out.at(-1)?.deck??-1;
+      const next=linearDecks[(linearDecks.indexOf(previous)+1)%linearDecks.length];
+      const match=candidates.find(c=>c.deck===next);
+      // Wait for this deck's next real gesture start. Selecting any earlier
+      // candidate can permanently starve beat-launched sampler phrases.
+      if(!match)continue;
+      b=match;
+    }
     if(order==='random'){
       const different=candidates.filter(c=>c.deck!==out.at(-1)?.deck);
       const eligible=different.length?different:candidates;
       randomState=(Math.imul(randomState,1664525)+1013904223)>>>0;
       b=eligible[Math.floor(randomState/4294967296*eligible.length)];
     }
-    out.push({ at: b.at, deck: b.deck }); shown[b.deck] = b.at; busyUntil = b.end;
+    out.push({ at: b.at, deck: b.deck }); shown[b.deck] = b.at; busyUntil = Math.max(b.end,b.blockedUntil);
   }
   return out;
 }
@@ -101,12 +114,12 @@ export function programTimeline(schedules: readonly TimingBurst[][], order:'bala
 export function buildTimingSchedule(config: ClipTiming, trigger: TimingTriggerConfig, signal: TimingSignal, slot: number, duration: number): TimingSchedule {
   const initialSource=slot*duration/RACK_SLOT_COUNT;
   const schedule:TimingSchedule={bursts:[],initialSource,config,duration};
-  if(config.effect==='off'||signal.missing)return schedule;
+  if(config.enabled===false||signal.missing)return schedule;
   const grid=new BeatGrid(signal.beats,signal.bpm);
   const timeAtBeat=(beat:number)=>beatTime(grid.beats,signal.bpm,beat);
   if(config.effect==='timesampler' && trigger.source==='continuous')return schedule;
   const channel=trigger.channel==='all'?signal.channels[slot%Math.max(1,signal.channels.length)]:signal.channels.find(c=>c.name===trigger.channel);
-  const events=trigger.source==='beat'
+  const events:TimingEvent[]=trigger.source==='beat'
     ? Array.from({length:Math.min(200000,Math.ceil(grid.sample(signal.duration).beatPosition/trigger.everyBeats)+1)},(_,i)=>({time:beatTime(signal.beats,signal.bpm,i*trigger.everyBeats),strength:1}))
     : channel?.events??[];
   let randomState=(trigger.seed+slot*997)>>>0;
@@ -120,12 +133,26 @@ export function buildTimingSchedule(config: ClipTiming, trigger: TimingTriggerCo
   const restart=config.effect==='timesampler'&&config.sampler.behavior!=='continuous'&&config.sampler.retrigger==='restart';
   for(const [index,event] of events.entries()){
     if(event.time<0||event.time>signal.duration||event.strength<=0||event.strength<floor||event.strength<trigger.threshold)continue;
-    if(last&&event.time<last.blockedUntil-1e-8&&(!restart||event.time>=last.end-1e-8))continue;
+    if(config.effect==='ramp'&&last&&event.time<=last.at+1e-8)continue;
+    if(config.effect==='ramp'&&config.ramp.retrigger==='finish'&&last&&event.time<last.blockedUntil-1e-8)continue;
+    if(last&&event.time<last.blockedUntil-1e-8&&config.effect!=='ramp'&&(!restart||event.time>=last.end-1e-8))continue;
+    if(config.effect==='ramp'&&last&&event.time<last.at+trigger.gapSeconds-1e-8)continue;
     // Match the R&D LCG sequence for ramps; 100% stutter consumes its first draw for the slice.
     if(chance<=0 || (chance<1 && random()>chance))continue;
     const at=event.time;
-    const source=last?last.exitSource+at-last.end:initialSource+at;
+    const source=config.effect==='ramp'?sampleTimingSchedule(schedule,at).sourceTimelineSeconds:
+      last?last.exitSource+at-last.end:initialSource+at;
+    if(config.effect==='ramp'&&last&&at<last.end){last.end=at;last.exitSource=source;last.blockedUntil=at;}
     const startBeat=grid.sample(at).beatPosition;
+    if(config.effect==='stutter'&&event.pattern?.kind==='repetition'&&event.pattern.onsets?.length){
+      const end=event.pattern.end,repeats=[...event.pattern.onsets,end];
+      last={at,end,blockedUntil:end+trigger.gapSeconds,source,exitSource:config.stutter.mode==='hold'?source:source+end-repeats[repeats.length-2],repeats,triggerIndex:index};
+      schedule.bursts.push(last);continue;
+    }
+    if(config.effect==='off'){
+      last={at,end:at,blockedUntil:at+trigger.gapSeconds,source,exitSource:source,repeats:[],triggerIndex:index};
+      schedule.bursts.push(last);continue;
+    }
     if(config.effect==='timesampler'){
       if(config.sampler.behavior!=='continuous'){
         const launch=Math.ceil((startBeat-1e-8)/config.sampler.launchBeats)*config.sampler.launchBeats;
@@ -162,13 +189,14 @@ export function buildTimingSchedule(config: ClipTiming, trigger: TimingTriggerCo
     const choices=config.ramp.cycleChoices?.filter(n=>Number.isFinite(n)&&n>=.125&&n<=32);
     const cycleBeats=config.effect==='ramp'&&config.ramp.cycleMode==='random'
       ? (choices?.length?choices:[1,2,4,8])[Math.floor(random()*(choices?.length||4))] : config.ramp.cycleBeats;
-    const end=config.effect==='ramp'?at+cycleBeats*60/signal.bpm:dynamic
+    const end=config.effect==='ramp'?(event.pattern?.kind==='phrase-tail'?event.pattern.end:at+cycleBeats*60/signal.bpm):dynamic
       ? repeats.at(-1)!+(repeats.length>1?repeats.at(-1)!-repeats.at(-2)!:.5*60/signal.bpm):repeats.at(-1)!;
     if(config.effect==='stutter'&&dynamic)repeats.push(end);
     const anchor=config.effect==='stutter'&&config.stutter.mode==='jump'?Math.floor(random()*config.stutter.slices)*duration/config.stutter.slices:source;
     const exitSource=config.effect==='ramp'?anchor+rampArea*(end-at):
       config.stutter.mode==='hold'?anchor:anchor+end-repeats[repeats.length-2];
-    last={at,end,blockedUntil:end+trigger.gapSeconds+(1-density)*2*60/signal.bpm,source:anchor,exitSource,repeats,triggerIndex:index};
+    last={at,end,blockedUntil:end+trigger.gapSeconds,source:anchor,exitSource,repeats,triggerIndex:index};
+    if(config.effect==='ramp'){last.rampDuration=end-at;last.blockedUntil=end+trigger.gapSeconds;}
     schedule.bursts.push(last);
   }
   return schedule;
@@ -187,8 +215,10 @@ export function sampleTimingSchedule(schedule: TimingSchedule, time: number) {
     if(time<burst.end){
       state='burst';phase=(time-burst.at)/(burst.end-burst.at);
       if(config.effect==='ramp'){
+        const period=burst.rampDuration??burst.end-burst.at;
+        phase=(time-burst.at)/period;
         rate=evaluateRamp(config.ramp,phase);
-        target=burst.source+integratedRamp(config.ramp,phase)*(burst.end-burst.at);
+        target=burst.source+integratedRamp(config.ramp,phase)*period;
       }else if(config.effect==='stutter'){
         let r=0;while(r<burst.repeats.length-2&&burst.repeats[r+1]<=time+1e-9)r++;
         target=burst.source+(config.stutter.mode==='hold'?0:time-burst.repeats[r]);

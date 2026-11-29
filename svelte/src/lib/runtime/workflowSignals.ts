@@ -1,7 +1,7 @@
 import { get } from 'svelte/store';
 import { audioEngine } from '$lib/audio';
 import { timingInput, type TimingInput } from '$lib/stores/timingSignals';
-import { midiChannels, activeChannelId, restoreMidiChannels, type MidiChannel } from '$lib/stores/midiChannels';
+import { midiChannels, activeChannelId, pgmMidiChannelIds, restoreMidiChannels, type MidiChannel } from '$lib/stores/midiChannels';
 import { midiLayers, type MidiLayer } from '$lib/stores/rack';
 import { midiUiOpen } from '$lib/stores/rackUi';
 import { triggerSource, triggerMidiModule } from '$lib/stores/triggerLane';
@@ -13,6 +13,7 @@ interface WorkflowSignals {
   rhythm: { bpm: number; beats: number[]; onsets: number[]; duration: number; keyIndex: number } | null;
   channels: MidiChannel[];
   activeChannel: string | null;
+  pgmMidiChannels?: string[];
   layers: Record<string, MidiLayer | null>;
   uiOpen: boolean;
   source: 'audio' | 'midi';
@@ -28,7 +29,7 @@ export function captureWorkflowSignals(): WorkflowSignals {
   return {
     version: 1, timing: input?.generation === audioEngine.getUploadedTrackLoadGeneration() ? timing as WorkflowSignals['timing'] : null,
     rhythm: beats.length >= 2 && state.duration > 0 ? { bpm: audioEngine.getAnalysisBpm(), beats, onsets: [...audioEngine.getAnalysisOnsets()], duration: state.duration, keyIndex: sound.analysisKeyIndex } : null,
-    channels: get(midiChannels), activeChannel: get(activeChannelId), layers: get(midiLayers), uiOpen: get(midiUiOpen),
+    channels: get(midiChannels), activeChannel: get(activeChannelId), pgmMidiChannels: get(pgmMidiChannelIds), layers: get(midiLayers), uiOpen: get(midiUiOpen),
     source: get(triggerSource), midiModule: get(triggerMidiModule),
     audio: { volume: sound.volume, tempo: sound.tempo, pitchSemitones: sound.pitchSemitones, keySemitones: sound.keySemitones },
   };
@@ -49,14 +50,16 @@ export function parseWorkflowSignals(raw: unknown): WorkflowSignals | undefined 
     || (data.midiModule !== null && (!text(data.midiModule) || !getModuleDef(data.midiModule)))) fail();
   if (!Array.isArray(data.channels) || data.channels.length > 64 || data.channels.some(channel => !record(channel) || !text(channel.id) || !text(channel.name) || !times(channel.onsets) || !number(channel.duration) || !number(channel.firstOnset) || !number(channel.noteCount) || typeof channel.color !== 'string' || !/^#[a-f\d]{3,8}$/i.test(channel.color) || (channel.notes !== undefined && !notes(channel.notes)))) fail();
   if (new Set(data.channels.map(channel => channel.id)).size !== data.channels.length || (data.activeChannel !== null && !data.channels.some(channel => channel.id === data.activeChannel))) fail();
+  if (data.pgmMidiChannels !== undefined && (!Array.isArray(data.pgmMidiChannels) || data.pgmMidiChannels.length > data.channels.length || new Set(data.pgmMidiChannels).size !== data.pgmMidiChannels.length || data.pgmMidiChannels.some(id => !data.channels.some(channel => channel.id === id)))) fail();
   if (!record(data.layers) || Object.keys(data.layers).length > 100 || Object.entries(data.layers).some(([id, value]) => !getModuleDef(id) || (value !== null && !layer(value)))) fail();
   const rhythm = data.rhythm;
   if (rhythm !== null && (!record(rhythm) || !number(rhythm.bpm, 1, 1000) || !number(rhythm.duration, .001) || !times(rhythm.beats) || rhythm.beats.length < 2 || rhythm.beats.some((beat, i) => i > 0 && beat <= rhythm.beats[i - 1]) || !times(rhythm.onsets) || !number(rhythm.keyIndex, 0, 11) || !Number.isInteger(rhythm.keyIndex))) fail();
   const input = data.timing;
   if (input !== null) {
     if (!record(input) || !text(input.name) || !number(input.bpm, .001) || !number(input.duration, .001) || !times(input.beats) || (input.sourceSha256 !== undefined && !/^[a-f\d]{64}$/i.test(input.sourceSha256))
-      || !Array.isArray(input.midi) || input.midi.length > 64 || input.midi.some(channel => !record(channel) || !text(channel.name) || !events(channel.events))
-      || !record(input.features) || Object.keys(input.features).length > 128 || Object.values(input.features).some(feature => !record(feature) || !(['onsets', 'activity', 'loudness'] as const).every(key => events(feature[key])))) fail();
+      || !Array.isArray(input.midi) || input.midi.length > 64 || input.midi.some(channel => !record(channel) || !text(channel.name) || !events(channel.events) || (channel.notes!==undefined&&!notes(channel.notes)))
+      || !record(input.features) || Object.keys(input.features).length > 128 || Object.values(input.features).some(feature => !record(feature) || !(['onsets', 'activity', 'loudness'] as const).every(key => events(feature[key]))
+        || (feature.envelope!==undefined&&(!record(feature.envelope)||!number(feature.envelope.intervalSeconds,.00001,10)||!Array.isArray(feature.envelope.values)||feature.envelope.values.length>1000000||!feature.envelope.values.every(v=>number(v,0)))))) fail();
   }
   const audio = data.audio;
   if (!record(audio) || !number(audio.volume, 0, 1) || !number(audio.tempo, .5, 2) || !number(audio.pitchSemitones, -12, 12) || !Number.isInteger(audio.pitchSemitones) || !number(audio.keySemitones, -12, 12) || !Number.isInteger(audio.keySemitones)) fail();
@@ -68,6 +71,8 @@ export function restoreWorkflowSignals(data: WorkflowSignals) {
   if (data.rhythm) audioEngine.applyPreparedRhythm(data.rhythm);
   timingInput.set(data.timing ? { ...structuredClone(data.timing), generation: audioEngine.getUploadedTrackLoadGeneration() } : null);
   restoreMidiChannels(structuredClone(data.channels), data.activeChannel);
+  // Older files used the active channel for Program; an explicit empty selection stays empty.
+  pgmMidiChannelIds.set(data.pgmMidiChannels ? [...data.pgmMidiChannels] : data.activeChannel ? [data.activeChannel] : []);
   midiLayers.set(structuredClone(data.layers)); midiUiOpen.set(data.uiOpen);
   triggerSource.set(data.source); triggerMidiModule.set(data.midiModule);
   audioEngine.setTempo(data.audio.tempo); audioEngine.setPitch(data.audio.pitchSemitones); audioEngine.setVolume(data.audio.volume);

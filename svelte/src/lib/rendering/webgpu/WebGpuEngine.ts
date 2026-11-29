@@ -47,6 +47,8 @@ export interface ModuleRenderParams {
    * decay sharpness. See the beatPulse note in moduleFx.wgsl.ts.
    */
   triggerAge?: number;
+  /** Captured strength of the accepted musical action; busy notes cannot change it. */
+  triggerStrength?: number;
   /** Rack groove from the PGM rail: 0 straight, 1 swing, 2 dotted. */
   feel?: number;
 }
@@ -868,10 +870,10 @@ export class WebGpuEngine {
     // can change on every display frame, so they wait for the output cadence.
     // An explicit PGM cut clears its schedule and is handled above.
     if (!frame.playing && stateKey !== state.lastStateKey) return 'none';
-    // Owned Perform frames are selected on the audible song clock. The audio
+    // Perform and Timing frames are selected on the audible song clock. The audio
     // processing clock can jitter relative to it, so a separate deadline can
     // otherwise render the same source sample twice and skip the next one.
-    if (frame.playing && this.ownedVideoFrames && !this.timingTextures) {
+    if (frame.playing && (this.ownedVideoFrames || this.timingTextures)) {
       return state.lastOutputFrame === this.outputFrameKey(frame) ? 'cadence' : 'none';
     }
     const contextTimeSeconds = frame.contextTimeSeconds ?? frame.positionSeconds ?? 0;
@@ -1017,6 +1019,7 @@ export class WebGpuEngine {
     data[34] = this.frameCtx.onsetAmp ?? 0;
     data[35] = this.frameCtx.bassNorm ?? 0;
     data[36] = this.frameCtx.highAmp ?? 0;
+    data[37] = rp.triggerStrength ?? 1;
     if (timeline) writeTimelineUniformData(data, timeline);
 
     let shaderHasVideo = hasVideo;
@@ -1186,11 +1189,13 @@ export class WebGpuEngine {
       sourceFrameId:ownedFrame?.frameId??null,
       sourceFramePts:ownedFrame?.pts??cachedLoopSeamPts,
       source: video?.currentSrc || video?.src || null,
-      dimensions: video ? `${video.videoWidth}x${video.videoHeight}` : null,
+      dimensions: ownedFrame ? `${ownedFrame.width}x${ownedFrame.height}`
+        : video ? `${video.videoWidth}x${video.videoHeight}` : null,
       frameId: timeline?.frameId ?? null,
       videoSize: video ? `${video.videoWidth}x${video.videoHeight}` : null,
       feedback: `${binding.feedback.width}x${binding.feedback.height}`,
       mix: data[6],
+      rhythm: { beat: data[0], beatPhase: data[1], playing: data[3], triggerAge: data[30], triggerStrength: data[37] },
       timelineFrameId: timeline?.frameId ?? null,
       timelineGeneration: timeline?.generation ?? null,
       fixedStepIndex: timeline?.fixedStepIndex ?? null,
@@ -1294,10 +1299,11 @@ export class WebGpuEngine {
   }
 
   private encodeTimingBinding(encoder: GPUCommandEncoder, binding: CanvasBinding, sourceId: string) {
-    const selected = this.timingTextures?.(sourceId) ?? null;
+    const disabled=this.timingTextures?.isDisabled?.(sourceId)===true;
+    const selected = disabled?null:this.timingTextures?.(sourceId) ?? null;
     // Until a clip's frame bank has decoded (one clip at a time, seconds each),
     // show its plain video frame rather than an empty tile.
-    const fallbackView = selected ? null : this.timingFallbackView(sourceId);
+    const fallbackView = disabled||selected ? null : this.timingFallbackView(sourceId);
     const view = selected?.view ?? fallbackView;
     const frame = this.frameCtx.timeline;
     if (binding.bindingId === 'pgm') this.pgmOutputView = view;
@@ -1457,7 +1463,7 @@ function sameRenderParams(a: ModuleRenderParams, b: ModuleRenderParams) {
   return a.mix === b.mix && a.p0 === b.p0 && a.p1 === b.p1 && a.p2 === b.p2 &&
     a.p3 === b.p3 && a.accent === b.accent && a.aux1 === b.aux1 && a.aux2 === b.aux2 &&
     a.aux3 === b.aux3 && a.aux4 === b.aux4 &&
-    a.triggerAge === b.triggerAge && a.feel === b.feel;
+    a.triggerAge === b.triggerAge && a.triggerStrength === b.triggerStrength && a.feel === b.feel;
 }
 
 function createIdleBindGroup(

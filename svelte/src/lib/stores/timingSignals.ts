@@ -6,11 +6,12 @@ import { midiChannels } from './midiChannels';
 import { PERFORMANCE_MIDI_CHANNEL, performanceMidiChannel, type TimingChannel, type TimingEvent, type TimingSignal, type TimingTriggerConfig } from '$lib/runtime/timing/triggers';
 import { normalizeStructureAnalysis } from '$lib/audio/structureNormalize';
 import { applyStructureToArrangement, arrangementStructureStatus } from '$lib/stores/arrangement';
+import { detectRepeatedNotes, detectPhraseTails, type StemEnvelope } from '$lib/runtime/timing/musicalEvents';
 
 type Feature = 'onsets'|'activity'|'loudness';
 export interface TimingInput {
   generation:number; name:string; sourceSha256?:string; bpm:number; beats:number[]; duration:number;
-  midi:TimingChannel[]; features:Record<string,Record<Feature,TimingEvent[]>>;
+  midi:TimingChannel[]; features:Record<string,Record<Feature,TimingEvent[]>&{envelope?:StemEnvelope}>;
 }
 export const timingInput=writable<TimingInput|null>(null);
 export const timingSignalStatus=writable<{label:string;missing?:string;channels:string[]}>({label:'BEAT GRID',channels:[]});
@@ -36,9 +37,12 @@ export async function loadTimingBundle(analysis:unknown,midi:unknown,song:File){
   const features:TimingInput['features']={};
   for(const [name,raw] of Object.entries(a.features??{})){
     const f=raw as Record<string,unknown>;
-    features[name]={onsets:events(f.onsets),activity:events(f.activity),loudness:events(f.loudness)};
+    const rawEnvelope=f.envelope as StemEnvelope|undefined;
+    const envelope=rawEnvelope&&rawEnvelope.intervalSeconds>0&&Array.isArray(rawEnvelope.values)&&rawEnvelope.values.every(Number.isFinite)
+      ?{intervalSeconds:rawEnvelope.intervalSeconds,values:[...rawEnvelope.values]}:undefined;
+    features[name]={onsets:events(f.onsets),activity:events(f.activity),loudness:events(f.loudness),envelope};
   }
-  const channels:TimingChannel[]=(m?.stems??[]).map((s:any)=>({name:String(s.name),events:events(s.notes?.map((n:any)=>({time:n.time,strength:n.velocity/127 * midiEnvelopeEnergy(a.features?.[s.name]?.envelope,n.time)})))}));
+  const channels:TimingChannel[]=(m?.stems??[]).map((s:any)=>({name:String(s.name),notes:(s.notes??[]).filter((n:any)=>Number.isFinite(n.time)&&Number.isInteger(n.note)&&n.note>=0&&n.note<=127&&n.velocity>0&&n.velocity<=127).map((n:any)=>({time:n.time,note:n.note,velocity:n.velocity})),events:events(s.notes?.map((n:any)=>({time:n.time,strength:n.velocity/127 * midiEnvelopeEnergy(a.features?.[s.name]?.envelope,n.time)})))}));
   await audioEngine.loadAudioFile(song,{hostedAnalysis:false});
   audioEngine.applyPreparedRhythm({bpm:a.bpm,beats:a.beats,duration:a.duration,onsets:features.mix?.onsets.map(e=>e.time)??[]});
   if(a.structure){
@@ -75,7 +79,7 @@ export async function importTimingFiles(files:File[]){
   const midis=files.filter(f=>/\.midi?$/i.test(f.name));
   if(!midis.length)throw new Error('Select MIDI files, or saved analysis JSON plus its song.');
   const generation=audioEngine.getUploadedTrackLoadGeneration(), state=audioEngine.getState();
-  const channels:TimingChannel[]=await Promise.all(midis.map(async file=>{const data=parseMidi(await file.arrayBuffer());return {name:file.name,events:events(data.notes.map(n=>({time:n.time,strength:n.velocity/127})))};}));
+  const channels:TimingChannel[]=await Promise.all(midis.map(async file=>{const data=parseMidi(await file.arrayBuffer());return {name:file.name,notes:data.notes,events:events(data.notes.map(n=>({time:n.time,strength:n.velocity/127})))};}));
   if(generation!==audioEngine.getUploadedTrackLoadGeneration())throw new Error('Song changed during import. Import the MIDI again.');
   if(!channels.some(c=>c.events.length))throw new Error('No note-on events in the selected MIDI.');
   const existing=get(timingInput);
@@ -90,19 +94,27 @@ export function resolveTimingSignal(trigger:TimingTriggerConfig,sourceBpm:number
   const signal:TimingSignal={channels:[],beats:data?.beats??get(analysisBeatGrid),bpm:data?.bpm??sourceBpm,duration:Math.max(state.duration||horizon,1),label:data?.name??state.trackName??'BEAT GRID'};
   if(trigger.source==='pgm'){signal.label='PGM SOURCE · EFFECTS START WHEN A DECK TAKES PGM';return signal;}
   if(trigger.source==='continuous'||trigger.source==='beat')return signal;
-  if(trigger.source==='midi'){
-    signal.channels=data?.midi.length?data.midi:get(midiChannels).map(c=>({name:c.name,events:c.notes?c.notes.map(n=>({time:n.time,strength:n.velocity/127})):c.onsets.map(time=>({time,strength:1}))}));
+  if(trigger.source==='midi'||trigger.source==='midi-repeats'){
+    signal.channels=data?.midi.length?data.midi:get(midiChannels).map(c=>({name:c.name,notes:c.notes,events:c.notes?c.notes.map(n=>({time:n.time,strength:n.velocity/127})):c.onsets.map(time=>({time,strength:1}))}));
+    if(trigger.source==='midi-repeats'){
+      signal.channels=signal.channels.map(c=>({...c,events:detectRepeatedNotes(c.notes??get(midiChannels).find(m=>m.name.toLowerCase()===c.name.toLowerCase())?.notes??[],signal.beats,signal.bpm)}));
+      signal.label+=' · DETECTED REPEATED-NOTE RUNS';
+    }
     if(trigger.channel===PERFORMANCE_MIDI_CHANNEL){
       const combined=performanceMidiChannel(signal.channels);
       if(combined)signal.channels=[...signal.channels,combined];
     }
+  }else if(trigger.source==='phrase-tails'){
+    signal.channels=Object.entries(data?.features??{}).filter(([name])=>name!=='mix').map(([name,f])=>({name,events:detectPhraseTails(f.envelope,signal.beats,signal.bpm)}));
+    signal.label+=' · STEM PHRASE TAILS (OFFLINE LOOK-AHEAD)';
+    if(!signal.channels.some(c=>c.events.length))signal.missing='NO PHRASE TAIL DATA · LOAD MATCHING STEM ENVELOPES';
   }else{
     const feature:Feature=trigger.source.endsWith('activity')?'activity':trigger.source.endsWith('loudness')?'loudness':'onsets';
     const names=trigger.source==='stem-onsets'?Object.keys(data?.features??{}).filter(n=>n!=='mix'):[trigger.source.startsWith('vocals')?'vocals':'mix'];
     signal.channels=names.map(name=>({name,events:data?.features[name]?.[feature]??[]}));
     if(trigger.source==='mix-onsets'&&!signal.channels.some(c=>c.events.length))signal.channels=[{name:'mix',events:get(analysisOnsets).map(time=>({time,strength:1}))}];
   }
-  if(!signal.channels.some(c=>c.events.length))signal.missing='NO MATCHING DATA · IMPORT MIDI OR ANALYSIS + SONG';
+  if(!signal.channels.some(c=>c.events.length))signal.missing??='NO MATCHING DATA · IMPORT MIDI OR ANALYSIS + SONG';
   else if(trigger.channel!=='all'&&!signal.channels.some(c=>c.name===trigger.channel))signal.missing='SELECT AN AVAILABLE CHANNEL';
   return signal;
 }

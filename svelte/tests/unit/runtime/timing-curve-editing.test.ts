@@ -1,5 +1,16 @@
 import { expect, test } from 'vitest';
 import { constrainPointX, defaultClipTiming, evaluateRamp, integratedRamp, snapPosition, snapRate, type RampConfig } from '$lib/runtime/timing/envelope';
+import { RACK_SLOT_IDS } from '$lib/modules/rackSlots';
+import { effectiveClipTiming, parseTimingSettings } from '$lib/stores/timing';
+
+test('each new retime node has an independent different curve with visible slow motion',()=>{
+  const settings=parseTimingSettings(null),curves=RACK_SLOT_IDS.map(slot=>effectiveClipTiming(settings,slot).ramp);
+  expect(settings.scope).toBe('deck');
+  expect(new Set(curves.map(curve=>JSON.stringify(curve))).size).toBe(RACK_SLOT_IDS.length);
+  for(const curve of curves){expect(evaluateRamp(curve,0)).toBeLessThan(1);expect(evaluateRamp(curve,1)).toBeLessThan(1);}
+  expect(evaluateRamp(curves[0],0)).toBe(.25);
+  expect(curves[0].points).not.toBe(curves[1].points);
+});
 
 const ramp: RampConfig = { cycleBeats: 4, shape: 'smooth', points: [
   { id: 'a', x: 0, y: 0, tension: 0 }, { id: 'b', x: .3, y: .2, tension: 0 },

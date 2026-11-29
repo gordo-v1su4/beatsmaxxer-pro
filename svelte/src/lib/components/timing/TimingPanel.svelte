@@ -1,6 +1,8 @@
 <script lang="ts">
   import { slotIndexForId } from '$lib/modules/rackSlots';
-  import { slotPreparation, retrySlotPreparation } from '$lib/runtime/timing/preparation';
+  import { slotPreparation, scenePreparation, retrySlotPreparation } from '$lib/runtime/timing/preparation';
+  import { setupMusicalTiming, setupMusicalTimingMix, setupPatternFollowingTiming } from '$lib/runtime/timing/musicalSetup';
+  import { transportDisplay } from '$lib/stores/transportDisplay';
   import TimingCurve from './TimingCurve.svelte';
   import { arrangementMode } from '$lib/arrangement/transportMode';
   import StutterGrid from './StutterGrid.svelte';
@@ -11,18 +13,29 @@
   import TimingTriggers from './TimingTriggers.svelte';
   import TimingEventStrip from './TimingEventStrip.svelte';
   import { rampRange,scaleRampRange,rampPreset,RAMP_PRESET_NAMES,RAMP_PREVIEW_PATHS } from '$lib/runtime/timing/rampPresets';
-  import { effectiveClipTiming, setTimingScope, timingSettings, selectedTimingSlot, timingEditorCollapsed, timingEditorTab, timingLive, timingStatus, timingClipRestrictions, setClipTiming } from '$lib/stores/timing';
+  import { effectiveClipTiming, effectiveTimingTrigger, timingSchedules, setTimingScope, timingSettings, selectedTimingSlot, timingEditorCollapsed, timingEditorTab, timingLive, timingStatus, timingClipRestrictions, setClipTiming } from '$lib/stores/timing';
   import { pgmSource } from '$lib/stores/pgm';
   import { currentRackSlotForModule, videoLayers } from '$lib/stores/rack';
   import { defaultClipTiming, type ClipTiming, type Snap, type CurveShape } from '$lib/runtime/timing/envelope';
   import { timingRuntime } from '$lib/runtime/timing/TimingRuntime';
   import { undoTiming, redoTiming } from '$lib/stores/timing';
-  import { TIMING_BUDGET_OPTIONS, timingCacheCapacity, timingSceneFallbacks } from '$lib/stores/timing';
+  import { TIMING_BUDGET_OPTIONS, timingCacheCapacity, timingSceneErrors } from '$lib/stores/timing';
   import { timingEffectAccent } from './presentation';
   import TimingFooter from './TimingFooter.svelte';
   import { saveTimingPreset,loadTimingPreset,timingPresetStatus } from '$lib/stores/timing';
   const config=$derived(effectiveClipTiming($timingSettings,$selectedTimingSlot));
+  const trigger=$derived(effectiveTimingTrigger($timingSettings,$selectedTimingSlot));
+  const followsNotes=$derived(trigger.source==='midi-repeats');
+  const followsTail=$derived(trigger.source==='phrase-tails');
   const live=$derived($timingLive[$selectedTimingSlot]);
+  const detectedGrid=$derived.by(()=>{
+    if(!followsNotes)return undefined;
+    const bursts=$timingSchedules[$selectedTimingSlot]??[];
+    const burst=bursts.find(b=>b.at===live?.triggerTime)??bursts[0];
+    if(!burst)return undefined;
+    const secondsPerBeat=60/Math.max(1,$transportDisplay.bpm);
+    return {beats:(burst.end-burst.at)/secondsPerBeat,starts:burst.repeats.slice(0,-1).map(t=>(t-burst.at)/secondsPerBeat)};
+  });
   const status=$derived($timingStatus[$selectedTimingSlot]);
   const range=$derived(rampRange(config.ramp));
   const number=$derived(slotIndexForId($selectedTimingSlot)??0);
@@ -33,6 +46,14 @@
   const suggestedBudget=$derived(TIMING_BUDGET_OPTIONS.find(gb=>gb>=requiredGiB));
   const lowerPreload=$derived($timingSettings.preloadHeight===0 || $timingSettings.preloadHeight>360 ? 360 : $timingSettings.preloadHeight>270 ? 270 : null);
   let followOnAir=$state(false);
+  let retrying=$state(false);
+  const preparationFailed=$derived(Object.values($slotPreparation).some(p=>p.state==='failed')||Object.keys($timingSceneErrors).length>0);
+  async function retryAll(){
+    if(retrying)return;retrying=true;
+    try{await Promise.all([timingRuntime.retryScenes(),...Object.entries($slotPreparation).filter(([,p])=>p.state==='failed').map(async([slot,p])=>{
+      try{await retrySlotPreparation(slot,p);}catch(error){slotPreparation.update(s=>({...s,[slot]:{...p,error:String(error)}}));}
+    })]);}finally{retrying=false;}
+  }
   $effect(()=>{
     if(followOnAir){
       const slot=currentRackSlotForModule($pgmSource);
@@ -64,20 +85,30 @@
 </script>
 
 <svelte:window onkeydown={shortcut}/>
+<section class="timing-panel" class:is-collapsed={$timingEditorCollapsed} aria-label="Timing editor" style:--timing-accent={timingEffectAccent($timingEditorTab)}>
+{#if preparationFailed}<div class="processing-notice" role="alert"><span>Playback waits for clip preparation</span><button disabled={retrying} onclick={retryAll}>{retrying?'RETRYING…':'RETRY ALL PREPARATION'}</button></div>{/if}
 {#each Object.entries($slotPreparation) as [slot,preparing] (slot)}
   <div class="processing-notice" role="status">
     <span>{preparing.name} · {preparing.state==='realtime'?'REALTIME · GPU PROCESSING FAILED':preparing.state==='failed'?'PROCESSING FAILED':preparing.stage.replaceAll('-',' ').toUpperCase()}{preparing.total>0?` · ${preparing.completed} / ${preparing.total}`:''} · {preparing.state==='realtime'?'Playing original clip':'Playback waits for preparation'}</span>
-    {#if preparing.error}<span>{preparing.error}</span><button onclick={()=>void retrySlotPreparation(slot,preparing).catch(error=>slotPreparation.update(s=>({...s,[slot]:{...preparing,error:String(error)}})))}>RETRY GPU PROCESSING</button>{/if}
+    {#if preparing.error}<span>{preparing.error}</span>{/if}
   </div>
 {/each}
-{#each Object.entries($timingSceneFallbacks) as [name,error] (name)}
-  <div class="processing-notice" role="status"><span>{name} · REALTIME · {error}</span><button onclick={()=>void timingRuntime.retryScenes()}>RETRY SECTION INTERPOLATION</button></div>
+{#each Object.entries($scenePreparation).filter(([,p])=>!p.error) as [name,preparing] (name)}
+  <div class="processing-notice" role="status">
+    <span>SECTION · {name} · {preparing.error?'PROCESSING FAILED':preparing.stage.replaceAll('-',' ').toUpperCase()} · Playback waits for all sections</span>
+    {#if !preparing.error && preparing.total>0}<progress value={preparing.completed} max={preparing.total} aria-label={`Section ${name} preparation progress`}></progress><span>{preparing.completed} / {preparing.total}</span>{/if}
+  </div>
 {/each}
-<section class="timing-panel" class:is-collapsed={$timingEditorCollapsed} aria-label="Timing editor" style:--timing-accent={timingEffectAccent($timingEditorTab)}>
+{#each Object.entries($timingSceneErrors) as [name,error] (name)}
+  <div class="processing-notice" role="alert"><span>SECTION · {name} · BLOCKED · {error}</span></div>
+{/each}
   <fieldset disabled={$arrangementMode!=='live'} style="border:0;padding:0;margin:0;min-width:0">
   <header>
     <button class="timing-collapse" onclick={()=>timingEditorCollapsed.update(v=>!v)} aria-expanded={!$timingEditorCollapsed} aria-label="Toggle timing editor">{$timingEditorCollapsed?'▸':'▾'} TIMING</button>
-    <button aria-label="GPU interpolation for all Speedramp decks" aria-pressed={$timingSettings.gpuInterpolation!==false} title="Optional GPU preparation to at least 96 FPS. Off plays original clips in realtime; processing failures automatically fall back." onclick={()=>timingSettings.update(s=>({...s,gpuInterpolation:s.gpuInterpolation===false}))}>INTERPOLATION {$timingSettings.gpuInterpolation===false?'OFF · REALTIME':'ON · AUTO FALLBACK'}</button>
+    <button aria-label="GPU interpolation for all Speedramp decks" aria-pressed={$timingSettings.gpuInterpolation!==false} title="Prepare every required Speedramp clip to at least 96 FPS before Play. Failures block playback until retried. Off explicitly selects original clips." onclick={()=>timingSettings.update(s=>({...s,gpuInterpolation:s.gpuInterpolation===false}))}>INTERPOLATION {$timingSettings.gpuInterpolation===false?'OFF · REALTIME':'ON · REQUIRED'}</button>
+    <button disabled={$transportDisplay.playing} title="One Bank A throughout, synth note triggers, 100% chance, 50% density, zero gap. Hold one clip first; the top Order control enables switching." onclick={setupMusicalTiming}>RAMP TEST</button>
+    <button disabled={$transportDisplay.playing} title="First three loaded clips: two-beat ramp, short stutter, one-beat reverse sampler sequence. Synth MIDI, 100% chance, 50% density, Linear cuts. One beat of normal playback after each gesture, calculated at the current BPM." onclick={setupMusicalTimingMix}>THREE-EFFECT TEST</button>
+    <button disabled={$transportDisplay.playing} title="First two loaded clips follow vocal phrase tails and actual repeated-note runs. No rotation, probability drops, invented repeat spacing or added gap. Requires matching stem envelopes and pitched MIDI." onclick={setupPatternFollowingTiming}>FOLLOW MUSIC TEST</button>
     <button class="follow-on-air" aria-pressed={followOnAir} onclick={()=>followOnAir=!followOnAir} title="Follow the on-air clip in this editor. Off keeps your selected clip open.">FOLLOW ON AIR</button>
     <button class="scope" aria-label="Timing settings scope" title="Scope for the entire TIMING workspace. GLOBAL shares ramp, stutter and trigger settings; each video keeps its assigned effect. MODULAR edits each video separately. PERFORM is unaffected." onclick={()=>setTimingScope($timingSettings.scope==='deck'?'global':'deck')}>{$timingSettings.scope==='deck'?'MODULAR · PER VIDEO':'GLOBAL · ALL VIDEOS'}</button><span class="clip">S{number} · {$videoLayers[$selectedTimingSlot]?.name??'SELECT / LOAD A CLIP'}</span>
     <span class="live">{live?.rate.toFixed(2)??'1.00'}× · SRC {live?.sourceSeconds.toFixed(2)??'0.00'}s</span>
@@ -116,30 +147,32 @@
       {#if $timingEditorTab==='ramp'}
         <label>MIN × <input aria-label="Ramp minimum speed" type="number" min=".25" max="2" step=".05" value={Number(range.min.toFixed(2))} onchange={e=>{const n=Number(e.currentTarget.value);if(Number.isFinite(n))update({ramp:scaleRampRange(config.ramp,n,Math.max(n,range.max))});}}/></label>
         <label>MAX × <input aria-label="Ramp maximum speed" type="number" min=".25" max="2" step=".05" value={Number(range.max.toFixed(2))} onchange={e=>{const n=Number(e.currentTarget.value);if(Number.isFinite(n))update({ramp:scaleRampRange(config.ramp,Math.min(n,range.min),n)});}}/></label>
-        <label>CYCLE <select aria-label="Ramp cycle mode" title="Fixed uses one length. Random chooses a selected musical length for each trigger and completes that effect before another trigger is accepted." value={config.ramp.cycleMode??'fixed'} onchange={e=>update({ramp:{...config.ramp,cycleMode:e.currentTarget.value as 'fixed'|'random',cycleChoices:config.ramp.cycleChoices??[1,2,4,8]}})}><option value="fixed">FIXED</option><option value="random">RANDOM</option></select></label>
+        <label>RETRIGGER <select aria-label="Ramp retrigger mode" title="Finish lets the entire curve play and ignores hits while busy. Restart begins the curve again on every accepted hit." value={config.ramp.retrigger??'restart'} onchange={e=>update({ramp:{...config.ramp,retrigger:e.currentTarget.value as 'finish'|'restart'}})}><option value="finish">FINISH CURVE</option><option value="restart">RESTART ON HIT</option></select></label>
+        {#if followsTail}<span>DURATION · DETECTED PHRASE TAIL</span>{/if}
+        <label>CYCLE <select disabled={followsTail} aria-label="Ramp cycle mode" title="Fixed uses one length. Random chooses a selected musical length for each trigger and completes that effect before another trigger is accepted." value={config.ramp.cycleMode??'fixed'} onchange={e=>update({ramp:{...config.ramp,cycleMode:e.currentTarget.value as 'fixed'|'random',cycleChoices:config.ramp.cycleChoices??[1,2,4,8]}})}><option value="fixed">FIXED</option><option value="random">RANDOM</option></select></label>
         {#if config.ramp.cycleMode==='random'}
           {#each [0,1,2,3] as i (i)}<label>{i+1}<select aria-label={`Ramp random cycle choice ${i+1}`} value={(config.ramp.cycleChoices??[1,2,4,8])[i]??[1,2,4,8][i]} onchange={e=>changeCycleChoice(i,Number(e.currentTarget.value))}>{#each cycleOptions as beats (beats)}<option value={beats}>{cycleLabel(beats)}</option>{/each}</select></label>{/each}
         {:else}
-          <select aria-label="Ramp cycle" title="Length of one complete speed curve after a trigger. In 4/4, 2 beats is half a bar and 4 beats is one bar. A 2-bar ramp runs once for 8 beats, then normal playback resumes until the next accepted trigger." value={config.ramp.cycleBeats} onchange={e=>update({ramp:{...config.ramp,cycleBeats:Number(e.currentTarget.value)}})}>{#each cycleOptions as beats (beats)}<option value={beats}>{cycleLabel(beats)}</option>{/each}</select>
+          <select disabled={followsTail} aria-label="Ramp cycle" title="Length of one complete speed curve after a trigger. In 4/4, 2 beats is half a bar and 4 beats is one bar. A 2-bar ramp runs once for 8 beats, then normal playback resumes until the next accepted trigger." value={config.ramp.cycleBeats} onchange={e=>update({ramp:{...config.ramp,cycleBeats:Number(e.currentTarget.value)}})}>{#each cycleOptions as beats (beats)}<option value={beats}>{cycleLabel(beats)}</option>{/each}</select>
         {/if}
         <label>SHAPE <select aria-label="Ramp interpolation" value={config.ramp.shape} onchange={(e)=>update({ramp:{...config.ramp,legacy:undefined,shape:e.currentTarget.value as CurveShape}})}>{#each ['smooth','sine','linear','tension','hold'] as shape (shape)}<option value={shape}>{shape.toUpperCase()}</option>{/each}</select></label>
         <label>SNAP <select aria-label="Ramp snapping" title="Align points while editing the curve. This changes where you can place points; it does not change when music triggers the effect." bind:value={snap}>{#each ['off','bar','beat','16th','32nd','64th'] as option (option)}<option value={option}>{option.toUpperCase()}</option>{/each}</select></label>
-        <button onclick={()=>update({ramp:defaultClipTiming().ramp})}>RESET SHAPE</button>
+        <button onclick={()=>update({ramp:{...defaultClipTiming().ramp,cycleBeats:config.ramp.cycleBeats,retrigger:config.ramp.retrigger}})}>RESET SHAPE</button>
       {:else if $timingEditorTab==='timesampler'}
         <label>BEHAVIOR <select aria-label="Timesampler behavior" value={config.sampler.behavior} onchange={e=>update({sampler:{...config.sampler,behavior:e.currentTarget.value as ClipTiming['sampler']['behavior']}})}><option value="hit">TRIGGERED SAMPLE</option><option value="phrase">TRIGGERED SEQUENCE</option><option value="continuous">ORIGINAL · CONTINUOUS</option></select></label>
         {#if config.sampler.behavior!=='continuous'}<label>LAUNCH <select aria-label="Timesampler phrase launch" value={config.sampler.launchBeats} onchange={e=>update({sampler:{...config.sampler,launchBeats:Number(e.currentTarget.value) as 1|4}})}><option value={1}>NEXT BEAT</option><option value={4}>NEXT BAR</option></select></label>{/if}
         {#if config.sampler.behavior!=='continuous'}<button aria-label="Restart sample on trigger" aria-pressed={config.sampler.retrigger==='restart'} title="Finish Loop ignores incoming triggers. Restart on Trigger interrupts at the selected launch boundary." onclick={()=>update({sampler:{...config.sampler,retrigger:config.sampler.retrigger==='restart'?'finish':'restart'}})}>RETRIGGER · {config.sampler.retrigger==='restart'?'RESTART ON TRIGGER':'FINISH LOOP'}</button>{/if}
         {#if config.sampler.behavior!=='hit'}<label>GROOVE <select aria-label="Timesampler groove" value={config.sampler.groove} onchange={e=>update({sampler:{...config.sampler,groove:e.currentTarget.value as ClipTiming['sampler']['groove']}})}><option value="straight">STR8</option><option value="swing">SWNG · 2:1</option><option value="dotted">DOT · 1.5×</option></select></label>{/if}
       {:else}
-        <label>GROOVE <select aria-label="Stutter groove" value={config.stutter.groove??'straight'} onchange={e=>update({stutter:{...config.stutter,groove:e.currentTarget.value as 'straight'|'swing'|'dotted'}})}><option value="straight">STR8</option><option value="swing">SWNG · 2:1</option><option value="dotted">DOT · 1.5×</option></select></label>
-        <label>DIVISION <select aria-label="Stutter division" value={config.stutter.division} onchange={(e)=>update({stutter:{...config.stutter,division:Number(e.currentTarget.value)}})}>{#each [.125,.25,.5,1,2,4] as b (b)}<option value={b}>{b===4?'1 BAR':`1/${4/b}`}</option>{/each}</select></label>
-        <label>REPEATS <input aria-label="Stutter repeats" type="number" min="1" max="16" value={config.stutter.repeats} onchange={(e)=>update({stutter:{...config.stutter,repeats:Math.max(1,Math.min(16,Math.round(Number(e.currentTarget.value)||1)))}})}/></label>
+        <label>GROOVE <select disabled={followsNotes} aria-label="Stutter groove" value={config.stutter.groove??'straight'} onchange={e=>update({stutter:{...config.stutter,groove:e.currentTarget.value as 'straight'|'swing'|'dotted'}})}><option value="straight">STR8</option><option value="swing">SWNG · 2:1</option><option value="dotted">DOT · 1.5×</option></select></label>
+        <label>DIVISION <select disabled={followsNotes} aria-label="Stutter division" value={config.stutter.division} onchange={(e)=>update({stutter:{...config.stutter,division:Number(e.currentTarget.value)}})}>{#each [.125,.25,.5,1,2,4] as b (b)}<option value={b}>{b===4?'1 BAR':`1/${4/b}`}</option>{/each}</select></label>
+        <label>REPEATS <input disabled={followsNotes} aria-label="Stutter repeats" type="number" min="1" max="16" value={config.stutter.repeats} onchange={(e)=>update({stutter:{...config.stutter,repeats:Math.max(1,Math.min(16,Math.round(Number(e.currentTarget.value)||1)))}})}/></label>
         <label>MODE <select aria-label="Stutter mode" value={config.stutter.mode} onchange={(e)=>update({stutter:{...config.stutter,mode:e.currentTarget.value as 'repeat'|'hold'|'jump'}})}><option value="repeat">REPEAT</option><option value="hold">HOLD</option><option value="jump">JUMP CUT</option></select></label>
         {#if config.stutter.mode==='jump'}<label>SLICES <select aria-label="Jump slices" value={config.stutter.slices} onchange={(e)=>update({stutter:{...config.stutter,slices:Number(e.currentTarget.value)}})}>{#each [4,8,16,32,64] as n (n)}<option>{n}</option>{/each}</select></label>{/if}
       {/if}
       </div>
       {#if $timingEditorTab==='ramp'}
-      <div class="shape-bank" aria-label="Ramp shape presets">{#each RAMP_PRESET_NAMES as name (name)}<button title={name==='COSINE'?'ZigSwap cosine · 0.5× → 2× → 0.5×':name==='SMASH'?'ZigSwap smash · 12 beats at ¼×, 1 at 2×, 3 at 1×':`Perform ${name} curve`} aria-label={`Ramp shape ${name}`} onclick={()=>update({ramp:{...rampPreset(name,config.ramp.cycleBeats),cycleMode:config.ramp.cycleMode,cycleChoices:config.ramp.cycleChoices}})}><svg viewBox="0 0 64 24" aria-hidden="true"><path d={RAMP_PREVIEW_PATHS[name]} fill="none" stroke="currentColor" stroke-width="1"/></svg><span>{name}</span></button>{/each}</div>
+      <div class="shape-bank" aria-label="Ramp shape presets">{#each RAMP_PRESET_NAMES as name (name)}<button title={name==='COSINE'?'ZigSwap cosine · 0.5× → 2× → 0.5×':name==='SMASH'?'ZigSwap smash · 12 beats at ¼×, 1 at 2×, 3 at 1×':`Perform ${name} curve`} aria-label={`Ramp shape ${name}`} onclick={()=>update({ramp:{...rampPreset(name,config.ramp.cycleBeats),cycleMode:config.ramp.cycleMode,cycleChoices:config.ramp.cycleChoices,retrigger:config.ramp.retrigger}})}><svg viewBox="0 0 64 24" aria-hidden="true"><path d={RAMP_PREVIEW_PATHS[name]} fill="none" stroke="currentColor" stroke-width="1"/></svg><span>{name}</span></button>{/each}</div>
       {/if}
     </div>
     <div class="effect-stage" class:sampler-stage={$timingEditorTab==='timesampler'}>
@@ -150,7 +183,7 @@
       <div class="sampler-controls"><ModuleControls timingOnly samplerTriggered={config.sampler.behavior==='hit'} moduleId="timesampler" params={config.sampler.controls} color={timingEffectAccent('timesampler')} onUpdate={(key,value)=>update({sampler:{...config.sampler,controls:{...config.sampler.controls,[key]:value}}})}/><div class="sampler-presets"><PresetSelector params={config.sampler.controls} presets={presetsForModule('timesampler')} color={timingEffectAccent('timesampler')} label="Timesampler preset" onApplyPreset={values=>update({sampler:{...config.sampler,controls:{...config.sampler.controls,...values}}})}/></div></div>
       <SamplerGrid config={config.sampler} sourceSeconds={live?.sourceSeconds??0} duration={live?.sourceDurationSeconds??0} normalSeconds={live?.samplerNormal??0} trace={live?.samplerTrace??[]} beat={live?.beat??0} enabled={config.effect==='timesampler'} state={live?.state??'waiting'} queuedAt={live?.samplerQueuedAt??null} time={live?.time??0} end={live?.burstEnd??null}/>
     {:else}
-      <StutterGrid stutter={config.stutter} phase={config.effect==='stutter'?live?.phase??0:0} enabled={config.effect==='stutter'} state={live?.state??'waiting'}/>
+      <StutterGrid stutter={config.stutter} detected={detectedGrid} phase={config.effect==='stutter'?live?.phase??0:0} enabled={config.effect==='stutter'} state={live?.state??'waiting'}/>
     {/if}
     </div>
     <TimingEventStrip/>
@@ -167,7 +200,8 @@
   .sampler-controls{padding:8px;border-right:1px solid #1e2226;display:flex;flex-direction:column;justify-content:flex-start}.sampler-controls :global(> div:first-child){flex:0 0 auto!important}.sampler-presets{display:flex;align-items:center;gap:6px;padding:4px;font:7px var(--font-ui)}
   .effect-stage :global(.curve-tools){grid-row:1;grid-column:1;align-self:start;justify-self:start;height:20px;position:relative;z-index:1}
   .effect-stage :global(.curve-canvas){grid-row:1;grid-column:1}
-  .effect-stage :global(.stutter-grid){grid-row:1;grid-column:1}
+  .effect-stage :global(.stutter-grid){grid-row:1;grid-column:1;height:100%;min-height:0}
+  .effect-stage :global(.stutter-grid svg){height:calc(100% - 30px)}
   .effect-parameters{display:flex;flex-wrap:nowrap;align-items:center;gap:8px 12px;min-width:0}
   .editor-controls{display:grid!important;grid-template-columns:max-content max-content minmax(0,1fr);align-items:center!important;height:64px;min-height:64px;box-sizing:border-box;overflow-x:auto}
   .tabs{flex-shrink:0;white-space:nowrap}

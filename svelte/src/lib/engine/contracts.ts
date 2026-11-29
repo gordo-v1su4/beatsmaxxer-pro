@@ -66,6 +66,7 @@ export interface IAudioEngine {
 }
 
 export interface TimeSamplerConfig {
+  liveFftTriggers?: boolean;
   finishRepeats?: boolean;
   onRepeatAction?: (endBeat: number) => void;
   actionKey?: string;
@@ -90,6 +91,7 @@ export interface TimeSamplerConfig {
 }
 
 export interface LiveScheduleFrame {
+  fftTrigger?: { time: number; strength: number };
   timeSampler: {
     sourceTimestampSeconds: number;
     targetPlaybackRate: number;
@@ -194,11 +196,15 @@ export interface WebGpuRenderDiagnostics {
   sourceFrameId?: number | null;
   sourceFramePts?: number | null;
   source: string | null;
+  /** Dimensions of the sampled image, including explicitly resized resident banks. */
   dimensions: string | null;
   frameId: number | null;
+  /** Original HTML media metadata; resident texture dimensions may differ. */
   videoSize: string | null;
   feedback: string;
   mix: number;
+  /** Actual submitted rhythm uniforms, for live envelope attribution. */
+  rhythm?: { beat: number; beatPhase: number; playing: number; triggerAge: number; triggerStrength: number };
   timelineFrameId: number | null;
   timelineGeneration: number | null;
   fixedStepIndex: number | null;

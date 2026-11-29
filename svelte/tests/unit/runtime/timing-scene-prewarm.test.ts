@@ -1,5 +1,6 @@
 import {expect,test,vi} from 'vitest';
 import {get} from 'svelte/store';
+import {timingPreparationBlocked} from '$lib/runtime/timing/readiness';
 import {TimingRuntime} from '$lib/runtime/timing/TimingRuntime';
 import {StreamingFrameSource} from '$lib/runtime/timing/StreamingFrameSource';
 import {ResidentFrameBank} from '$lib/runtime/timing/ResidentFrameBank';
@@ -8,6 +9,40 @@ import * as interpolation from '$lib/runtime/timing/interpolation';
 import {arrangement} from '$lib/stores/arrangement';
 import {videoLayers} from '$lib/stores/rack';
 import {parseTimingSettings,timingSettings,timingCacheCapacity,timingStatus,timingSceneErrors,timingSceneFallbacks} from '$lib/stores/timing';
+
+test.each(['failed','working'])('explicit interpolation off recovers a %s future section without a late preparation result reblocking playback',async(state)=>{
+  const original=new File(['original'],`future-off-${state}.mp4`),prepared=new File(['96fps'],'prepared.mp4');
+  const settings=parseTimingSettings(null),runtime=new TimingRuntime();
+  let rejectPreparation!:(error:Error)=>void,resolvePreparation!:(file:File)=>void;
+  const pending=new Promise<File>((resolve,reject)=>{resolvePreparation=resolve;rejectPreparation=reject;});
+  const prepare=vi.spyOn(preparation,'prepareSlowMotionFile').mockReturnValue(pending);
+  const stream=vi.spyOn(StreamingFrameSource.prototype,'load').mockResolvedValue();
+  vi.spyOn(StreamingFrameSource.prototype,'stats','get').mockReturnValue({ready:true,frames:1,bytes:0,width:1,height:1,fps:24,duration:1,decoderDisposed:false,metadataDisposed:true,decodedFrames:0,uploadedFrames:0,loadMs:0});
+  const resident=vi.spyOn(ResidentFrameBank.prototype,'load').mockResolvedValue();
+  vi.spyOn(interpolation,'identifyInterpolation').mockResolvedValue(1);
+  timingSettings.set(settings);videoLayers.set({});
+  arrangement.set([{id:'future-off',name:'Future',bars:1,scene:{slots:{'top-0':{name:original.name,file:original,url:'blob:original'}}}}] as never);
+  try{
+    runtime.setActive(true,{} as GPUDevice);
+    expect(prepare).toHaveBeenCalledOnce();
+    expect(get(timingPreparationBlocked)).toBe(true);
+    if(state==='failed'){
+      rejectPreparation(new Error('download unavailable'));
+      await vi.waitFor(()=>expect(get(timingSceneErrors)[original.name]).toBe('download unavailable'));
+    }
+    timingSettings.update(s=>({...s,gpuInterpolation:false}));
+    await vi.waitFor(()=>{
+      expect(get(timingSceneErrors)).toEqual({});
+      expect(get(timingCacheCapacity).pending).toBe(0);
+      expect(get(timingPreparationBlocked)).toBe(false);
+    });
+    expect(stream).toHaveBeenCalledWith(original);
+    if(state==='working'){resolvePreparation(prepared);await pending;await Promise.resolve();}
+    expect(get(timingPreparationBlocked)).toBe(false);
+    expect(resident).not.toHaveBeenCalled();
+    expect(prepare).toHaveBeenCalledOnce();
+  }finally{runtime.dispose();arrangement.set([]);videoLayers.set({});vi.restoreAllMocks();}
+});
 
 test('prewarms the actual ramp derivative and retains it when its scene is off air',async()=>{
   const original=new File(['original'],'future.mp4'),prepared=new File(['96fps'],'future.mp4');
@@ -51,8 +86,10 @@ test.each(['failed','ready'])('retries an off-air section with a %s worker job',
   arrangement.set([{id:'future-retry',name:'Future',bars:1,deckSnapshot:{timing:settings,scene:{slots:{'top-0':{name:original.name,file:original,url:'blob:original'}}}}}] as never);
   try{
     runtime.setActive(true,{} as GPUDevice);
-    await vi.waitFor(()=>expect(get(timingSceneFallbacks)[original.name]).toBe('temporary worker failure'));
-    expect(get(timingSceneErrors)).toEqual({});
+    await vi.waitFor(()=>expect(get(timingSceneErrors)[original.name]).toBe('temporary worker failure'));
+    expect(get(timingSceneFallbacks)).toEqual({});
+    expect(get(timingPreparationBlocked)).toBe(true);
+    expect(StreamingFrameSource.prototype.load).not.toHaveBeenCalled();
     await runtime.retryScenes();
     await vi.waitFor(()=>{expect(get(timingSceneErrors)).toEqual({});expect(get(timingCacheCapacity).pending).toBe(0);});
     expect(prepare).toHaveBeenCalledTimes(2);

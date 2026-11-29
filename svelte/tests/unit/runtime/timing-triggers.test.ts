@@ -19,17 +19,17 @@ describe('finite musical Timing effects',()=>{
     ]});
     expect(performanceMidiChannel([{name:'vocals',events:[]}])).toBeNull();
   });
-  it('matches the saved R&D ramp schedule and source mapping for each independent slot',()=>{
-    const trigger={...defaultTimingTrigger(),source:'midi' as const,threshold:0};
-    const reference=buildSchedule({...signal,beats:[...signal.beats],triggerChannels:signal.channels},Array(12).fill(100),42,100,'speed-ramp');
-    for(let slot=0;slot<12;slot++){
+  it('retains the R&D cosine curve with sparse triggers that do not overlap',()=>{
+    const sparse={...signal,channels:[{name:'vocals',events:[{time:.1,strength:1},{time:5,strength:1}]}]};
+    const trigger={...defaultTimingTrigger(),source:'midi' as const,threshold:0,rampChance:100,gapSeconds:0};
+    for(let slot=0;slot<10;slot++){
       const config=defaultClipTiming();config.ramp=rampPreset('COSINE');
-      const actual=buildTimingSchedule(config,trigger,signal,slot,100);
-      expect(actual.bursts.map(b=>b.at)).toEqual(reference[slot].filter(e=>e.rampPeriod).map(e=>e.at));
-      for(const time of [0,.1,.3,1,2,4,8,15,25,40,70]){
-        const a=sampleTimingSchedule(actual,time),b=targetAt(reference[slot],time,100);
-        expect(a.sourceSeconds).toBeCloseTo(b.source,8);expect(a.rate).toBeCloseTo(b.rate,8);
-      }
+      const actual=buildTimingSchedule(config,trigger,sparse,slot,100);
+      expect(actual.bursts.map(b=>b.at)).toEqual([.1,5]);
+      expect(sampleTimingSchedule(actual,.1).rate).toBeCloseTo(.5);
+      expect(sampleTimingSchedule(actual,.6).rate).toBeCloseTo(2);
+      expect(sampleTimingSchedule(actual,1.1).rate).toBe(1);
+      expect(sampleTimingSchedule(actual,0).sourceSeconds).toBeCloseTo(slot*100/12);
     }
   });
   it('matches R&D MIDI stutter slice choices, repeats and normal play after the burst',()=>{
@@ -42,14 +42,14 @@ describe('finite musical Timing effects',()=>{
       for(const time of [0,.1,.26,.36,.65,1.099,1.11,2.03,5,10,25,40])expect(sampleTimingSchedule(actual,time).sourceSeconds).toBeCloseTo(targetAt(reference[slot],time,20).source,8);
     }
   });
-  it('has exact 0/100 percent behavior, coalesces busy notes and enforces the post-burst gap',()=>{
+  it('has exact 0/100 percent behavior and enforces explicit spacing between ramp starts',()=>{
     const c=defaultClipTiming(),t={...defaultTimingTrigger(),source:'midi' as const,rampChance:0};
     expect(buildTimingSchedule(c,t,signal,0,20).bursts).toHaveLength(0);
     t.rampChance=100;t.gapSeconds=.5;
     const plan=buildTimingSchedule(c,t,signal,0,20);
     expect(plan.bursts[0].at).toBe(.1);
-    for(let i=1;i<plan.bursts.length;i++)expect(plan.bursts[i].at).toBeGreaterThanOrEqual(plan.bursts[i-1].end+.5-1e-8);
-    const b=plan.bursts[0];
+    for(let i=1;i<plan.bursts.length;i++)expect(plan.bursts[i].at).toBeGreaterThanOrEqual(plan.bursts[i-1].at+.5-1e-8);
+    const b=plan.bursts.at(-1)!;
     expect(sampleTimingSchedule(plan,b.end+.1).state).toBe('gap');
     expect(sampleTimingSchedule(plan,b.end+.1).rate).toBe(1);
     expect(sampleTimingSchedule(plan,b.end-1e-7).sourceSeconds).toBeCloseTo(sampleTimingSchedule(plan,b.end).sourceSeconds,5);

@@ -6,7 +6,7 @@
   import { Upload, Play, Square, Music4, Disc3, Pause, Film, X, Undo2, Redo2, Shuffle, ChevronsDownUp, ChevronsUpDown, ListMusic } from '@lucide/svelte';
   import { audioEngine } from '$lib/audio';
   import { canRedo, canUndo, fxHold, rackBottom, rackTop, redoRackParams, undoRackParams } from '$lib/stores/rack';
-  import { canUndoTiming, canRedoTiming, undoTiming, redoTiming, timingEditorCollapsed } from '$lib/stores/timing';
+  import { canUndoTiming, canRedoTiming, undoTiming, redoTiming, timingEditorCollapsed, setTimingCutOrder, timingSettings, setTimingOrder, type TimingOrder } from '$lib/stores/timing';
   import { allModulesCollapsed, midiUiOpen, setMidiUiOpen, setMinimalPerformView, viewMode, fxLibOpen, pgmRailOpen, playbackWorkspace } from '$lib/stores/rackUi';
   import { timingSourcesCompact } from '$lib/stores/timingLayout';
   import { screenFxModules, screenFxViewer } from '$lib/stores/screenFx';
@@ -592,8 +592,7 @@
         }}/>
       {/each}
     </div>
-    <label class="clip-order">ORDER <select aria-label="Clip order" value={$autoRandom?'random':$linearOrder?'linear':'hold'} onchange={(e)=>setClipOrder(e.currentTarget.value as ClipOrder)}><option value="hold">HOLD</option><option value="linear">LINEAR</option><option value="random">RANDOM</option></select></label>
-
+    <label class="clip-order">ORDER <select aria-label="Clip order" value={$playbackWorkspace==='timing'?$timingSettings.order??'pass':$autoRandom?'random':$linearOrder?'linear':'hold'} onchange={(e)=>{const order=e.currentTarget.value;if($playbackWorkspace==='timing')setTimingOrder(order as TimingOrder);else setClipOrder(order as ClipOrder);}}><option value="hold">HOLD</option><option value="linear">LINEAR</option><option value="random">RANDOM</option>{#if $playbackWorkspace==='timing'}<option value="pass">PASS THROUGH</option>{/if}</select></label>
     <TopMenu
       id="edit"
       label="EDIT"
@@ -685,8 +684,8 @@
       {#if $viewMode==='timing'}
         <div class="menu-section-label">TIMING SOURCES</div>
         <div class="menu-row">
-          <TopBtn label="COMPACT PREVIEWS" accent active={$timingSourcesCompact} onclick={()=>timingSourcesCompact.set(true)} title="Two rows of five smaller source cards. Headers remain above their previews; the main program monitor keeps its size." />
-          <TopBtn label="EXPANDED PREVIEWS" accent active={!$timingSourcesCompact} onclick={()=>timingSourcesCompact.set(false)} title="Two rows of five larger source previews." />
+          <TopBtn label="COMPACT PREVIEWS" accent active={$timingSourcesCompact} onclick={()=>timingSourcesCompact.set(true)} title="Two rows of six smaller source cards, with room for the Timing editor. Headers remain above their previews; the main program monitor keeps its size." />
+          <TopBtn label="EXPANDED PREVIEWS" accent active={!$timingSourcesCompact} onclick={()=>timingSourcesCompact.set(false)} title="Two rows of six larger source previews." />
         </div>
       {/if}
       <div class="menu-section-label">SCANLINES</div>

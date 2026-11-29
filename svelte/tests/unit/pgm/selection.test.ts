@@ -46,11 +46,33 @@ test('musical inputs use original event timing while beat-grid mode retains its 
   }finally{feel.set(previousFeel);timingSettings.set(previous);}
 });
 
+test('Perform live FFT config is separate from pre-analyzed cues and disabled in Timing',()=>{
+  const previous=get(timingSettings);
+  try{
+    viewMode.set('perform');
+    timingSettings.update(s=>({...s,performCutSource:'live-fft',performLiveFftThreshold:.6,performCutEveryTriggers:2}));
+    expect(mocks.schedule).toHaveBeenLastCalledWith(expect.objectContaining({midiNotes:undefined,liveFft:{threshold:.6,everyTriggers:2}}));
+    viewMode.set('timing');
+    expect(mocks.schedule).toHaveBeenLastCalledWith(expect.objectContaining({liveFft:undefined}));
+  }finally{timingSettings.set(previous);}
+});
+
 test('a stopped direct cut keeps the store, scheduled source and renderer on the requested slot', () => {
   cutImmediate('timesampler');
   expect(get(pgmSource)).toBe('timesampler');
   expect(mocks.schedule).toHaveBeenLastCalledWith(expect.objectContaining({ active: 'timesampler' }));
   expect(mocks.render).toHaveBeenLastCalledWith('timesampler', 'top-3');
+});
+
+test('status normalization preserves the render cadence while a same-slot bank replacement repaints',()=>{
+  cutImmediate('timesampler');mocks.render.mockClear();
+  timingStatus.update(s=>({...s}));
+  expect(mocks.render).not.toHaveBeenCalled();
+  const file=new File(['incoming'],'incoming.mp4');
+  videoLayers.update(s=>({...s,'top-3':{...s['top-3']!,file,name:file.name}}));
+  expect(mocks.render).toHaveBeenCalledExactlyOnceWith('timesampler','top-3');
+  mocks.render.mockClear();timingStatus.update(s=>({...s}));
+  expect(mocks.render).not.toHaveBeenCalled();
 });
 
 test('a scheduled cut commits only when the audio clock selects it', () => {
@@ -61,6 +83,12 @@ test('a scheduled cut commits only when the audio clock selects it', () => {
   expect(get(pgmSource)).toBe('timesampler');
   expect(get(queuedPgmSource)).toBeNull();
   expect(mocks.render).toHaveBeenLastCalledWith('timesampler', 'top-3');
+});
+
+test('an explicit repeated musical selection still requests its render',()=>{
+  mocks.listener?.('timesampler');mocks.render.mockClear();
+  mocks.listener?.('timesampler');
+  expect(mocks.render).toHaveBeenCalledExactlyOnceWith('timesampler','top-3');
 });
 
 test('replacing the live slot effect still keeps the physical video slot', () => {

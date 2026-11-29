@@ -1,0 +1,27 @@
+# Musical product demo — candidate brief
+
+Owner request, 2026-11-29: continue mapping the song through modules and Arrangement, record the real app with its effects/triggers and clip-bank changes, and produce a version before asking for input. Optional shader exploration serves the demo. This request expands the earlier Timing-only experiments to Perform and Arrangement. It authorizes a candidate with bank swapping, superseding the earlier one-bank limit for this separate demo; preserve the saved one-bank workflows.
+
+## Grill-with-docs design round
+
+The invoked `grill-with-docs` skill routes to grilling and domain modeling. Its normal questions/confirmation gate is superseded by the owner's explicit instruction that they cannot provide input until a recorded candidate exists. The following are provisional decisions, not fabricated owner answers. Challenge them against the implementation and actual recording; retain failures.
+
+1. **What proves this is musical rather than a button sweep?** Each cut/effect has an identifiable job tied to a timestamped musical event or section. Use vocal repetition for stutter punctuation, phrase release for a slowdown where available, strong synth/percussion attacks for brief camera/lens accents, and larger section boundaries for bank/visual changes. Ordinary playback provides contrast. Avoid a fixed effect rotation, unrelated random triplets, and uniform holds on every note.
+2. **What is the first reviewable artifact?** A 60-second candidate around song 26.82–86.82 seconds, covering verse, chorus, and return to verse, unless live song data requires a better bounded range. A clean PGM recording with the actual unchanged song, a reproducible workflow, and evidence that Arrangement records/replays the chosen cuts and bank transitions. A UI recording is desirable in addition to clean PGM. This range is a candidate, not an accepted musical edit.
+3. **Which surface owns the first recording?** Prefer Perform for cinematic/artistic WGSL output and Arrangement REC/PLAY for the performance take. Timing remains useful for the repetition/tail detector evidence and retiming studies. Verify live/export parity before using native Timing export for a styled demo: historical research warns that it reconstructs source frames and may omit monitor shaders.
+4. **What does 'all effects and triggers' mean for the candidate?** Record all the effects and trigger routes actually selected for the demonstration, with an explicit cue/mapping list. Aim to exercise the populated rack's distinct roles across the excerpt. A 106-preset sweep would obscure musicality and is not the proposed product demo. Identify any requested effect that cannot be demonstrated rather than claiming blanket coverage.
+5. **How are clip banks used?** Use distinct verse and chorus source/parameter banks at actual section timestamps. Keep film identity and direction coherent; avoid mechanical repetition of the same five clips in predictable order. The existing source clips contain internal cuts, a documented limitation. Do not invent a lip-synced uncut performance asset or generate footage without authorization.
+6. **Do we need new shaders first?** Audit the existing WGSL catalog and previous cinematic research before adding anything. Halation, light leak/anamorphic, grain, motion streak, lens/camera effects and transitions already exist in some form. Prototype a small new clean-room WGSL look only if the observed demo needs it and preserve a source/license trail for any reference. Do not copy unlicensed shaders or turn the task into an open-ended shader hunt.
+7. **What is the intended longer-term model?** The owner's same-source alternate playback branches are a design target: a song-synchronized normal performance, slow, stutter and chopped variants, with a separate selector revealing them. Returning to the normal performance requires song-relative alignment for lip sync. The existing two-deck detected-event test is only a partial implementation; do not claim the branch model already exists.
+8. **How is the result verified without owner input?** Verify the actual visible app and recorded file: video/audio presence, source changes, rendered effects, event-to-cut timestamps, section bank swaps, no unintended blanks, recoverable workflow and recorded Arrangement take. Inspect decoded frames/contact sheets and source/render diagnostics. Analysis confirms mapping; it cannot certify subjective musical taste or invent listening approval.
+
+## Candidate vocabulary
+
+- **Musical cue:** a timestamped song event with a specific editing job, source evidence and a selected visual response.
+- **Visual role:** a module/clip/settings combination chosen for a musical job, rather than a position in a repeating effect cycle.
+- **Performance branch:** an alternate playback treatment of the same source, sharing an explicit relationship with the song clock. This is a design target, not a claim of current runtime support.
+- **Recorded take:** the Arrangement's captured source intervals, trigger marks and section snapshots; distinct from the encoded video of the Program output.
+
+## Delivery boundary
+
+Deliver candidate video, saved workflow/take, cue mapping and concise known limitations. Keep source state recoverable. No PR, production publication, ticket closure, next-ticket progression, or owner acceptance is implied. User requested same-task context handoff at 350,000 active-context tokens; do not replace it with billed cumulative usage or mark unfinished work complete.

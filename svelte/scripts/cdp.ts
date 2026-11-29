@@ -239,6 +239,14 @@ export function chromeLaunchArgs(
     // Chrome was launched as an automation session. This does not make the
     // browser headless or select a GPU backend.
     '--enable-automation',
+    // Windows occlusion can suspend rAF before startup reaches the QA hook.
+    // Keep headed automation progressing without selecting a software GPU.
+    // This does not attest that a person physically observed the window.
+    ...(headed && platform === 'win32' ? [
+      '--disable-backgrounding-occluded-windows',
+      '--disable-renderer-backgrounding',
+      '--disable-features=CalculateNativeWinOcclusion'
+    ] : []),
     ...(allowAutoplayBypass ? ['--autoplay-policy=no-user-gesture-required'] : []),
     // default window was 774x441, which cropped every module preview out of the
     // screenshot artifact — a "proof" PNG that could not show a rendered frame

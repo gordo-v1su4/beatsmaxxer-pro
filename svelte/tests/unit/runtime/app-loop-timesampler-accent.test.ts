@@ -1,12 +1,21 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
+import { audioEngine } from '$lib/audio';
+import { BeatGrid } from '$lib/transport/BeatGrid';
+import { EffectCompletion } from '$lib/runtime/effectCompletion';
 import {
   midiNotesForTriggerSource,
+  midiTriggerAges,
   timeSamplerAccentUniforms,
   timeSamplerVideoTarget,
 } from '$lib/runtime/AppLoop';
 import { firingNotes } from '$lib/stores/midiTrigger';
 import { MODULE_FX_WGSL } from '$lib/rendering/webgpu/shaders/moduleFx.wgsl';
 import type { TimelineFrame } from '$lib/transport';
+import { midiLayers, moduleParams } from '$lib/stores/rack';
+import { moduleTriggerSource } from '$lib/stores/midiTrigger';
+import { midiUiOpen } from '$lib/stores/rackUi';
+import { analysisBeatGrid } from '$lib/stores/triggerLane';
+import { get } from 'svelte/store';
 
 function frame(positionSeconds: number, playing = true) {
   return { positionSeconds, playing } as TimelineFrame;
@@ -53,6 +62,56 @@ describe('TimeSampler stopped video target', () => {
 });
 
 describe('TimeSampler module MIDI contract', () => {
+  test('hosted song offset cannot turn one MIDI note into repeated actions', () => {
+    const saved={layers:get(midiLayers),params:get(moduleParams),sources:get(moduleTriggerSource),grid:get(analysisBeatGrid)};
+    const rawGrid=[.5,1,1.5,2], grid=new BeatGrid(rawGrid,120);
+    const engineGrid=vi.spyOn(audioEngine,'getBeatGrid').mockReturnValue(rawGrid);
+    try {
+      // The UI's song-start anchored grid is intentionally a different coordinate.
+      analysisBeatGrid.set([0,.5,1,1.5]);
+      moduleTriggerSource.set({prism:'midi'});moduleParams.set({prism:{density:100}});
+      midiLayers.set({prism:{name:'offbeat',duration:3,notes:[{time:.25,note:60,velocity:127}]}});
+      const state=new EffectCompletion();state.sync('prism',-1,1,{},undefined,0);
+      let previous=-1;
+      for(const time of [.25,.35,.55,.71,.8,1.1]) {
+        const beat=grid.sample(time).beatPosition;
+        const signal=midiTriggerAges({positionSeconds:time,beatPosition:beat,bpm:120,playbackRate:1} as TimelineFrame).prism;
+        expect(signal.age).toBeCloseTo((time-.25)*2);
+        const age=state.triggerAge('prism',beat,beat-signal.age,{},signal.strength);
+        expect(age).toBeGreaterThanOrEqual(previous);previous=age;
+      }
+    } finally {engineGrid.mockRestore();midiLayers.set(saved.layers);moduleParams.set(saved.params);moduleTriggerSource.set(saved.sources);analysisBeatGrid.set(saved.grid);}
+  });
+  test('attribute modulation can read its MIDI part while effect triggers remain audio-routed',()=>{
+    const saved={layers:get(midiLayers),params:get(moduleParams),sources:get(moduleTriggerSource),grid:get(analysisBeatGrid)};
+    try{
+      analysisBeatGrid.set([]);moduleTriggerSource.set({punch:'audio'});
+      moduleParams.set({punch:{density:100}});
+      midiLayers.set({punch:{name:'bass',duration:3,notes:[{time:.25,note:48,velocity:127}]}});
+      const f={positionSeconds:.3,beatPosition:.6,bpm:120,playbackRate:1} as TimelineFrame;
+      expect(midiTriggerAges(f).punch).toBeUndefined();
+      expect(midiTriggerAges(f,true).punch).toEqual({age:expect.closeTo(.1),strength:1});
+    }finally{midiLayers.set(saved.layers);moduleParams.set(saved.params);moduleTriggerSource.set(saved.sources);analysisBeatGrid.set(saved.grid);}
+  });
+  test('independent card notes retain offbeat timing and velocity with MIDI UI closed', () => {
+    const saved = {layers:get(midiLayers), params:get(moduleParams), sources:get(moduleTriggerSource), open:get(midiUiOpen), grid:get(analysisBeatGrid)};
+    try {
+      analysisBeatGrid.set([]); midiUiOpen.set(false);
+      moduleTriggerSource.set({punch:'midi',focus:'midi'});
+      moduleParams.set({punch:{density:100},focus:{density:100}});
+      midiLayers.set({punch:{name:'a',duration:3,notes:[{time:.13,note:60,velocity:32},{time:.13,note:65,velocity:64}]},
+        focus:{name:'b',duration:3,notes:[{time:.31,note:60,velocity:127}]}});
+      const sample = (time:number) => midiTriggerAges({positionSeconds:time,beatPosition:time*2,bpm:120,playbackRate:1} as TimelineFrame);
+      expect(sample(.1).punch).toEqual({age:1e6,strength:0});
+      expect(sample(.2).punch.age).toBeCloseTo(.14);
+      expect(sample(.2).punch.strength).toBeCloseTo(64/127);
+      expect(sample(.2).focus.strength).toBe(0);
+      expect(sample(.4).focus.age).toBeCloseTo(.18);
+      expect(sample(.4).focus.strength).toBe(1);
+    } finally {
+      midiLayers.set(saved.layers);moduleParams.set(saved.params);moduleTriggerSource.set(saved.sources);midiUiOpen.set(saved.open);analysisBeatGrid.set(saved.grid);
+    }
+  });
   const layer = {
     name: 'real-part.mid',
     duration: 3,

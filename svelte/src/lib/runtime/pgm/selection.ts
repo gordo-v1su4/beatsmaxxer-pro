@@ -2,7 +2,7 @@ import { get } from 'svelte/store';
 import { currentRackSlotForModule, videoLayers, bypassed } from '$lib/stores/rack';
 import { pgmSource, queuedPgmSource, clearPgmQueue, cutImmediate, markManualCut, selectPgmSource } from '$lib/stores/pgm';
 import { playbackWorkspace, viewMode } from '$lib/stores/rackUi';
-import { selectedTimingSlot, timingEditorCollapsed, timingStatus } from '$lib/stores/timing';
+import { selectedTimingSlot, timingEditorCollapsed, timingStatus, timingSettings, timingSlotEnabled } from '$lib/stores/timing';
 import { arrangementMode } from '$lib/arrangement/transportMode';
 import { transportDisplay } from '$lib/stores/transportDisplay';
 import { mediaRuntime } from '$lib/runtime/media/MediaRuntime';
@@ -13,8 +13,9 @@ export function canSelectRackSource(input: {
   hasVideo: boolean;
   timing: boolean;
   bypassed: boolean;
+  timingBypassed?: boolean;
 }) {
-  return !!input.slot && input.hasVideo && (input.timing || !input.bypassed);
+  return !!input.slot && input.hasVideo && !input.timingBypassed && (input.timing || !input.bypassed);
 }
 
 // Availability follows the renderer that is running (ARRANGE keeps the one it
@@ -22,7 +23,7 @@ export function canSelectRackSource(input: {
 export function pgmSourceAvailable(id: string): boolean {
   const slot = currentRackSlotForModule(id);
   return !!slot && !!get(videoLayers)[slot] && (get(playbackWorkspace) === 'timing'
-    ? get(timingStatus)[slot]?.state === 'ready'
+    ? get(timingStatus)[slot]?.state === 'ready' && timingSlotEnabled(get(timingSettings),slot)
     : !get(bypassed)[id]);
 }
 

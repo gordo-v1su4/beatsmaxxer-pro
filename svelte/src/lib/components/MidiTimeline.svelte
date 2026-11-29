@@ -30,16 +30,17 @@
   }: Props = $props();
 
   const td = $derived($transportDisplay);
+  const bpm = $derived(td.bpm);
   const windowSize = 8;
   const windowStart = $derived(td.time - windowSize / 2);
 
   // Index is carried through the filter because DENSITY is keyed on a note's
   // position in the part, not on its time — dropping it here would make the
   // lane dim a different set of notes than the engine actually skips.
+  // Retained notes keep their identity as the time window moves.
+  const indexedNotes = $derived(midiLayer.notes.map((note, index) => ({ note, index })));
   const visibleNotes = $derived(
-    midiLayer.notes
-      .map((note, index) => ({ note, index }))
-      .filter(
+    indexedNotes.filter(
         ({ note }) =>
           note.time >= windowStart - 0.1 && note.time <= windowSize / 2 + td.time + 0.1
       )
@@ -52,7 +53,7 @@
    * touches a note. Recomputed only when the part or the beat grid changes,
    * not per frame: it walks every note in the file.
    */
-  const timing = $derived(analyseMidiTiming(midiLayer, $analysisBeatGrid, td.bpm));
+  const timing = $derived(analyseMidiTiming(midiLayer, $analysisBeatGrid, bpm));
   const timingLabel = $derived(formatMidiTiming(timing));
 </script>
 
@@ -91,8 +92,11 @@
   <div
     style="position:absolute;left:calc(50% - 12px);top:0;bottom:0;width:24px;background:radial-gradient(ellipse at center,{color}15,transparent 70%);z-index:1;pointer-events:none"
   ></div>
+  <!-- Move one track on the song clock; each retained note keeps its static
+       position. The track has the viewport's width, so percentages stay exact. -->
+  <div style="position:absolute;inset:0;z-index:2" style:transform={`translateX(${-windowStart / windowSize * 100}%)`}>
   {#each visibleNotes as { note, index } (note.time + '-' + note.note + '-' + index)}
-    {@const pct = ((note.time - windowStart) / windowSize) * 100}
+    {@const pct = (note.time / windowSize) * 100}
     {@const fires = !active || noteFires(index, note.velocity, density / 100)}
     {@const opacity = Math.min(1, note.velocity / 127)}
     {@const glow = noteIsHighlighted(note.time, td.time, midiLayer.duration, td.playing) && fires}
@@ -107,6 +111,7 @@
         : 'none'};z-index:2"
     ></div>
   {/each}
+  </div>
 </div>
 </div>
 

@@ -9,6 +9,7 @@ import {
   FIXED_VISUAL_PROOF_VIEWPORT,
   buildVisualProofManifest,
   evaluateVisualProofReport,
+  externalProofNetworkRequests,
   validateVisualProofRealAudioPhase,
   validateVisualProofRealVideoExercise,
   type AdvertisedControl,
@@ -183,6 +184,19 @@ async function installErrorCapture(session: CdpSession) {
   return protocol;
 }
 
+type LeakControlPage = 'FIELD' | 'LENS' | 'TIME';
+
+async function selectLeakControlPage(session: CdpSession, page: LeakControlPage) {
+  await evalPage(session, `(async () => {
+    const module = document.querySelector('[data-bmx-module-id="leak"]');
+    const button = [...(module?.querySelectorAll('button') ?? [])].find(candidate =>
+      candidate.textContent?.trim() === ${JSON.stringify(page)});
+    if (!button) throw new Error('Leak control page is unavailable');
+    button.click();
+    await new Promise(resolve => requestAnimationFrame(resolve));
+  })()`);
+}
+
 async function discoverControls(session: CdpSession): Promise<BrowserControl[]> {
   return (
     (await evalPage<BrowserControl[]>(
@@ -203,7 +217,11 @@ async function discoverControls(session: CdpSession): Promise<BrowserControl[]> 
             element.textContent || element.getAttribute('name') || element.getAttribute('type') || kind)
             .replace(/\\s+/g, ' ').trim();
           const moduleId = element.closest('[data-bmx-module-id]')?.getAttribute('data-bmx-module-id');
-          const explicit = element.getAttribute('data-bmx-proof-id');
+          // Song loading updates section times in the title; the section's
+          // stable target identity survives that relabeling.
+          const explicit = element.getAttribute('data-bmx-proof-id') ||
+            (element.hasAttribute('data-song-section-target')
+              ? 'song-section:' + element.getAttribute('data-song-section-target') : null);
           const base = (explicit || [moduleId, element.id || element.getAttribute('name') || label || kind].filter(Boolean).join(':'))
             .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || kind;
           const occurrence = (seen.get(base) || 0) + 1;
@@ -218,8 +236,8 @@ async function discoverControls(session: CdpSession): Promise<BrowserControl[]> 
               fileInput = document.querySelector('.topbar-shell input[type=file][accept^="audio"]');
               fixtureKind = 'audio';
             } else if (text.includes('CLIPS')) {
-              fileInput = document.querySelector('.topbar-shell input[type=file][multiple]');
-              fixtureKind = 'clips';
+              fileInput = element.closest('.topbar-shell')?.querySelector('input[type=file][multiple]');
+              fixtureKind = fileInput ? 'clips' : undefined;
             } else if (text === 'MIDI') {
               fileInput = element.parentElement?.querySelector('input[type=file][accept*="midi"]');
               fixtureKind = 'midi';
@@ -258,6 +276,15 @@ async function elementState(session: CdpSession, id: string) {
         disabled: element.matches(':disabled'),
         ariaPressed: element.getAttribute('aria-pressed'),
         ariaExpanded: element.getAttribute('aria-expanded'),
+        ariaSelected: element.getAttribute('aria-selected'),
+        ariaValueNow: element.getAttribute('aria-valuenow'),
+        rackOrder: [...document.querySelectorAll('[data-rack-slot]')].map(slot => ({
+          row: slot.getAttribute('data-row'), index: slot.getAttribute('data-index'),
+          module: slot.querySelector('[data-bmx-module-id]')?.getAttribute('data-bmx-module-id')
+        })),
+        openDialogs: Array.from(document.querySelectorAll('dialog[open], [role="dialog"]'))
+          .filter(dialog => { const rect = dialog.getBoundingClientRect(); return rect.width > 0 && rect.height > 0; })
+          .map(dialog => ({ label: dialog.getAttribute('aria-label'), labelledBy: dialog.getAttribute('aria-labelledby'), text: dialog.textContent?.replace(/\\s+/g, ' ').trim() })),
         className: element.className,
         dataset: { ...element.dataset },
         qa: (() => {
@@ -333,14 +360,35 @@ async function exerciseControl(session: CdpSession, control: BrowserControl) {
       const element = document.querySelector('[data-bmx-proof-runtime-id="${control.id.replaceAll('"', '\\"')}"]');
       if (!element) return { ok: false, error: 'control became unreachable' };
       try {
-        if (element instanceof HTMLInputElement && element.type === 'range') {
+        if (element.matches('.palette-card[data-module-id]')) {
+          const moduleId = element.getAttribute('data-module-id');
+          element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+          await new Promise(resolve => requestAnimationFrame(resolve));
+          const target = [...document.querySelectorAll('[data-keyboard-drop-target]')].find(button =>
+            button.getAttribute('aria-disabled') !== 'true' &&
+            button.closest('[data-rack-slot]')?.querySelector('[data-bmx-module-id]')?.getAttribute('data-bmx-module-id') !== moduleId);
+          if (!target) throw new Error('Palette module has no different compatible drop target');
+          target.click();
+        } else if (element instanceof HTMLInputElement && element.type === 'range') {
           const min = Number(element.min || 0), max = Number(element.max || 100);
           const current = Number(element.value);
           element.value = String(current < max ? Math.min(max, current + Math.max(1, (max - min) / 4)) : min);
           element.dispatchEvent(new Event('input', { bubbles: true }));
           element.dispatchEvent(new Event('change', { bubbles: true }));
+        } else if (element instanceof HTMLInputElement && element.type === 'number') {
+          const min = element.min === '' ? -Infinity : Number(element.min);
+          const max = element.max === '' ? Infinity : Number(element.max);
+          const current = Number.isFinite(element.valueAsNumber) ? element.valueAsNumber : (Number.isFinite(min) ? min : 0);
+          const step = Number(element.step) || 1;
+          const next = current + step <= max ? current + step : Math.max(min, current - step);
+          if (next === current) return { ok: false, error: 'number input has no alternate legal value' };
+          element.value = String(next);
+          element.dispatchEvent(new Event('input', { bubbles: true }));
+          element.dispatchEvent(new Event('change', { bubbles: true }));
         } else if (element.getAttribute('role') === 'slider') {
-          element.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+          const maximum = element.getAttribute('aria-valuemax');
+          const atMaximum = maximum !== null && Number(element.getAttribute('aria-valuenow')) >= Number(maximum);
+          element.dispatchEvent(new KeyboardEvent('keydown', { key: atMaximum ? 'ArrowLeft' : 'ArrowRight', bubbles: true }));
         } else if (element instanceof HTMLSelectElement) {
           if (element.options.length < 2) return { ok: false, error: 'select has no alternate option' };
           element.selectedIndex = (element.selectedIndex + 1) % element.options.length;
@@ -430,7 +478,7 @@ await withChrome('capture-visual-proof', 9970, async (session) => {
     await navigateAndReady(
       session,
       QA_URL,
-      'document.documentElement?.dataset?.bmxQa === "1"',
+      'document.documentElement?.dataset?.bmxQa === "1" && document.visibilityState === "visible" && !document.querySelector(".splash")',
       120_000
     );
   } catch (error) {
@@ -444,15 +492,28 @@ await withChrome('capture-visual-proof', 9970, async (session) => {
   }
   console.log('[visual-proof] discovering interactive controls');
   const controls = await discoverControls(session);
+  const leakControlPages = new Map<string, LeakControlPage>();
+  // Include every Leak page, and retain the page needed to exercise each
+  // newly discovered control. Local tab state is independent of QA resets.
+  for (const page of ['LENS', 'TIME'] as const) {
+    await selectLeakControlPage(session, page);
+    for (const control of await discoverControls(session)) {
+      if (!controls.some(existing => existing.id === control.id)) {
+        controls.push(control);
+        leakControlPages.set(control.id, page);
+      }
+    }
+  }
+  await selectLeakControlPage(session, 'FIELD');
   const songControl = controls.find((control) => control.fixtureKind === 'audio');
   if (!songControl) throw new Error('stable SONG picker control is missing');
   console.log(`[visual-proof] REAL AUDIO: selecting ${REDLINE_AUDIO_NAME} through SONG (local-only)`);
   const realPhaseRequestStart = protocolCapture.requests.length;
   await evalPage(
     session,
-    `localStorage.setItem('bmx.hostedAnalysis.consent', 'local')`,
+    `localStorage.removeItem('bmx.hostedAnalysis.consent')`,
     5_000,
-    'pin local-only analysis preference for proof upload'
+    'require explicit privacy choice for proof upload'
   );
   await assignFixtureFile(session, songControl, false);
   const consentVisible = await evalPage<boolean>(
@@ -462,6 +523,7 @@ await withChrome('capture-visual-proof', 9970, async (session) => {
       b.getBoundingClientRect().width > 0))()`
   );
   const consentControls = consentVisible ? await discoverControls(session) : [];
+  if (!consentVisible) throw new Error('Local-only privacy dialog unavailable for proof upload');
   if (consentVisible) {
     console.log('[visual-proof] REAL AUDIO: consent dialog still visible — CDP LOCAL ONLY');
     await dispatchVisibleButtonClick(session, 'LOCAL ONLY');
@@ -536,6 +598,9 @@ await withChrome('capture-visual-proof', 9970, async (session) => {
     .slice(realPhaseRequestStart)
     .some((url) => /\/(?:__api|api)\/analyze\//.test(url));
   const failures = [...audioFailures];
+  if (audioPlayback.after.tempoRate !== 1 || audioPlayback.after.pitchSemitones !== 0) {
+    failures.push('original-audio-transform');
+  }
   if (analyzeLeak) failures.push('hosted-analyze-request');
   if (failures.length > 0) {
     throw new Error(
@@ -661,6 +726,7 @@ await withChrome('capture-visual-proof', 9970, async (session) => {
     throw new Error('Real-video phase failed before matrix: PGM sources or screenshots were reused across files');
   }
   console.log('[visual-proof] REAL MEDIA: all MP4s visibly exercised; centrally pausing before deterministic effect matrix');
+  const realPhaseRequestEnd = protocolCapture.requests.length;
   await evalPage(session, `window.__BMX_QA__?.stopTransport?.()`);
   const pausedDiagnostics = await evalPage<any>(session, `window.__BMX_QA__?.getEngine?.().audioEngine.getProofPlaybackDiagnostics()`);
   const matrixAssignments: Record<string, { fileName: string; sha256: string }> = {};
@@ -692,6 +758,7 @@ await withChrome('capture-visual-proof', 9970, async (session) => {
         }
       }
       await evalPage(session, `window.__BMX_QA__?.resetVisualProofUiState?.()`, 15_000);
+      await selectLeakControlPage(session, leakControlPages.get(item.subjectId) ?? 'FIELD');
       let currentControls = await discoverControls(session);
 
       let beforeState: unknown;
@@ -717,6 +784,19 @@ await withChrome('capture-visual-proof', 9970, async (session) => {
         }
         const control = currentControls.find((entry) => entry.id === item.subjectId);
         if (!control) throw new Error('discovered control is no longer in the inventory');
+        const originalTab = await evalPage<string | null>(session, `(async () => {
+          const element = document.querySelector('[data-bmx-proof-runtime-id="${control.id}"]');
+          if (element?.getAttribute('role') !== 'tab') return null;
+          const tabs = [...(element.closest('[role="tablist"]')?.querySelectorAll('button[role="tab"]') ?? [])];
+          const selected = tabs.find(tab => tab.getAttribute('aria-selected') === 'true');
+          if (selected === element) {
+            const other = tabs.find(tab => tab !== element);
+            if (!other) throw new Error('Selected tab has no alternate state to exercise');
+            other.click();
+            await new Promise(resolve => requestAnimationFrame(resolve));
+          }
+          return selected?.getAttribute('title') ?? null;
+        })()`);
         // Prove workspace selection from another view, including an initially selected tab.
         if (['PERFORM', 'TIMING', 'ARRANGE'].includes(control.label.trim().toUpperCase())) {
           const selected = await evalPage<boolean>(session, `document.querySelector('[data-bmx-proof-runtime-id="${control.id}"]')?.getAttribute('aria-pressed') === 'true'`);
@@ -730,6 +810,36 @@ await withChrome('capture-visual-proof', 9970, async (session) => {
         if (!timeline) throw new Error('shared timeline hook is unavailable');
         if (timeline.source !== 'AudioContext.currentTime') throw new Error(`invalid timeline source: ${timeline.source}`);
         timelineSource = timeline.source;
+        await evalPage(session, `(() => {
+          const element = document.querySelector('[data-bmx-proof-runtime-id="${control.id}"]');
+          if (element?.hasAttribute('data-song-section-target') && element.getAttribute('aria-pressed') === 'true') {
+            element.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
+          }
+        })()`);
+        // A selected radio-style rack option must start from another option.
+        // Keep the before/after assertion strict instead of accepting a no-op.
+        const selectionPrecondition = await evalPage<string | null>(session, `(async () => {
+          const element = document.querySelector('[data-bmx-proof-runtime-id="${control.id}"]');
+          const triggerInterval = element?.closest('[role="group"][aria-label="Global automatic cut trigger interval"]');
+          const selectedTrigger = triggerInterval && element?.matches('button[aria-pressed="true"]');
+          const selectedCurve = element?.closest('[data-bmx-module-id="speedramp"]') &&
+            element.matches('button[aria-pressed="true"]') && element.querySelector('svg');
+          const selectedFeel = element?.matches('button.feel-btn[aria-pressed="true"]');
+          const selectedPressedOption = selectedTrigger || selectedCurve || selectedFeel;
+          const accentLabels = ['LUM', 'RGB', 'OFF'];
+          const selectedAccent = element?.closest('[data-bmx-module-id="timesampler"]') &&
+            accentLabels.includes(element.textContent?.trim() ?? '');
+          if (!selectedPressedOption && !element?.matches('button.rack-btn.is-active')) return null;
+          const alternate = [...(element.parentElement?.children ?? [])].find(other =>
+            (!selectedAccent || accentLabels.includes(other.textContent?.trim() ?? '')) &&
+            other instanceof HTMLButtonElement && (selectedPressedOption
+              ? other.matches('[aria-pressed="false"]') : other.matches('.rack-btn:not(.is-active)')) &&
+            !other.disabled && other.getBoundingClientRect().width > 0);
+          if (!alternate) return null;
+          alternate.click();
+          await new Promise(resolve => requestAnimationFrame(resolve));
+          return alternate.textContent?.trim() || alternate.getAttribute('title') || '';
+        })()`);
         beforeState = await elementState(session, control.id);
         const beforeShot = await capturePng(session, beforePath);
         if (control.fixtureKind === 'video' || control.fixtureKind === 'clips') {
@@ -773,6 +883,7 @@ await withChrome('capture-visual-proof', 9970, async (session) => {
           expectedOutcome: control.expectedOutcome,
           beforeState,
           afterState,
+          selectionPrecondition,
           changed,
           blackFrame: beforeShot.nonBlackPixelRatio <= 0.01 || afterShot.nonBlackPixelRatio <= 0.01,
           nonBlackPixelRatio: Math.min(beforeShot.nonBlackPixelRatio, afterShot.nonBlackPixelRatio),
@@ -783,6 +894,22 @@ await withChrome('capture-visual-proof', 9970, async (session) => {
         });
         if (isPlayControl) {
           await evalPage(session, `window.__BMX_QA__?.stopTransport?.()`, 15_000, 'restore paused transport after PLAY proof');
+        }
+        if (control.label === 'Quick workflow diagrams, Timing controls, beats and bars') {
+          await dispatchVisibleButtonClick(session, 'Back to decks ×');
+        }
+        if (originalTab) {
+          await evalPage(session, `(async () => {
+            const tab = [...document.querySelectorAll('button[role="tab"]')].find(tab => tab.getAttribute('title') === ${JSON.stringify(originalTab)});
+            if (!tab) throw new Error('Original tab became unavailable');
+            tab.click();
+            await new Promise(resolve => requestAnimationFrame(resolve));
+          })()`);
+          currentControls = await discoverControls(session);
+        }
+        if (control.label.startsWith('Grab ') && control.label.endsWith(' to move to a rack slot')) {
+          await evalPage(session, `window.__BMX_QA__?.releaseAllVisualProofClips?.()`, 30_000);
+          activeMatrixModule = null;
         }
         if (['PERFORM', 'TIMING', 'ARRANGE'].includes(control.label.trim().toUpperCase())) {
           // The next deterministic baseline needs Perform and a fresh resident binding.
@@ -1006,6 +1133,12 @@ await withChrome('capture-visual-proof', 9970, async (session) => {
         contextStateBefore: audioPlayback.before.contextState, contextStateAfter: audioPlayback.after.contextState,
         contextTimeBefore: audioPlayback.before.contextCurrentTime, contextTimeAfter: audioPlayback.after.contextCurrentTime,
         mediaTimeBefore: audioPlayback.before.mediaCurrentTime, mediaTimeAfter: audioPlayback.after.mediaCurrentTime,
+        sourceKind: audioPlayback.after.sourceKind,
+        sourcePlaying: audioPlayback.after.playing,
+        tempoRate: audioPlayback.after.tempoRate,
+        pitchSemitones: audioPlayback.after.pitchSemitones,
+        transportTimeBefore: audioPlayback.transportTimeBefore,
+        transportTimeAfter: audioPlayback.transportTimeAfter,
         rmsPeak: audioPlayback.rmsPeak, amplitudePeak: audioPlayback.amplitudePeak,
         currentSrc: audioPlayback.after.currentSrc, mediaPaused: audioPlayback.after.mediaPaused,
         mediaMuted: audioPlayback.after.mediaMuted,
@@ -1014,10 +1147,10 @@ await withChrome('capture-visual-proof', 9970, async (session) => {
       },
       assignments: matrixAssignments,
       noNetwork: {
-        requests: protocolCapture.requests.slice(realPhaseRequestStart),
-        externalRequests: protocolCapture.requests.slice(realPhaseRequestStart).filter((url) => {
-          try { return new URL(url).origin !== new URL(QA_URL).origin; } catch { return true; }
-        })
+        requests: protocolCapture.requests.slice(realPhaseRequestStart, realPhaseRequestEnd),
+        externalRequests: externalProofNetworkRequests(
+          protocolCapture.requests.slice(realPhaseRequestStart, realPhaseRequestEnd), new URL(QA_URL).origin),
+        requestRange: { start: realPhaseRequestStart, end: realPhaseRequestEnd }
       },
       pausedBeforeEffectMatrix: pausedDiagnostics?.playing === false && pausedDiagnostics?.mediaPaused === true,
       maxSimultaneousDecoded,

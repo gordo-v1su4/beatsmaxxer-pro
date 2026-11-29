@@ -30,9 +30,9 @@ describe('desktop QA MIDI assignments', () => {
     const unsupported = structuredClone(manifest);
     unsupported.midiAssignments![0] = {
       ...unsupported.midiAssignments![0],
-      moduleId: 'speedramp'
+      moduleId: 'grain'
     };
-    expect(() => validateQaMidiAssignments(unsupported)).toThrow('unsupported module');
+    expect(() => validateQaMidiAssignments(unsupported,[...DEFAULT_RACK_TOP,...DEFAULT_RACK_BOTTOM,'grain'])).toThrow('unsupported module');
 
     const inactive = structuredClone(manifest);
     inactive.midiAssignments![0] = {
@@ -40,6 +40,12 @@ describe('desktop QA MIDI assignments', () => {
       moduleId: 'streak'
     };
     expect(() => validateQaMidiAssignments(inactive, [...DEFAULT_RACK_TOP.filter(id=>id!=='streak'), ...DEFAULT_RACK_BOTTOM])).toThrow('inactive rack module');
+  });
+
+  test('accepts Speedramp now that it has a note-triggered cycle consumer',()=>{
+    const supported=structuredClone(manifest);
+    supported.midiAssignments![0]={...supported.midiAssignments![0],moduleId:'speedramp'};
+    expect(validateQaMidiAssignments(supported,[...DEFAULT_RACK_TOP,...DEFAULT_RACK_BOTTOM])[0].moduleId).toBe('speedramp');
   });
 
   test.skipIf(!redlineBundleAvailable)('loads seven real parts into module layers without enabling triggers', async () => {

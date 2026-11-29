@@ -1065,6 +1065,8 @@ export function installBmxQaHook() {
         rmsPeak,
         amplitudePeak,
         transportAdvanceSeconds: transportAfter - transportBefore,
+        transportTimeBefore: transportBefore,
+        transportTimeAfter: transportAfter,
         observationDurationMs: durationMs
       };
     },
@@ -1424,7 +1426,21 @@ export function installBmxQaHook() {
       }
       const sourceId = ensureVisualProofModuleSlot(mod.id);
       updateParams(mod.id, mod.params);
+      if (kind === 'preset') {
+        const preset = (MODULE_PRESETS[mod.id] ?? []).find((entry) => entry.n === presetNumber);
+        if (!preset) throw new Error(`Preset not found: ${itemId}`);
+        // A preset may be the product default. Establish a different parameter
+        // state so applying it still has to demonstrate the intended change.
+        const current = get(moduleParams)[mod.id];
+        if (Object.entries(preset.set).every(([key, value]) => current[key] === value)) {
+          const [key, value] = Object.entries(preset.set)[0];
+          updateParam(mod.id, key, value >= 100 ? value - 1 : value + 1);
+        }
+      }
       bypassed.update((state) => ({ ...state, [mod.id]: true }));
+      // Rack bypass controls automatic source selection; it does not mute the
+      // shader. A dry visual baseline must explicitly set effect MIX to zero.
+      updateParam(mod.id, 'mix', 0);
       cutImmediate(mod.id);
       webGpuEngine.setPgmLiveModule(mod.id, sourceId);
       await new Promise((resolve) => setTimeout(resolve, 120));
@@ -1447,6 +1463,7 @@ export function installBmxQaHook() {
         throw new Error(`Unsupported visual-proof item: ${itemId}`);
       }
       const sourceId = ensureVisualProofModuleSlot(mod.id);
+      updateParams(mod.id, mod.params);
       if (kind === 'preset') {
         const preset = (MODULE_PRESETS[mod.id] ?? []).find((entry) => entry.n === presetNumber);
         if (!preset) throw new Error(`Preset not found: ${itemId}`);
