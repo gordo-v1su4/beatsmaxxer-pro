@@ -302,7 +302,10 @@ async function assignFixtureFile(session: CdpSession, control: BrowserControl, r
       await new Promise(resolve => setTimeout(resolve, 50));
       const local = [...document.querySelectorAll('button')].find(button =>
         button.textContent?.replace(/\\s+/g, ' ').trim().toUpperCase().includes('LOCAL'));
-      if (!local) throw new Error('local-only audio choice is unavailable');
+      if (!local) {
+        if (localStorage.getItem('bmx.hostedAnalysis.consent') === 'local') return;
+        throw new Error('local-only audio choice is unavailable');
+      }
       local.click();
       await new Promise(resolve => setTimeout(resolve, 250));
     })()`);
