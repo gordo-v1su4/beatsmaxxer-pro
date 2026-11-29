@@ -1,17 +1,46 @@
 import {expect,test,vi} from 'vitest';
 
-const fixture=vi.hoisted(()=>({dispose:vi.fn(),init:vi.fn(),cancelOutput:vi.fn(),addAudio:vi.fn(),canEncodeAudio:vi.fn(),videoDuration:0,audioSample:null as any,audioSamples:[] as any[],packetTimes:null as number[]|null}));
+const fixture=vi.hoisted(()=>({dispose:vi.fn(),init:vi.fn(),cancelOutput:vi.fn(),addAudio:vi.fn(),canEncodeAudio:vi.fn(),outputFormat:null as any,audioCodec:"opus",videoDuration:0,audioSample:null as any,audioSamples:[] as any[],packetTimes:null as number[]|null}));
 vi.mock('mediabunny',()=>({
   ALL_FORMATS:[],BlobSource:class{},BufferTarget:class{buffer=new ArrayBuffer(8);},
-  Input:class{dispose=fixture.dispose;async getPrimaryVideoTrack(){return {computeDuration:async()=>fixture.videoDuration};}async getPrimaryAudioTrack(){return {computeDuration:async()=>fixture.audioSample?.timestamp??0};}},
+  Input:class{dispose=fixture.dispose;async getPrimaryVideoTrack(){return {computeDuration:async()=>fixture.videoDuration};}async getPrimaryAudioTrack(){return {getCodec:async()=>fixture.audioCodec,computeDuration:async()=>fixture.audioSample?.timestamp??0};}},
   AudioSampleSink:class{async getSample(){return fixture.audioSample;}async *samples(){yield* fixture.audioSamples;}},
   AudioBufferSource:class{add=fixture.addAudio;close(){}},canEncodeAudio:fixture.canEncodeAudio,
   EncodedPacketSink:class{async *packets(){yield* fixture.packetTimes?.map(timestamp=>({timestamp}))??fixture.audioSamples;}},
   Output:class{target={buffer:new ArrayBuffer(8)};state='pending';cancel=fixture.cancelOutput;
+    constructor(config:any){fixture.outputFormat=config.format;}
     addAudioTrack(){}async start(){this.state='started';}async finalize(){this.state='finalized';}},
-  Mp4OutputFormat:class{},WebMOutputFormat:class{},Conversion:{init:fixture.init},
+  Mp4OutputFormat:class{kind='mp4';},WebMOutputFormat:class{kind='webm';},Conversion:{init:fixture.init},
 }));
 import {finalizeRecording} from '$lib/export/finalizeRecording';
+
+test('transcodes internal WebM capture into H.264/AAC MP4 instead of renaming it',async()=>{
+  vi.clearAllMocks();fixture.videoDuration=.1;fixture.audioSample=null;
+  fixture.init.mockResolvedValue({isValid:true,discardedTracks:[],execute:vi.fn(async()=>{}),cancel:vi.fn()});
+  const result=await finalizeRecording(new Blob(['raw WebM'],{type:'video/webm'}),24,
+    {signal:new AbortController().signal,onProgress:()=>{}});
+  expect(fixture.outputFormat.kind).toBe('mp4');
+  expect(fixture.init.mock.calls[0][0].video.codec).toBe('avc');
+  expect(fixture.init.mock.calls[0][0].audio.codec).toBe('aac');
+  expect(result.type).toBe('video/mp4');
+});
+
+test('preserves healthy recorded AAC when the browser cannot encode AAC',async()=>{
+  vi.clearAllMocks();fixture.audioCodec='aac';fixture.videoDuration=.12;
+  fixture.canEncodeAudio.mockResolvedValue(false);
+  fixture.audioSamples=[0,.06].map(timestamp=>({timestamp,duration:.06,close:vi.fn()}));
+  fixture.audioSample={timestamp:.06,duration:.06,close:vi.fn()};
+  fixture.init.mockResolvedValue({state:'done',isValid:true,discardedTracks:[],execute:vi.fn(async()=>{}),cancel:vi.fn()});
+  try{
+    const result=await finalizeRecording(new Blob(['recorded AAC'],{type:'video/mp4'}),24,{
+      signal:new AbortController().signal,onProgress:()=>{},
+      nativeAudio:{duration:.12,sampleRate:48000,numberOfChannels:2} as AudioBuffer});
+    expect(fixture.canEncodeAudio).toHaveBeenCalled();
+    expect(fixture.init.mock.calls[0][0].audio).toEqual({codec:'aac'});
+    expect(fixture.addAudio).not.toHaveBeenCalled();
+    expect(result.type).toBe('video/mp4');
+  }finally{fixture.audioCodec='opus';fixture.videoDuration=0;fixture.audioSamples=[];fixture.audioSample=null;}
+});
 
 test('retimes captured Perform images on measured song time before constant-rate sampling',async()=>{
   vi.clearAllMocks();fixture.videoDuration=.2;
@@ -48,7 +77,7 @@ test.each([true,false])('uses the exact song duration when native audio can enco
       expect(fixture.addAudio).toHaveBeenCalledWith(nativeAudio);
       expect(output.map((sample:any)=>sample.timestamp)).toEqual([0,1/24,2/24]);
     }else{
-      expect(config.audio).toBeUndefined();
+      expect(config.audio).toMatchObject({codec:'aac'});
       expect(fixture.addAudio).not.toHaveBeenCalled();
       expect(output.map((sample:any)=>sample.timestamp)).toEqual([0,1/24,2/24,3/24]);
     }
@@ -100,7 +129,8 @@ test('permits discarded empty packets on a healthy clock but refuses an ambiguou
   fixture.init.mockResolvedValue({state:'done',isValid:true,discardedTracks:[],execute:vi.fn(async()=>{}),cancel:vi.fn()});
   try{
     await finalizeRecording(new Blob(['recording']),24,{signal:new AbortController().signal,onProgress:()=>{}});
-    expect(fixture.init.mock.calls[0][0].audio).toBeUndefined();
+    expect(fixture.init.mock.calls[0][0].audio).toMatchObject({codec:'aac'});
+    expect(fixture.init.mock.calls[0][0].audio.process).toBeUndefined();
     fixture.packetTimes=[0,0,1.06];fixture.init.mockClear();
     await expect(finalizeRecording(new Blob(['recording']),24,{signal:new AbortController().signal,onProgress:()=>{}})).rejects.toThrow('could not be synchronized');
     expect(fixture.init).not.toHaveBeenCalled();
@@ -196,3 +226,4 @@ test('rejects a conversion that would silently discard recorded audio',async()=>
   expect(conversion.cancel).toHaveBeenCalledOnce();
   expect(fixture.dispose).toHaveBeenCalledOnce();
 });
+

@@ -52,12 +52,13 @@ export type ExportStatus =
 export const exportState = writable<ExportStatus>({ status: 'idle' });
 export const exportDownload=writable<{url:string;name:string}|null>(null);
 
-/** Formats in preference order; the first the browser can record wins. */
+/** Internal capture formats only. Finalization always delivers H.264/AAC MP4. */
 const MIME_CANDIDATES = [
+  'video/mp4;codecs=avc1.640028,mp4a.40.2',
+  'video/mp4;codecs=avc1,mp4a',
   'video/webm;codecs=vp9,opus',
   'video/webm;codecs=vp8,opus',
   'video/webm',
-  'video/mp4;codecs=avc1,mp4a',
   'video/mp4',
 ];
 
@@ -81,9 +82,9 @@ export function resolveExportRange(
   return { startSeconds: 0, endSeconds: durationSeconds };
 }
 
-export function exportFileName(mime: string, now = new Date()) {
+export function exportFileName(now = new Date()) {
   const stamp = now.toISOString().slice(0, 19).replace(/[:T]/g, '-');
-  return `beatsmaxxer-${stamp}.${mime.startsWith('video/mp4') ? 'mp4' : 'webm'}`;
+  return `beatsmaxxer-${stamp}.mp4`;
 }
 
 let cancelRequested = false;
@@ -238,10 +239,11 @@ export async function startArrangementExport(options: ExportOptions): Promise<vo
       ...(presentation?{videoTimestamp:(time:number)=>presentation.map(time)}:{}),
       onProgress:progress=>exportState.set({status:'finalizing',progress,fps:options.fps})});
     if(cancelRequested){exportState.set({status:'idle'});return;}
+    if(blob.type!=='video/mp4')throw new Error('MP4 finalization failed. No alternate video format was saved. Retry export in current Chrome or Edge.');
     const downloadable=options.resolveTimeline&&native
       ? await (await import('./resolveBundle')).resolveBundle(blob,native.video,options.fps,finalizationController.signal):blob;
     const url=URL.createObjectURL(downloadable),link=document.createElement('a');
-    const name=options.resolveTimeline&&native?exportFileName(mime).replace(/\.[^.]+$/, '-resolve.zip'):exportFileName(mime);
+    const name=options.resolveTimeline&&native?exportFileName().replace(/\.[^.]+$/, '-resolve.zip'):exportFileName();
     const previousDownload=get(exportDownload);if(previousDownload)URL.revokeObjectURL(previousDownload.url);
     exportDownload.set({url,name});
     link.href=url;link.download=name;document.body.appendChild(link);link.click();link.remove();

@@ -89,7 +89,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   fixture.position = 0;
   fixture.constructorFails = false;
-  fixture.finalize.mockResolvedValue(new Blob(['finalized video'],{type:'video/webm'}));
+  fixture.finalize.mockResolvedValue(new Blob(['finalized video'],{type:'video/mp4'}));
   vi.mocked(prepareNativeTimingTake).mockResolvedValue(null);
   modeState.set('live');
   arrangementOverridden.set(false);
@@ -420,3 +420,4 @@ describe('arrangement export lifecycle', () => {
     expect(get(arrangementMode)).toBe('play');
   });
 });
+

@@ -2,10 +2,10 @@ import { describe, expect, test } from 'vitest';
 import { exportFileName, pickRecorderMime, resolveExportRange } from '$lib/export/arrangementExport';
 
 describe('arrangement export helpers', () => {
-  test('prefers VP9 WebM, falls back down the list, null when nothing records', () => {
-    expect(pickRecorderMime(() => true)).toBe('video/webm;codecs=vp9,opus');
+  test('prefers MP4 capture while allowing internal formats for MP4 conversion', () => {
+    expect(pickRecorderMime(() => true)).toBe('video/mp4;codecs=avc1.640028,mp4a.40.2');
     expect(pickRecorderMime((m) => m === 'video/webm')).toBe('video/webm');
-    expect(pickRecorderMime((m) => m.startsWith('video/mp4'))).toBe('video/mp4;codecs=avc1,mp4a');
+    expect(pickRecorderMime((m) => m.startsWith('video/mp4'))).toBe('video/mp4;codecs=avc1.640028,mp4a.40.2');
     expect(pickRecorderMime(() => false)).toBeNull();
   });
 
@@ -17,10 +17,9 @@ describe('arrangement export helpers', () => {
     expect(resolveExportRange('loop', 50, { startSeconds: 30, endSeconds: 60 })).toEqual({ startSeconds: 30, endSeconds: 50 });
   });
 
-  test('file name carries the container extension', () => {
+  test('user video file names always identify MP4 output', () => {
     const at = new Date('2026-10-05T23:10:00Z');
-    expect(exportFileName('video/webm;codecs=vp9,opus', at)).toBe('beatsmaxxer-2026-10-05-23-10-00.webm');
-    expect(exportFileName('video/mp4', at)).toBe('beatsmaxxer-2026-10-05-23-10-00.mp4');
+    expect(exportFileName(at)).toBe('beatsmaxxer-2026-10-05-23-10-00.mp4');
   });
 
   test('rejects stale or non-finite loops instead of exporting an empty range', () => {

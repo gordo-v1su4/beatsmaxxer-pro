@@ -1,4 +1,4 @@
-import { ALL_FORMATS, AudioBufferSource, AudioSampleSink, BlobSource, BufferTarget, canEncodeAudio, Conversion, EncodedPacketSink, Input, Mp4OutputFormat, Output, VideoSample, WebMOutputFormat } from 'mediabunny';
+import { ALL_FORMATS, AudioBufferSource, AudioSampleSink, BlobSource, BufferTarget, canEncodeAudio, Conversion, EncodedPacketSink, Input, Mp4OutputFormat, Output, VideoSample } from 'mediabunny';
 import { CaptureClock } from './captureClock';
 
 export interface NativeExportVideo {
@@ -9,9 +9,8 @@ export interface NativeExportVideo {
 /** Canvas capture is variable-rate even when captureStream receives an FPS. */
 export async function finalizeRecording(recording:Blob,fps:24|30|60,options:{signal:AbortSignal;onProgress:(progress:number)=>void;nativeVideo?:NativeExportVideo;nativeAudio?:AudioBuffer;videoTimestamp?:(timestamp:number)=>number}):Promise<Blob>{
   options.signal.throwIfAborted();
-  const mp4=recording.type==='video/mp4';
   const input=new Input({formats:ALL_FORMATS,source:new BlobSource(recording)});
-  const output=new Output({format:mp4?new Mp4OutputFormat():new WebMOutputFormat(),target:new BufferTarget()});
+  const output=new Output({format:new Mp4OutputFormat({fastStart:'in-memory'}),target:new BufferTarget()});
   let conversion:Conversion|undefined;
   let songSource:AudioBufferSource|undefined;
   let previousFrame:VideoSample|undefined;
@@ -27,7 +26,7 @@ export async function finalizeRecording(recording:Blob,fps:24|30|60,options:{sig
     const videoEnd=videoTrack?await videoTrack.computeDuration():0;
     const nativeAudio=options.nativeAudio;
     if(nativeAudio){
-      const codec=mp4?'aac':'opus';
+      const codec='aac';
       const bitrate=256000;
       if(await canEncodeAudio(codec,{bitrate,sampleRate:nativeAudio.sampleRate,numberOfChannels:nativeAudio.numberOfChannels})){
         songSource=new AudioBufferSource({codec,bitrate});
@@ -110,14 +109,18 @@ export async function finalizeRecording(recording:Blob,fps:24|30|60,options:{sig
       return frames;
     }:undefined;
     let audioTime=audioStart;
+    // Chrome can record AAC through MediaRecorder on platforms where the
+    // WebCodecs AAC encoder is unavailable. Preserve valid AAC packets when
+    // no clock repair is needed; an explicit bitrate would force re-encoding.
+    const capturedAudioCodec=await audioTrack?.getCodec();
     conversion=await Conversion.init({input,output,...(songSource?{composable:true}:{}),
       ...(songSource&&!options.nativeVideo&&!mapVideo&&mediaEnd<videoEnd?{trim:{end:mediaEnd}}:{}),
-      video:{frameRate:fps,bitrate:fps===60?16000000:10000000,process,
+      video:{codec:'avc',frameRate:fps,bitrate:fps===60?16000000:10000000,process,
       ...(options.nativeVideo?{processedWidth:options.nativeVideo.width,processedHeight:options.nativeVideo.height}: {})},
-      audio:songSource?{discard:true}:clock.drifted?{process:sample=>{sample.setTimestamp(audioTime);audioTime+=sample.duration;return sample;}}:undefined,
+      audio:songSource?{discard:true}:{codec:'aac',...(capturedAudioCodec==='aac'?{}:{bitrate:256000}),...(clock.drifted?{process:sample=>{sample.setTimestamp(audioTime);audioTime+=sample.duration;return sample;}}:{})},
       showWarnings:!songSource});
     options.signal.throwIfAborted();
-    if(!conversion.isValid||!videoTrack||conversion.discardedTracks.some(({track})=>!songSource||track.type!=='audio'))throw new Error('This browser cannot finalize all recorded audio/video tracks. No incomplete export was saved.');
+    if(!conversion.isValid||!videoTrack||conversion.discardedTracks.some(({track})=>!songSource||track.type!=='audio'))throw new Error('This browser cannot finalize all recorded audio/video tracks as H.264/AAC MP4. Try current Chrome or Edge with hardware acceleration enabled. No incomplete export was saved.');
     conversion.onProgress=progress=>options.onProgress(Math.max(0,Math.min(1,progress)));
     if(songSource&&nativeAudio){
       const source=songSource;
@@ -130,7 +133,7 @@ export async function finalizeRecording(recording:Blob,fps:24|30|60,options:{sig
     options.signal.throwIfAborted();
     const buffer=output.target.buffer;
     if(!buffer?.byteLength)throw new Error('Video finalization returned an empty file.');
-    return new Blob([buffer],{type:mp4?'video/mp4':'video/webm'});
+    return new Blob([buffer],{type:'video/mp4'});
   }finally{
     previousFrame?.close();
     options.signal.removeEventListener('abort',abort);
