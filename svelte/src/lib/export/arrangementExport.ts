@@ -6,6 +6,7 @@ import {PresentationClock} from './presentationClock';
 import {playbackWorkspace} from '$lib/stores/rackUi';
 import {resolveTimingExportSize,type TimingExportSize} from './nativeTimingVideo';
 import { timingPreparationBlocked } from '$lib/runtime/timing/readiness';
+import { performPreparationBlocked, performTimeSamplerFrames } from '$lib/runtime/PerformTimeSamplerFrames';
 import { timingStatus, timingCacheCapacity, timingSceneErrors } from '$lib/stores/timing';
 import { applyTakeAt } from '$lib/arrangement/takeSnapshot';
 import { primeTakePgmAt } from '$lib/arrangement/playbackCut';
@@ -151,9 +152,14 @@ export async function startArrangementExport(options: ExportOptions): Promise<vo
       ? await applyTakeAt(range.startSeconds,display.bpm||120)
       : await setArrangementMode('play',range.startSeconds);
     if(recalled?.failed.length)throw new Error('Some take clips could not be prepared: '+recalled.failed.join(', '));
+    // Let the app loop publish readiness for the newly recalled source set.
+    await waitForProgramPaint();
     const deadline=Date.now()+120000;
-    while(get(timingPreparationBlocked)||get(timingCacheCapacity).pending>0){
+    while(get(timingPreparationBlocked)||get(timingCacheCapacity).pending>0||
+      (presentation&&(get(performPreparationBlocked)||get(performTimeSamplerFrames.status).pending>0))){
       if(cancelRequested){exportState.set({status:'idle'});return;}
+      const residentError=presentation&&get(performTimeSamplerFrames.status).error;
+      if(residentError)throw new Error('Could not prepare Perform clips: '+residentError);
       const failed=Object.values(get(timingStatus)).find(s=>s.state==='error');
       if(failed)throw new Error(failed.message||'A take clip could not be prepared.');
       const sceneFailure=Object.entries(get(timingSceneErrors))[0];

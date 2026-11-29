@@ -42,6 +42,10 @@ vi.mock('$lib/runtime/timing/readiness', async () => {
   const { writable } = await import('svelte/store');
   return { timingPreparationBlocked: writable(false) };
 });
+vi.mock('$lib/runtime/PerformTimeSamplerFrames', async () => {
+  const { writable } = await import('svelte/store');
+  return { performPreparationBlocked: writable(false), performTimeSamplerFrames: { status: writable({pending:0,error:null}) } };
+});
 vi.mock('$lib/stores/timing', async () => {
   const { writable } = await import('svelte/store');
   return { timingStatus: writable({}),timingCacheCapacity:writable({pending:0}),timingSceneErrors:writable({}) };
@@ -58,6 +62,7 @@ import { transportDisplay } from '$lib/stores/transportDisplay';
 import { arrangementMode, arrangementOverridden, setArrangementMode, type ArrangementMode } from '$lib/arrangement/transportMode';
 import { applyTakeAt } from '$lib/arrangement/takeSnapshot';
 import {timingCacheCapacity,timingSceneErrors} from '$lib/stores/timing';
+import {performPreparationBlocked,performTimeSamplerFrames} from '$lib/runtime/PerformTimeSamplerFrames';
 import {prepareNativeTimingTake} from '$lib/export/nativeTimingTake';
 import { startArrangementExport, cancelArrangementExport, exportState } from '$lib/export/arrangementExport';
 
@@ -91,6 +96,8 @@ beforeEach(() => {
   arrangementLoopRegion.set({ startSeconds: 30, endSeconds: 60 });
   transportDisplay.update(s => ({ ...s, duration: 180, bpm: 125, playing: false }));
   exportState.set({ status: 'idle' });
+  performPreparationBlocked.set(false);
+  performTimeSamplerFrames.status.set({pending:0,error:null} as never);
   timingCacheCapacity.set({usedBytes:0,requiredBytes:0,pending:0});timingSceneErrors.set({});
   fixture.audio.createCaptureStream.mockReturnValue({
     stream: { getAudioTracks: () => [{}] }, release: fixture.release,
@@ -190,11 +197,15 @@ describe('arrangement export lifecycle', () => {
     const running=startArrangementExport({range:'loop',fps:24});
     try{
       await vi.advanceTimersByTimeAsync(0);
+      expect(fixture.prime).not.toHaveBeenCalled();
+      // First let recalled sources reach the app loop's preparation pass.
+      frames.shift()!(0);await vi.advanceTimersByTimeAsync(0);
+      frames.shift()!(16);await vi.advanceTimersByTimeAsync(0);
       expect(fixture.prime).toHaveBeenCalledWith(30,125);
       expect(fixture.captureStream).not.toHaveBeenCalled();
-      frames.shift()!(0);await vi.advanceTimersByTimeAsync(0);
+      frames.shift()!(32);await vi.advanceTimersByTimeAsync(0);
       expect(fixture.captureStream).not.toHaveBeenCalled();
-      frames.shift()!(16);await vi.advanceTimersByTimeAsync(0);
+      frames.shift()!(48);await vi.advanceTimersByTimeAsync(0);
       expect(fixture.captureStream).toHaveBeenCalledOnce();
       fixture.position=60;await vi.advanceTimersByTimeAsync(50);await running;
     }finally{
@@ -214,6 +225,42 @@ describe('arrangement export lifecycle', () => {
     fixture.position=180;
     await vi.advanceTimersByTimeAsync(50);await running;
     expect(fixture.download).toHaveBeenCalledOnce();
+  });
+
+  test('waits for resident Perform banks introduced by take recall before capturing',async()=>{
+    vi.mocked(setArrangementMode).mockImplementationOnce(async mode=>{
+      modeState.set(mode);performPreparationBlocked.set(true);
+      performTimeSamplerFrames.status.set({pending:1,error:null} as never);
+      return {loaded:1,failed:[]};
+    });
+    const running=startArrangementExport({range:'song',fps:24});
+    await vi.advanceTimersByTimeAsync(100);
+    expect(get(exportState).status).toBe('preparing');
+    expect(fixture.captureStream).not.toHaveBeenCalled();
+    expect(fixture.audio.start).not.toHaveBeenCalled();
+    performPreparationBlocked.set(false);
+    performTimeSamplerFrames.status.set({pending:0,error:null} as never);
+    await vi.advanceTimersByTimeAsync(50);
+    expect(fixture.audio.start).toHaveBeenCalledOnce();
+    fixture.position=180;
+    await vi.advanceTimersByTimeAsync(50);await running;
+    expect(fixture.download).toHaveBeenCalledOnce();
+  });
+
+  test.each(['cancel','capacity'])('does not capture while resident preparation ends with %s',async outcome=>{
+    performPreparationBlocked.set(true);
+    performTimeSamplerFrames.status.set({pending:1,error:null} as never);
+    const running=startArrangementExport({range:'song',fps:24});
+    await vi.advanceTimersByTimeAsync(100);
+    expect(fixture.captureStream).not.toHaveBeenCalled();
+    if(outcome==='cancel')cancelArrangementExport();
+    else performTimeSamplerFrames.status.set({pending:0,error:'GPU capacity exceeded'} as never);
+    await vi.advanceTimersByTimeAsync(50);await running;
+    expect(fixture.audio.start).not.toHaveBeenCalled();
+    expect(fixture.download).not.toHaveBeenCalled();
+    expect(fixture.release).toHaveBeenCalledOnce();
+    expect(get(exportState)).toMatchObject(outcome==='cancel'?{status:'idle'}:
+      {status:'error',message:'Could not prepare Perform clips: GPU capacity exceeded'});
   });
 
   test('refuses a take with a failed future section bank',async()=>{

@@ -45,7 +45,7 @@ test('leaving Timing cancels its active upload and prevents the other eleven fro
   } finally { finish(); runtime.dispose(); }
 });
 
-test('twelve slots share one resident load and retain the completed bank across workspace changes', async () => {
+test('twelve slots share one resident load and release its GPU memory before Perform', async () => {
   prepareRack(true);
   const load = vi.spyOn(ResidentFrameBank.prototype, 'load').mockResolvedValue();
   const dispose = vi.spyOn(ResidentFrameBank.prototype, 'dispose');
@@ -55,10 +55,11 @@ test('twelve slots share one resident load and retain the completed bank across 
     await vi.waitFor(() => expect(runtime.diagnostics.capacity.pending).toBe(0));
     expect(load).toHaveBeenCalledOnce();
     runtime.setActive(false, device);
-    expect(dispose).not.toHaveBeenCalled();
+    expect(dispose).toHaveBeenCalledOnce();
+    expect(runtime.diagnostics.capacity.usedBytes).toBe(0);
     runtime.setActive(true, device);
     await new Promise(resolve => setTimeout(resolve, 0));
-    expect(load).toHaveBeenCalledOnce();
+    expect(load).toHaveBeenCalledTimes(2);
   } finally { runtime.dispose(); }
 });
 
@@ -80,7 +81,7 @@ test('leaving Timing releases sampler-only resident banks instead of duplicating
   } finally { runtime.dispose(); }
 });
 
-test('a resident source shared by ramp and sampler keeps its expensive ramp cache', async () => {
+test('a shared ramp and sampler bank releases GPU memory before Perform', async () => {
   prepareRack(true);
   timingSettings.update(settings => ({ ...settings,
     clips: { ...settings.clips, 'top-1': { ...settings.clips['top-1'], effect:'timesampler' } } }));
@@ -91,9 +92,10 @@ test('a resident source shared by ramp and sampler keeps its expensive ramp cach
     runtime.setActive(true, device);
     await vi.waitFor(() => expect(runtime.diagnostics.capacity.pending).toBe(0));
     runtime.setActive(false, device);
-    expect(dispose).not.toHaveBeenCalled();
+    expect(dispose).toHaveBeenCalledOnce();
+    expect(runtime.diagnostics.capacity.usedBytes).toBe(0);
     runtime.setActive(true, device);
     await new Promise(resolve => setTimeout(resolve, 0));
-    expect(load).toHaveBeenCalledOnce();
+    expect(load).toHaveBeenCalledTimes(2);
   } finally { runtime.dispose(); }
 });

@@ -1,4 +1,5 @@
 import { resolveSectionBounds, sectionIndexAtSeconds, upcomingSectionBoundaries } from '$lib/arrangement/sectionBounds';
+import { automaticSectionScene } from '$lib/arrangement/automaticScene';
 import { cutStepAllowedInLoop } from '$lib/arrangement/sequencerLoopGate';
 import { secondsToCutStep, stepSeconds } from '$lib/arrangement/timelineScale';
 import { activeTakeCutAt } from '$lib/arrangement/playbackCut';
@@ -340,8 +341,8 @@ function prepareUpcomingScene(frame: TimelineFrame, songDuration: number) {
   const layers = get(videoLayers), loop = get(arrangementLoopRegion);
   for (const { index, at, positionSeconds } of upcomingSectionBoundaries(bounds, frame.positionSeconds, loop, songDuration)) {
     const section = sections[index];
-    const scene = replay ? section.deckSnapshot?.scene ?? section.scene : section.scene;
-    if (!scene || (!replay && !get(autoClips) && !section.clipGroupId)) continue;
+    const scene = automaticSectionScene(section, replay, get(autoClips));
+    if (!scene) continue;
     const changes = sceneChanges(scene, layers);
     if (!changes.length) continue;
     if (at - frame.positionSeconds > 8 * (frame.beatIntervalSeconds || 60 / frame.bpm)) break;
@@ -520,7 +521,7 @@ function syncControlledVideos(
     const sources:SamplerFrameSource[]=Object.values(get(videoLayers)).filter((s):s is NonNullable<typeof s>=>!!s);
     const replay=get(arrangementMode)==='play';
     for(const section of get(arrangement)) {
-      const scene=replay?section.deckSnapshot?.scene??section.scene:section.scene??section.deckSnapshot?.scene;
+      const scene=automaticSectionScene(section,replay,get(autoClips));
       for(const source of Object.values(scene?.slots??{}))if(source)sources.push(source);
     }
     performTimeSamplerFrames.update(webGpuEngine.getDevice(),sources,settings.preloadHeight,

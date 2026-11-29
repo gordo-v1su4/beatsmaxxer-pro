@@ -6,7 +6,7 @@ export function continuation(input, openIssues) {
   const next = order.find(number => openIssues.has(number));
   if (!next) return {};
   return {
-    followup_message: `Continue the authorized Beatsmaxxer playback sequence. The next open ticket is #${next}. Read docs/agents/playback-progression.md and the live issue before acting. Finish the active ticket in its owning thread. After verified closure, launch and verify ownership in the next fresh T3 thread, then end this thread. A pending owner listening decision or explicit stop requires user input.`
+    followup_message: `Continue the active Beatsmaxxer playback ticket in its owning thread. The next open ticket is #${next}. Read docs/agents/playback-progression.md and the live issue before acting. The native beatsmaxxer-playback workflow alone launches successors. After legitimate completion, submit only the verified receipt required by that procedure, finish the turn and stop editing. Do not launch a successor or another workflow run. A pending owner listening decision or explicit stop holds progression.`
   };
 }
 

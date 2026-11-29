@@ -82,6 +82,12 @@ export class TimingRuntime {
   };
 
   setActive(active: boolean, device: GPUDevice | null) {
+    // The workspaces share one capacity limit. Inactive Timing textures must
+    // not sit outside Perform's resident budget or start loads via subscriptions.
+    if (!active) {
+      if (this.device || this.active) this.dispose();
+      return;
+    }
     if (device !== this.device) {
       this.dispose(); this.device = device;
     }
