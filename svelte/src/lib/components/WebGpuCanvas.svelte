@@ -72,9 +72,11 @@
     // keeping up (and under ?qa=, where the proof gates hash rendered PNGs and
     // a size that depends on how the device felt would be nondeterministic).
     const budget = $renderScale;
+    // WebView2's hardware VP9 decoder rejects odd captured dimensions even
+    // though MediaRecorder accepts them. Keep Program's backing store even.
     return {
-      width: Math.max(minimum.width, Math.round(rect.width * dpr * scale * budget)),
-      height: Math.max(minimum.height, Math.round(rect.height * dpr * scale * budget))
+      width: Math.max(minimum.width, Math.round(rect.width * dpr * scale * budget / 2) * 2),
+      height: Math.max(minimum.height, Math.round(rect.height * dpr * scale * budget / 2) * 2)
     };
   }
 
