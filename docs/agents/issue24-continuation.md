@@ -1,0 +1,58 @@
+# Issue 24 context rollover — 2026-11-28
+
+The owner requested a fresh thread and a new rule: roll over when a thread exceeds 250,000 tokens. This is the same unfinished GitHub #24, not a successor ticket. Do not restart the design interview. The old writer stops after the new owner's acknowledgment.
+
+## Ownership and queue
+
+- Existing worktree: `C:/Users/Gordo/.t3/worktrees/beatsmaxxer-pro/t3-a70cffb5-fd6ee0294777458f`, branch `t3/issue-24-musical-playback`.
+- Last app/QA commit: `b22febebed7ed791d55632d6824becb72838e4ca`. All implementation is committed. A later documentation-only handoff commit is expected.
+- Preserve untracked user-owned `opencode.json`, the unsent UI draft, other worktrees, recovery refs, stash and main. Do not read or modify that config merely for QA.
+- Fresh owner: `mcp:launch:250d41d4ddbce07ac0c1aab4a07c3c0363bc1059646b5739e88473811cbea9e2`.
+- Native `beatsmaxxer-playback` **version 2**, run `794edae25fd145f78fec49b06789f6af`, key `playback-24-25-26-63-57-20261128-v2-context2`, is WAITING at `issue-24-complete` with the fresh owner as its payload. The prior waiting v2 run `fbc5e43bd2e53aea753c14557ad6a632` was cancelled for this owner rollover without a receipt or successor launch. Earlier v1 was also cancelled. Never signal those old IDs.
+- Follow [playback progression](./playback-progression.md). Only the workflow launches #25 → #26 → #63 → #57 after legitimate #24 closure. Do not launch a successor yourself or create a competing sequence.
+- Create a fresh explicit goal to finish #24, including all QA, owner listening approval, review/integration/closure and verified receipt to the current run above. No token budget was requested. The old goal is unfinished and being retired from the old writer, not completed.
+- The canonical/installed workflow definition is unchanged and byte-identical. The infrastructure runbook's earlier active-run paragraph is historical after this rollover; current native state and this receipt supersede it. Reconcile that runbook pointer with the infrastructure owner as appropriate; do not reset this valid waiting run.
+
+## Settled outcome and owner gates
+
+Read live [#24](https://github.com/gordo-v1su4/beatsmaxxer-pro/issues/24), [#57](https://github.com/gordo-v1su4/beatsmaxxer-pro/issues/57), native dependencies, AGENTS.md and [resident readiness ADR](../adr/0001-perform-resident-playback-readiness.md).
+
+Main **Perform** must play every bounded automatic source from resident WebGPU textures, including scheduled verse/chorus banks. All are ready before Play; show real loading, progress and capacity. Start 720p validation with the existing default 12 GiB cap. Over budget means an explicit smaller set/lower resolution or manual cap choice. No streaming fallback. Live clip drops and #76 shader auditions remain deferred.
+
+Vocals/Synth/Bass MIDI are loaded and selected initially. Cuts retain real selected MIDI/onset timestamps, including between beats, with a straight one-beat minimum hold. Swing/dotted only apply to beat-grid cuts. Manual keypad/mouse picks flash and commit next straight bar. Cuts & Timing and independent Time Remapping remain separate. Preserve the full original analysis, ramp, capacity, soak and musical-edit criteria.
+
+The old 320×180 A/B was rejected. The first resident candidate was rejected for wrong accents; revised cadence received “better”, **not final listening approval**. Required owner approval still precedes any PR. No PR/push/merge/closure/completion signal has occurred. #24 remains OPEN.
+
+## Verified implementation and evidence
+
+[QA checkpoint](../qa/issue-24-resident-perform-2026-11-28.md) covers earlier commits and artifacts. Later work below is authoritative; do not repeat completed fixes blindly.
+
+- Resident all-slot playback, synchronous bank reuse, musical salience filtering, six analyzed/MIDI inputs, manual next-bar behavior, independent COSINE/SMASH clocks and audible output scheduling were implemented before this rollover.
+- `1a9fba9` fixes review findings: inactive Timing banks are disposed before Perform allocation; live preload follows automatic scene recall eligibility; export waits for recalled Perform resident readiness. Regressions failed before correction.
+- `80879ec` fixes native hardware VP9 decoding on odd Program dimensions by rounding backing dimensions to even pixels. Controlled WebView2 recordings failed at 971×546 and passed at 970×546/854×546; software decoding also handled the original odd file.
+- Native live at `1a9fba9`: ten 540p banks ready before Play, 6.8287 GiB under 12 GiB, disposed decoders, unchanged decoded/uploaded counters, 203 resident submissions, 10/10 MIDI matches, no missing images. Native decoded export at `80879ec`: 970×546, 24 fps, 192 frames; picture changes −33.36…+8.80 ms from recorded events; five audio windows −6.5 ms with correlation ≥.99907.
+- Serial soak at `27ebe85`: 120.16 seconds plus seek/natural wrap/chorus repeat, 3,372 submissions, 173/173 MIDI matches, no missing images. Strict gap check retained a 113.3 ms opening interval and a 123 ms interval after looping. The latter coincides with a screenshot operation; attribution/repeat without intrusive screenshots remains open. An earlier run reloaded because two Vite instances shared generated state: harness fault, not engine-freeze evidence.
+- `e6b20a7`, `d849218`, `b22febe` modernize the physical concurrent-source collector to twelve resident slots while retaining legacy eight-HTML checks. Review found and fixed forbidden fallback acceptance, bank replacement hidden by equal totals, redraw counts concealing frozen sources, and screenshot/metadata timing separation. Negative tests cover those cases.
+- Strong current capture at `b22febe`: twelve 720p banks, **14.6805 GiB under an explicitly selected 20 GiB QA profile**, every bank ready before Play and unchanged after observation/catalog swaps; ~23.92–23.99 distinct presented source PTS transitions/sec in every slot; max gap 51.1 ms; all 19 catalog swaps; no console/network/GPU/uncaught errors. The only independent verifier blocker is actual human lag-free observation attestation. **Do not populate it automatically.** The QA profile uses visible flat 1× clocks for this cadence check; ramp acceptance is separate.
+- Last full units: **1,269 passed, 16 skipped**; Svelte check clean and production build passed. Physical report source commit is `b22febe`; a docs-only handoff changes HEAD and therefore the verifier's exact-commit check until final recapture. Never claim the entire required local suite passed.
+- Bundled Studio analysis for the exact fixture MP3 has BPM 125.01390075683594. The collector verifies its song hash, served JSON hash and built reference instead of falsely requiring a new upload. The numerical 0.01 BPM tolerance remains. Legacy network evidence still applies to legacy reports.
+
+Artifacts are ignored under `svelte/.artifacts/musical-playback/`: `native-resident-current/`, `export-native-current/`, `resident-soak-current/`, `resident-browser/`. The strongest concurrent report/screenshots are `svelte/.artifacts/eight-video-proof/`; earlier attempts are preserved in `musical-playback/resident-proof-first/` and `resident-proof-second/`. The strongest verifier log is `resident-browser/resident-proof-strict-verification.log` (human attestation only). Read real JSON/report files before relying on a claim.
+
+## Next work — do not widen or repeat the interview
+
+1. A matched native-quality **current-main A/B with sound** is still missing. Main was freshly fetched: `origin/main=cda19666621f2a283e449580ad54e48b6619c6bf`. A detached baseline worktree is prepared at `svelte/.artifacts/musical-playback/main-baseline-source`, pinned to that SHA. Its `svelte/node_modules` is a junction to this worktree's installed dependencies. No app edits were made there. Its dev server was stopped before handoff.
+2. Capture the same Redline window **36.82–44.82**, verse-to-chorus, with the same clip order, dry framing and start. Original main defaults random/4-beat: explicitly choose linear and the agreed one-beat hold for the matched comparison. Candidate uses selected Vocals/Synth/Bass MIDI. Set mix 0 and bypass source effects consistently for a dry comparison. Consider viewport 1920×1180 with DPR 1.5 or 2 to keep original main's Program above 480p; reject undersized capture rather than presenting another 320p A/B. Record exact revisions, settings, audible accent/cue/commit/presented-frame timings. Keep actual receiver pixels separate from GPU submission counters and decoded export.
+3. The **other** release collector `capture-visual-proof-runner.ts` and `visualProof.ts` remain HTML-specific. In `bmxQa.ts`, `waitForVisualProofClip`, `readVisualProofLiveClip`, `warmVisualProofRealClip` and `setVisualProofTimelinePosition` still assume HTML playback/seeks/external textures. In particular warmVisualProofRealClip explicitly calls `video.play()`/`videoPool.tick`; branch resident QA correctly instead of letting that re-enable browser playback. Preserve legacy checks; do not substitute false advancing HTML clocks or weaken cadence thresholds. Shader auditions remain deferred.
+4. Finish cadence attribution/repeat, final current-head independent-ramp/native/soak and desktop smoke checks. Review current head against Standards and Spec; do not use an external review service. Obtain actual owner listening approval before PR, then integrate and close with all original criterion evidence/read-backs and boundary checker.
+5. Refresh real native blocker snapshots less than ten minutes old, verify commit on origin/main, release hardware, send only the legitimate Receipt using direct `t3.exe` and structured JSON to current run `794edae25fd145f78fec49b06789f6af`. Then stop. No false completion to test handoff.
+
+## Runtime and media
+
+All owned Chrome/Tauri/dev/preview processes are stopped; ports 5174, 5194, 5824, 5825 and 9225 were checked closed before handoff. GPU ownership is released. The fresh sole #24 owner may reacquire the RTX 5090 / headed Chrome / WebView2 exclusively, as already authorized. Never run two Vite instances in the same worktree while measuring: generated SvelteKit state can reload the test page. Run baseline and candidate serially.
+
+Use Bun only. Installed dependencies are ready. `TEST_MEDIA_ROOT=C:/Users/Gordo/Documents/Github/beatsmaxxer-pro/test_media`; `DEMO_MEDIA_ROOT=C:/Users/Gordo/Documents/Github/beatsmaxxer-pro/svelte/.artifacts/demo-media-clean`. Original media and the read-only Frame Lab repo remain protected. Four 96 fps benchmark banks are hash-verified in `.artifacts/benchmark-fixtures`; see prior ramp evidence.
+
+Ignored `dev-with-analysis.mjs` and `proof-with-analysis.mjs` under musical-playback inject existing exact BWS records into process env without writing values or .env files. Read infrastructure skill/runbook context before reuse; never print secret values. The latter builds then starts a strict production preview on 5194. Run the concurrent collector from `svelte/` with `QA_URL=http://127.0.0.1:5194/?qaProof=1`, `PROOF_SERVER_KIND=vite-production-preview`, `PROOF_SERVER_ORIGIN=http://127.0.0.1:5194`, and `TEST_MEDIA_ROOT` above. Do not fabricate `PHYSICAL_BROWSER_OBSERVED` or listening approval.
+
+Native: own WebView2 profile and CDP 9225; `BMX_API_BASE_URL` can point at the owned loopback app server. Vite **must** have `TAURI_ENV_PLATFORM=1` so its bridge is compiled correctly. Capture/inspection harnesses are ignored artifacts, not product source. Their failed probes are not engine defect proof. Prefer current source and real artifacts over historical scripts.
