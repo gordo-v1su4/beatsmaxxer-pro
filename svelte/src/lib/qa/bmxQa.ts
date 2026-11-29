@@ -1,5 +1,6 @@
 import { get } from 'svelte/store';
 import { qaTimelineFrame } from '$lib/qa/timelineFrame';
+import { beatPhaseRange } from '$lib/qa/beatMotion';
 import { webGpuEngine } from '$lib/rendering/webgpu/WebGpuEngine';
 import { videoPool } from '$lib/media/VideoPool';
 import { audioEngine } from '$lib/audio';
@@ -994,10 +995,7 @@ export function installBmxQaHook() {
         });
         await new Promise((r) => setTimeout(r, 120));
       }
-      const phaseDelta =
-        samples.length > 1
-          ? Math.abs(samples.at(-1)!.beatPhase - samples[0]!.beatPhase)
-          : 0;
+      const phaseDelta = beatPhaseRange(samples);
       const transportDelta =
         samples.length > 1 ? samples.at(-1)!.transportSeconds - samples[0]!.transportSeconds : 0;
       return { samples, phaseDelta, transportDelta, playing: buildSnapshot().playing };
