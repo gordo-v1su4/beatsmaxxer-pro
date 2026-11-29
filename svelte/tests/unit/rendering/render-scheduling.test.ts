@@ -53,6 +53,23 @@ function scheduledEngine(active = true) {
 }
 
 describe('bounded WebGPU render scheduling', () => {
+  test('repaints a resident source once its bank becomes ready on a stopped clock', () => {
+    const { engine, encodeBinding } = scheduledEngine();
+    let ready = false;
+    engine.setOwnedVideoFrames(id => id === 'slot-0' && ready ? {
+      view: {} as GPUTextureView, pts: 0, frameId: 1, width: 1280, height: 720
+    } : null);
+    engine.renderAll(frame(0, 0));
+    encodeBinding.mockClear();
+    ready = true;
+    engine.renderAll(frame(0, 0));
+    expect(encodeBinding).toHaveBeenCalledOnce();
+    expect(encodeBinding.mock.calls[0].slice(3)).toEqual(['module-0', 'slot-0', true]);
+    encodeBinding.mockClear();
+    engine.renderAll(frame(0, 0));
+    expect(encodeBinding).not.toHaveBeenCalled();
+  });
+
   test('resident Perform presents each audible output frame once despite hardware clock jitter',()=>{
     const {engine,encodeBinding}=scheduledEngine();
     engine.setOwnedVideoFrames(()=>null);

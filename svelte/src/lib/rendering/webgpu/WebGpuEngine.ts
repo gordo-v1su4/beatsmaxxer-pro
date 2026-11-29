@@ -815,6 +815,9 @@ export class WebGpuEngine {
       // time/frame revisions remain outside this key to preserve playback caps.
       videoIdentity,
       video ? videoPool.hasReadyFrame(sourceId) : false,
+      // HTML metadata may already be ready while its resident bank is still
+      // preparing. Repaint once the owned frame arrives on a stopped clock.
+      Boolean(this.ownedVideoFrames?.(sourceId)),
       video?.currentSrc || video?.src || '',
       this.renderParamVersions.get(moduleId) ?? 0,
       binding.canvas?.width ?? 0,
