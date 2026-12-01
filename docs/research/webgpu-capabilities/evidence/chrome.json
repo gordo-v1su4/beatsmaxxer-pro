@@ -1,0 +1,317 @@
+{
+  "capturedAt": "2026-11-28T08:03:50.294Z",
+  "surface": "chrome",
+  "artifactSha256": "68612f3b6dbc6af5cc2c6eb3649c1d7c7c9c1b9a3b1e6c81fa3d7dee033eaa5e",
+  "arguments": [
+    "--user-data-dir=<fresh profile>",
+    "--remote-debugging-port=54616",
+    "--remote-debugging-address=127.0.0.1",
+    "--no-first-run",
+    "about:blank"
+  ],
+  "version": {
+    "protocolVersion": "1.3",
+    "product": "Chrome/158.0.8127.88",
+    "revision": "@0cefb18236a23db1ebb6b2bc040fbbaf8cbe759e",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+    "jsVersion": "15.8.62.31"
+  },
+  "hardware": {
+    "osRelease": "10.0.26200",
+    "devices": [
+      {
+        "vendorId": 4318,
+        "deviceId": 11141,
+        "subSysId": 1392514146,
+        "revision": 161,
+        "vendorString": "",
+        "deviceString": "NVIDIA GeForce RTX 5090",
+        "driverVendor": "NVIDIA",
+        "driverVersion": "32.0.16.2140"
+      },
+      {
+        "vendorId": 5140,
+        "deviceId": 140,
+        "subSysId": 0,
+        "revision": 0,
+        "vendorString": "",
+        "deviceString": "Microsoft Basic Render Driver",
+        "driverVendor": "",
+        "driverVersion": "10.0.26100.9818"
+      }
+    ],
+    "status": "enabled"
+  },
+  "app": {
+    "adapters": [
+      {
+        "options": null,
+        "features": [
+          "atomic-vec2u-min-max",
+          "bgra8unorm-storage",
+          "clip-distances",
+          "core-features-and-limits",
+          "depth-clip-control",
+          "depth32float-stencil8",
+          "dual-source-blending",
+          "float32-blendable",
+          "float32-filterable",
+          "indirect-first-instance",
+          "primitive-index",
+          "rg11b10ufloat-renderable",
+          "shader-f16",
+          "subgroup-size-control",
+          "subgroups",
+          "texture-component-swizzle",
+          "texture-compression-bc",
+          "texture-compression-bc-sliced-3d",
+          "texture-compression-unaligned",
+          "texture-formats-tier1",
+          "texture-formats-tier2",
+          "timestamp-query"
+        ],
+        "info": {
+          "vendor": "nvidia",
+          "architecture": "blackwell",
+          "device": "",
+          "description": "",
+          "subgroupMinSize": 32,
+          "subgroupMaxSize": 32,
+          "isFallbackAdapter": false
+        },
+        "limits": {
+          "maxTextureDimension1D": 16384,
+          "maxTextureDimension2D": 16384,
+          "maxTextureDimension3D": 2048,
+          "maxTextureArrayLayers": 2048,
+          "maxBindGroups": 4,
+          "maxBindGroupsPlusVertexBuffers": 24,
+          "maxBindingsPerBindGroup": 1000,
+          "maxDynamicUniformBuffersPerPipelineLayout": 10,
+          "maxDynamicStorageBuffersPerPipelineLayout": 8,
+          "maxSampledTexturesPerShaderStage": 48,
+          "maxSamplersPerShaderStage": 16,
+          "maxStorageBuffersPerShaderStage": 16,
+          "maxStorageTexturesPerShaderStage": 8,
+          "maxUniformBuffersPerShaderStage": 12,
+          "maxUniformBufferBindingSize": 65536,
+          "maxStorageBufferBindingSize": 2147483644,
+          "minUniformBufferOffsetAlignment": 256,
+          "minStorageBufferOffsetAlignment": 256,
+          "maxVertexBuffers": 8,
+          "maxBufferSize": 2147483648,
+          "maxVertexAttributes": 30,
+          "maxVertexBufferArrayStride": 2048,
+          "maxInterStageShaderVariables": 28,
+          "maxColorAttachments": 8,
+          "maxColorAttachmentBytesPerSample": 128,
+          "maxComputeWorkgroupStorageSize": 32768,
+          "maxComputeInvocationsPerWorkgroup": 1024,
+          "maxComputeWorkgroupSizeX": 1024,
+          "maxComputeWorkgroupSizeY": 1024,
+          "maxComputeWorkgroupSizeZ": 64,
+          "maxComputeWorkgroupsPerDimension": 65535,
+          "maxImmediateSize": 64,
+          "maxStorageBuffersInFragmentStage": 16,
+          "maxStorageTexturesInFragmentStage": 8,
+          "maxStorageBuffersInVertexStage": 16,
+          "maxStorageTexturesInVertexStage": 8
+        }
+      }
+    ],
+    "devices": [
+      {
+        "descriptor": null,
+        "features": [
+          "core-features-and-limits"
+        ],
+        "limits": {
+          "maxTextureDimension1D": 8192,
+          "maxTextureDimension2D": 8192,
+          "maxTextureDimension3D": 2048,
+          "maxTextureArrayLayers": 256,
+          "maxBindGroups": 4,
+          "maxBindGroupsPlusVertexBuffers": 24,
+          "maxBindingsPerBindGroup": 1000,
+          "maxDynamicUniformBuffersPerPipelineLayout": 8,
+          "maxDynamicStorageBuffersPerPipelineLayout": 4,
+          "maxSampledTexturesPerShaderStage": 16,
+          "maxSamplersPerShaderStage": 16,
+          "maxStorageBuffersPerShaderStage": 8,
+          "maxStorageTexturesPerShaderStage": 4,
+          "maxUniformBuffersPerShaderStage": 12,
+          "maxUniformBufferBindingSize": 65536,
+          "maxStorageBufferBindingSize": 134217728,
+          "minUniformBufferOffsetAlignment": 256,
+          "minStorageBufferOffsetAlignment": 256,
+          "maxVertexBuffers": 8,
+          "maxBufferSize": 268435456,
+          "maxVertexAttributes": 16,
+          "maxVertexBufferArrayStride": 2048,
+          "maxInterStageShaderVariables": 16,
+          "maxColorAttachments": 8,
+          "maxColorAttachmentBytesPerSample": 32,
+          "maxComputeWorkgroupStorageSize": 16384,
+          "maxComputeInvocationsPerWorkgroup": 256,
+          "maxComputeWorkgroupSizeX": 256,
+          "maxComputeWorkgroupSizeY": 256,
+          "maxComputeWorkgroupSizeZ": 64,
+          "maxComputeWorkgroupsPerDimension": 65535,
+          "maxImmediateSize": 64,
+          "maxStorageBuffersInFragmentStage": 8,
+          "maxStorageTexturesInFragmentStage": 4,
+          "maxStorageBuffersInVertexStage": 8,
+          "maxStorageTexturesInVertexStage": 4
+        }
+      }
+    ],
+    "canvases": [
+      {
+        "format": "bgra8unorm",
+        "colorSpace": "srgb",
+        "toneMapping": "standard"
+      },
+      {
+        "format": "bgra8unorm",
+        "colorSpace": "srgb",
+        "toneMapping": "standard"
+      },
+      {
+        "format": "bgra8unorm",
+        "colorSpace": "srgb",
+        "toneMapping": "standard"
+      },
+      {
+        "format": "bgra8unorm",
+        "colorSpace": "srgb",
+        "toneMapping": "standard"
+      },
+      {
+        "format": "bgra8unorm",
+        "colorSpace": "srgb",
+        "toneMapping": "standard"
+      },
+      {
+        "format": "bgra8unorm",
+        "colorSpace": "srgb",
+        "toneMapping": "standard"
+      },
+      {
+        "format": "bgra8unorm",
+        "colorSpace": "srgb",
+        "toneMapping": "standard"
+      },
+      {
+        "format": "bgra8unorm",
+        "colorSpace": "srgb",
+        "toneMapping": "standard"
+      },
+      {
+        "format": "bgra8unorm",
+        "colorSpace": "srgb",
+        "toneMapping": "standard"
+      },
+      {
+        "format": "bgra8unorm",
+        "colorSpace": "srgb",
+        "toneMapping": "standard"
+      },
+      {
+        "format": "bgra8unorm",
+        "colorSpace": "srgb",
+        "toneMapping": "standard"
+      },
+      {
+        "format": "bgra8unorm",
+        "colorSpace": "srgb",
+        "toneMapping": "standard"
+      },
+      {
+        "format": "bgra8unorm",
+        "colorSpace": "srgb",
+        "toneMapping": "standard"
+      },
+      {
+        "format": "bgra8unorm",
+        "colorSpace": "srgb",
+        "toneMapping": "standard"
+      },
+      {
+        "format": "bgra8unorm",
+        "colorSpace": "srgb",
+        "toneMapping": "standard"
+      }
+    ],
+    "setImmediatesCalls": 13,
+    "errors": [],
+    "secureContext": true,
+    "webCodecs": true,
+    "scheme": "http:",
+    "rendererCanvas": true
+  },
+  "standalone": {
+    "wgslLanguageFeatures": [
+      "buffer_view",
+      "immediate_address_space",
+      "linear_indexing",
+      "packed_4x8_integer_dot_product",
+      "pointer_composite_access",
+      "readonly_and_readwrite_storage_textures",
+      "subgroup_id",
+      "subgroup_uniformity",
+      "swizzle_assignment",
+      "texture_and_sampler_let",
+      "texture_formats_tier1",
+      "uniform_buffer_standard_layout",
+      "unrestricted_pointer_parameters"
+    ],
+    "transientAttachmentUsage": 32,
+    "results": {
+      "timestamp-query": {
+        "status": "passed",
+        "details": {
+          "start": "1795853030185697280",
+          "end": "1795853030185697280"
+        }
+      },
+      "shader-f16": {
+        "status": "passed",
+        "details": null
+      },
+      "subgroups": {
+        "status": "passed",
+        "details": null
+      },
+      "subgroup-size-control": {
+        "status": "passed",
+        "details": null
+      },
+      "linear_indexing": {
+        "status": "passed",
+        "details": null
+      },
+      "buffer_view": {
+        "status": "passed",
+        "details": null
+      },
+      "transient attachment": {
+        "status": "passed",
+        "details": null
+      },
+      "srgb-linear": {
+        "status": "passed",
+        "details": {
+          "configuredColor": "srgb-linear",
+          "displayReportsHighDynamicRange": false
+        }
+      },
+      "display-p3-linear": {
+        "status": "passed",
+        "details": {
+          "configuredColor": "display-p3-linear",
+          "displayReportsHighDynamicRange": false
+        }
+      }
+    }
+  }
+}
