@@ -1,0 +1,312 @@
+[
+  {
+    "id": "17f691cfa0e3a97c430b2ea70daac3b2101ea1375d5e0722ba195eb960d75c3b",
+    "state": "ready",
+    "profile": "rife-v4.6-cuda-nvcodec-min96-v3",
+    "stage": "ready",
+    "completed": 1,
+    "total": 1,
+    "source": {
+      "sha256": "861c58844d2e8aeede08f582b44ecb53f9febc94f7ffbcb736425045b8e39c2d",
+      "name": "Redline clip 01.mp4",
+      "size": 9085925
+    },
+    "artifact": {
+      "sha256": "0484c621d12b9a65f5276511a717520202b29da6289e66bbaea31d42eb66d769",
+      "fps": 96,
+      "sourceFps": 24,
+      "duration": 14.166667,
+      "width": 1280,
+      "height": 720,
+      "frames": 1360,
+      "factor": 4,
+      "engine": "rife-cuda-nvcodec-2.2.3",
+      "model": "rife-v4.6",
+      "gpu": "NVIDIA GeForce RTX 4070 Ti",
+      "processingSeconds": 8.21509540406987,
+      "totalSeconds": 9.37829778296873,
+      "cpuSeconds": 8.056815269,
+      "objectKey": "local-replay/0484c621d12b9a65f5276511a717520202b29da6289e66bbaea31d42eb66d769",
+      "url": "local-replay"
+    }
+  },
+  {
+    "id": "2153d4caaf8a007febb39a301fd9e118b33bb52dedcccc874beff933a90e049c",
+    "state": "ready",
+    "profile": "rife-v4.6-cuda-nvcodec-min96-v3",
+    "stage": "ready",
+    "completed": 1,
+    "total": 1,
+    "source": {
+      "sha256": "2614238fe1ebe28549475b002cee2b18a7a124bd9e9e1f39d20080ad2e84c90e",
+      "name": "Redline clip 06.mp4",
+      "size": 8331367
+    },
+    "artifact": {
+      "sha256": "3068bcde1b15923978c679982ef6c665763f1320cf4ca043d0bd24ebc71cdf63",
+      "fps": 96,
+      "sourceFps": 24,
+      "duration": 13.291667,
+      "width": 1280,
+      "height": 720,
+      "frames": 1276,
+      "factor": 4,
+      "engine": "rife-cuda-nvcodec-2.2.3",
+      "model": "rife-v4.6",
+      "gpu": "NVIDIA GeForce RTX 4070 Ti",
+      "processingSeconds": 7.718241659924388,
+      "totalSeconds": 8.882112642051652,
+      "cpuSeconds": 7.6216900160000005,
+      "objectKey": "local-replay/3068bcde1b15923978c679982ef6c665763f1320cf4ca043d0bd24ebc71cdf63",
+      "url": "local-replay"
+    }
+  },
+  {
+    "id": "27d1f4a2b009e4b458ac5342c4aefd8b75a379742eb669b7d348a40418f745ee",
+    "state": "ready",
+    "profile": "rife-v4.6-cuda-nvcodec-min96-v3",
+    "stage": "ready",
+    "completed": 1,
+    "total": 1,
+    "source": {
+      "sha256": "f6d9912b3e9b0827a9d04e0649a635a018be1fc9935df7829ca7b902d2d8e758",
+      "name": "Redline clip 03.mp4",
+      "size": 8140008
+    },
+    "artifact": {
+      "sha256": "925792756031d4fee902581a9b3364bcd3c90c299a3fc2d5f3f365c517b5abb0",
+      "fps": 96,
+      "sourceFps": 24,
+      "duration": 14.375,
+      "width": 1280,
+      "height": 720,
+      "frames": 1380,
+      "factor": 4,
+      "engine": "rife-cuda-nvcodec-2.2.3",
+      "model": "rife-v4.6",
+      "gpu": "NVIDIA GeForce RTX 4070 Ti",
+      "processingSeconds": 8.193852833006531,
+      "totalSeconds": 9.323600647971034,
+      "cpuSeconds": 8.015498466,
+      "objectKey": "local-replay/925792756031d4fee902581a9b3364bcd3c90c299a3fc2d5f3f365c517b5abb0",
+      "url": "local-replay"
+    }
+  },
+  {
+    "id": "2d3b9aab9514a6951b3d4c6a9823badd1dc8d50ecd7346bf96e5d17a460f08f3",
+    "state": "ready",
+    "profile": "rife-v4.6-cuda-nvcodec-min96-v3",
+    "stage": "ready",
+    "completed": 1,
+    "total": 1,
+    "source": {
+      "sha256": "f83715342199c0dce40b482d87b8efae9ae945c79d6c57b18b7a1ac85925c824",
+      "name": "Redline clip 07.mp4",
+      "size": 8991392
+    },
+    "artifact": {
+      "sha256": "cec7391d8f93d3b8e5757e7f5a7fc8ff226ef6160d7a531b2b56fdff12d0ef62",
+      "fps": 96,
+      "sourceFps": 24,
+      "duration": 15.041667,
+      "width": 1280,
+      "height": 720,
+      "frames": 1444,
+      "factor": 4,
+      "engine": "rife-cuda-nvcodec-2.2.3",
+      "model": "rife-v4.6",
+      "gpu": "NVIDIA GeForce RTX 4070 Ti",
+      "processingSeconds": 8.462788621080108,
+      "totalSeconds": 9.603966947062872,
+      "cpuSeconds": 8.382108524,
+      "objectKey": "local-replay/cec7391d8f93d3b8e5757e7f5a7fc8ff226ef6160d7a531b2b56fdff12d0ef62",
+      "url": "local-replay"
+    }
+  },
+  {
+    "id": "7236de713597fb300c861af3c574b1ce45c5f6b30d849d81788ebc0efabe8ad8",
+    "state": "ready",
+    "profile": "rife-v4.6-cuda-nvcodec-min96-v3",
+    "stage": "ready",
+    "completed": 1,
+    "total": 1,
+    "source": {
+      "sha256": "a01a5666182490f3268e766bae11b8aded406c15fb96c59ed040acd9836c76bc",
+      "name": "Redline clip 08.mp4",
+      "size": 8065375
+    },
+    "artifact": {
+      "sha256": "b0fdd6e80ea12e065a8f46f5ae45df0eb340578bb1ab9a27a6c10c9d233ad401",
+      "fps": 96,
+      "sourceFps": 24,
+      "duration": 15.041667,
+      "width": 1280,
+      "height": 720,
+      "frames": 1444,
+      "factor": 4,
+      "engine": "rife-cuda-nvcodec-2.2.3",
+      "model": "rife-v4.6",
+      "gpu": "NVIDIA GeForce RTX 4070 Ti",
+      "processingSeconds": 8.517028376925737,
+      "totalSeconds": 9.678896391997114,
+      "cpuSeconds": 8.325330454,
+      "objectKey": "local-replay/b0fdd6e80ea12e065a8f46f5ae45df0eb340578bb1ab9a27a6c10c9d233ad401",
+      "url": "local-replay"
+    }
+  },
+  {
+    "id": "9bcd6ca0e3ba6a9d0a69a0d15a0d712a87ffe0d4bda8ebf84a6aeded848c8c89",
+    "state": "ready",
+    "profile": "rife-v4.6-cuda-nvcodec-min96-v3",
+    "stage": "ready",
+    "completed": 1,
+    "total": 1,
+    "source": {
+      "sha256": "209a183bc9d56c0529e86aebc3d6d45c177a1b63f1a018baf2586cdd179574e4",
+      "name": "Redline clip 10.mp4",
+      "size": 8626170
+    },
+    "artifact": {
+      "sha256": "71c7eb8c702bd2a6bb0dc7404082a0b953b806467ebe72281ce7733734b2abcd",
+      "fps": 96,
+      "sourceFps": 24,
+      "duration": 15.041667,
+      "width": 1280,
+      "height": 720,
+      "frames": 1444,
+      "factor": 4,
+      "engine": "rife-cuda-nvcodec-2.2.3",
+      "model": "rife-v4.6",
+      "gpu": "NVIDIA GeForce RTX 4070 Ti",
+      "processingSeconds": 7.391078782035038,
+      "totalSeconds": 8.326452795998193,
+      "cpuSeconds": 7.057318931,
+      "objectKey": "local-replay/71c7eb8c702bd2a6bb0dc7404082a0b953b806467ebe72281ce7733734b2abcd",
+      "url": "local-replay"
+    }
+  },
+  {
+    "id": "a3df9aa52426b41489e07532c89ad37ad8f29c22f21ff883414527a0b5fe62f6",
+    "state": "ready",
+    "profile": "rife-v4.6-cuda-nvcodec-min96-v3",
+    "stage": "ready",
+    "completed": 1,
+    "total": 1,
+    "source": {
+      "sha256": "5f5027fef25e282857fd31b13c051cced179e23ec5858f7eb95ed9b517e3948f",
+      "name": "Redline clip 04.mp4",
+      "size": 8316248
+    },
+    "artifact": {
+      "sha256": "a1d0a3fc49fa74f6757e87a82979a4cfbbfefc67d59f661e6ed37256b0d2111b",
+      "fps": 96,
+      "sourceFps": 24,
+      "duration": 9.125,
+      "width": 1280,
+      "height": 720,
+      "frames": 876,
+      "factor": 4,
+      "engine": "rife-cuda-nvcodec-2.2.3",
+      "model": "rife-v4.6",
+      "gpu": "NVIDIA GeForce RTX 4070 Ti",
+      "processingSeconds": 5.674811039818451,
+      "totalSeconds": 6.813895215047523,
+      "cpuSeconds": 5.915354542,
+      "objectKey": "local-replay/a1d0a3fc49fa74f6757e87a82979a4cfbbfefc67d59f661e6ed37256b0d2111b",
+      "url": "local-replay"
+    }
+  },
+  {
+    "id": "b003895738d69934d933de7163b9828a2183f16807a2f878881896d01fa0f35a",
+    "state": "ready",
+    "profile": "rife-v4.6-cuda-nvcodec-min96-v3",
+    "stage": "ready",
+    "completed": 1,
+    "total": 1,
+    "source": {
+      "sha256": "2d29a63deefe4d646b2f6873ff8e864daf10879b7350012f7118c1550c3adaf9",
+      "name": "Redline clip 05.mp4",
+      "size": 10774883
+    },
+    "artifact": {
+      "sha256": "61afd12f38d9e2d40d6c90c56497acbcdc00bbad4379ed1dfb3f126b41907c02",
+      "fps": 96,
+      "sourceFps": 24,
+      "duration": 14.416667,
+      "width": 1280,
+      "height": 720,
+      "frames": 1384,
+      "factor": 4,
+      "engine": "rife-cuda-nvcodec-2.2.3",
+      "model": "rife-v4.6",
+      "gpu": "NVIDIA GeForce RTX 4070 Ti",
+      "processingSeconds": 8.206929275067523,
+      "totalSeconds": 9.319558729999699,
+      "cpuSeconds": 7.991551034,
+      "objectKey": "local-replay/61afd12f38d9e2d40d6c90c56497acbcdc00bbad4379ed1dfb3f126b41907c02",
+      "url": "local-replay"
+    }
+  },
+  {
+    "id": "b0e76c49e68acc1904f6733ccc6550cad257d98f77ccda67f44d361b614d801c",
+    "state": "ready",
+    "profile": "rife-v4.6-cuda-nvcodec-min96-v3",
+    "stage": "ready",
+    "completed": 1,
+    "total": 1,
+    "source": {
+      "sha256": "f881d48723823249314f740a880014530522eecff30995022658873c3bd2bffd",
+      "name": "Redline clip 09.mp4",
+      "size": 8781880
+    },
+    "artifact": {
+      "sha256": "edc3c02e0065e93b357fa0081fc964211ca7208de76a5e430f70e8a08f776805",
+      "fps": 96,
+      "sourceFps": 24,
+      "duration": 15.041667,
+      "width": 1280,
+      "height": 720,
+      "frames": 1444,
+      "factor": 4,
+      "engine": "rife-cuda-nvcodec-2.2.3",
+      "model": "rife-v4.6",
+      "gpu": "NVIDIA GeForce RTX 4070 Ti",
+      "processingSeconds": 8.47296978009399,
+      "totalSeconds": 9.546667169895954,
+      "cpuSeconds": 8.351213881,
+      "objectKey": "local-replay/edc3c02e0065e93b357fa0081fc964211ca7208de76a5e430f70e8a08f776805",
+      "url": "local-replay"
+    }
+  },
+  {
+    "id": "d7abd56653a4c3ca4b15b065d29a237757b1f006362b7d314f3eaaac77404a29",
+    "state": "ready",
+    "profile": "rife-v4.6-cuda-nvcodec-min96-v3",
+    "stage": "ready",
+    "completed": 1,
+    "total": 1,
+    "source": {
+      "sha256": "0d23c116309f6c4c5c6199cb50acd936e86d8665ae74054f1eb91339b8bf5795",
+      "name": "Redline clip 02.mp4",
+      "size": 8815270
+    },
+    "artifact": {
+      "sha256": "41ff39aee557ecf15408e0a325ce8297daa1c914ffcc679764d35b442ae3f405",
+      "fps": 96,
+      "sourceFps": 24,
+      "duration": 14.666667,
+      "width": 1280,
+      "height": 720,
+      "frames": 1408,
+      "factor": 4,
+      "engine": "rife-cuda-nvcodec-2.2.3",
+      "model": "rife-v4.6",
+      "gpu": "NVIDIA GeForce RTX 4070 Ti",
+      "processingSeconds": 8.199079214828089,
+      "totalSeconds": 9.318626761902124,
+      "cpuSeconds": 8.134284611,
+      "objectKey": "local-replay/41ff39aee557ecf15408e0a325ce8297daa1c914ffcc679764d35b442ae3f405",
+      "url": "local-replay"
+    }
+  }
+]

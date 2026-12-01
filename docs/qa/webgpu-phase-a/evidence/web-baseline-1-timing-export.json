@@ -1,0 +1,78 @@
+{
+  "file": "baseline-1-timing-beatsmaxxer-2026-11-28-07-13-59.webm",
+  "sha256": "4ae6dd9f7d02cc6144832a645e8dffb283c722953708e5af6d83fc90510b14f3",
+  "container": "matroska,webm",
+  "duration": 24.959,
+  "video": {
+    "codec": "vp9",
+    "width": 1280,
+    "height": 720,
+    "averageFrameRate": "24/1",
+    "pixelFormat": "yuv420p",
+    "displayAspectRatio": "16:9",
+    "decodedFrames": 599,
+    "uniqueDecodedFrames": 599,
+    "longestIdenticalFrameRun": 1,
+    "packets": {
+      "count": 599,
+      "firstPts": 0,
+      "end": 24.958000000000002,
+      "intervalMs": [
+        41,
+        42
+      ]
+    }
+  },
+  "audio": {
+    "codec": "opus",
+    "sampleRate": 48000,
+    "channels": 2,
+    "peak": 0.49129724502563477,
+    "packets": {
+      "count": 415,
+      "firstPts": 0.031,
+      "end": 24.930999999999997,
+      "intervalMs": [
+        58,
+        59,
+        61,
+        62,
+        63
+      ]
+    },
+    "sourceAlignment": [
+      {
+        "seconds": 2,
+        "correlation": 0.9410786470013173,
+        "offsetMs": -168.25
+      },
+      {
+        "seconds": 12,
+        "correlation": 0.9777680084824762,
+        "offsetMs": -168.25
+      },
+      {
+        "seconds": 22,
+        "correlation": 0.9759409061107843,
+        "offsetMs": -168.25
+      }
+    ],
+    "endMinusVideoMs": -27.000000000004576
+  },
+  "loop": {
+    "startSeconds": 0.52,
+    "endSeconds": 25.46
+  },
+  "wallMs": 65940,
+  "secondsOfOutputPerWallSecond": 0.3785107673642706,
+  "frameTimes": [
+    0.5,
+    1.875,
+    1.958,
+    7,
+    12,
+    18,
+    23,
+    24.5
+  ]
+}

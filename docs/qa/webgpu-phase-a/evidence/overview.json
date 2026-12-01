@@ -1,0 +1,3003 @@
+{
+  "runs": [
+    {
+      "name": "web-baseline-0-perform",
+      "raw": "web-baseline-0-perform-raw.json.gz",
+      "surface": "chrome",
+      "fallbackJobErrors": null,
+      "visibility": true,
+      "cold": {
+        "interactiveMs": 4329.5,
+        "lastPipelineMs": 3693.4,
+        "firstPgmMs": 3704.8,
+        "fcpMs": 488,
+        "pipelines": 24
+      },
+      "loadMs": 1215,
+      "calls": {
+        "copyTextureToTexture": 305,
+        "writeBuffer": 666,
+        "beginRenderPass": 7486,
+        "importExternalTexture": 2921,
+        "createBindGroup": 3082,
+        "copyExternalImageToTexture": 251
+      },
+      "theme": [
+        "immediates",
+        true
+      ],
+      "frameCpu": {
+        "p50": 1.3,
+        "p95": 1.8,
+        "max": 2.2,
+        "n": 368
+      },
+      "noPassSubmits": 305,
+      "allSubmits": 673,
+      "jsSubmitApi": {
+        "n": 673,
+        "p50": 0,
+        "p95": 0.10000000149011612,
+        "max": 0.20000000298023224
+      },
+      "raf": {
+        "n": 455,
+        "p50": 33.29999999999927,
+        "p95": 33.400000000001455,
+        "max": 33.5
+      },
+      "queue": {
+        "n": 23,
+        "p50": 6.5,
+        "p95": 7.899999998509884,
+        "max": 8
+      },
+      "gpuPass": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "max": null
+      },
+      "gpuSummedPasses": {
+        "p50": null,
+        "p95": null,
+        "max": null,
+        "n": 0
+      },
+      "pgm": {
+        "fps": 23.893370630296193,
+        "intervalMs": {
+          "n": 286,
+          "p50": 33.5,
+          "p95": 66.79999999701977,
+          "max": 67.60000000149012
+        },
+        "dimensions": [
+          "484x272"
+        ]
+      },
+      "pgmCuts": 6,
+      "sourceSeamCandidates": 2,
+      "wraps": [],
+      "coverSamples": 8,
+      "missingPgmSamples": 0,
+      "renderedPaths": [
+        "cached-video-texture",
+        "external-texture",
+        "resident-frame-bank"
+      ],
+      "validation": [],
+      "browserErrors": 1,
+      "htmlDroppedSameElement": 39,
+      "htmlTotalSameElement": 3175,
+      "timingResidentSlots": 0
+    },
+    {
+      "name": "web-baseline-0-timing",
+      "raw": "web-baseline-0-timing-raw.json.gz",
+      "surface": "chrome",
+      "fallbackJobErrors": null,
+      "visibility": true,
+      "cold": {
+        "interactiveMs": 3911.1,
+        "lastPipelineMs": 3465.1,
+        "firstPgmMs": 3470.7,
+        "fcpMs": 388,
+        "pipelines": 24
+      },
+      "loadMs": 1788,
+      "calls": {
+        "copyExternalImageToTexture": 3344,
+        "beginRenderPass": 3745
+      },
+      "theme": [
+        null,
+        null
+      ],
+      "frameCpu": {
+        "p50": 0.3,
+        "p95": 0.5,
+        "max": 0.7,
+        "n": 426
+      },
+      "noPassSubmits": 0,
+      "allSubmits": 426,
+      "jsSubmitApi": {
+        "n": 426,
+        "p50": 0,
+        "p95": 0.10000000149011612,
+        "max": 0.20000000298023224
+      },
+      "raf": {
+        "n": 639,
+        "p50": 16.699999999999818,
+        "p95": 33.39999999999782,
+        "max": 33.5
+      },
+      "queue": {
+        "n": 14,
+        "p50": 4.299999997019768,
+        "p95": 20.30000000447035,
+        "max": 20.30000000447035
+      },
+      "gpuPass": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "max": null
+      },
+      "gpuSummedPasses": {
+        "p50": null,
+        "p95": null,
+        "max": null,
+        "n": 0
+      },
+      "pgm": {
+        "fps": 24.061677823298343,
+        "intervalMs": {
+          "n": 288,
+          "p50": 33.79999999701977,
+          "p95": 66.20000000298023,
+          "max": 67.40000000596046
+        },
+        "dimensions": [
+          "484x272"
+        ]
+      },
+      "pgmCuts": 8,
+      "sourceSeamCandidates": 11,
+      "wraps": [],
+      "coverSamples": 0,
+      "missingPgmSamples": 0,
+      "renderedPaths": [
+        "cached-video-texture"
+      ],
+      "validation": [],
+      "browserErrors": 11,
+      "htmlDroppedSameElement": 55,
+      "htmlTotalSameElement": 6345,
+      "timingResidentSlots": 0
+    },
+    {
+      "name": "web-baseline-1-perform",
+      "raw": "web-baseline-1-perform-raw.json.gz",
+      "surface": "chrome",
+      "fallbackJobErrors": 0,
+      "visibility": true,
+      "cold": {
+        "interactiveMs": 4053.7,
+        "lastPipelineMs": 3591.3,
+        "firstPgmMs": 3596,
+        "fcpMs": 428,
+        "pipelines": 24
+      },
+      "loadMs": 1010,
+      "calls": {
+        "copyTextureToTexture": 900,
+        "writeBuffer": 1921,
+        "beginRenderPass": 22452,
+        "importExternalTexture": 8586,
+        "createBindGroup": 9182,
+        "copyExternalImageToTexture": 829
+      },
+      "theme": [
+        "immediates",
+        true
+      ],
+      "frameCpu": {
+        "p50": 1.4,
+        "p95": 2,
+        "max": 2.8,
+        "n": 1123
+      },
+      "noPassSubmits": 900,
+      "allSubmits": 2023,
+      "jsSubmitApi": {
+        "n": 2023,
+        "p50": 0,
+        "p95": 0.10000000149011612,
+        "max": 0.20000000298023224
+      },
+      "raf": {
+        "n": 1355,
+        "p50": 33.29999999999927,
+        "p95": 33.400000000001455,
+        "max": 33.600000000000364
+      },
+      "queue": {
+        "n": 67,
+        "p50": 7.0999999940395355,
+        "p95": 9.200000002980232,
+        "max": 16.80000000447035
+      },
+      "gpuPass": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "max": null
+      },
+      "gpuSummedPasses": {
+        "p50": null,
+        "p95": null,
+        "max": null,
+        "n": 0
+      },
+      "pgm": {
+        "fps": 23.831479773797348,
+        "intervalMs": {
+          "n": 857,
+          "p50": 33.5,
+          "p95": 66.90000000596046,
+          "max": 68.79999999701977
+        },
+        "dimensions": [
+          "484x272"
+        ]
+      },
+      "pgmCuts": 18,
+      "sourceSeamCandidates": 24,
+      "wraps": [],
+      "coverSamples": 52,
+      "missingPgmSamples": 0,
+      "renderedPaths": [
+        "cached-video-texture",
+        "external-texture",
+        "resident-frame-bank"
+      ],
+      "validation": [],
+      "browserErrors": 1,
+      "htmlDroppedSameElement": 102,
+      "htmlTotalSameElement": 9569,
+      "timingResidentSlots": 0
+    },
+    {
+      "name": "web-baseline-1-timing",
+      "raw": "web-baseline-1-timing-raw.json.gz",
+      "surface": "chrome",
+      "fallbackJobErrors": 10,
+      "visibility": true,
+      "cold": {
+        "interactiveMs": 4357.7,
+        "lastPipelineMs": 3562.8,
+        "firstPgmMs": 3567.4,
+        "fcpMs": 368,
+        "pipelines": 24
+      },
+      "loadMs": 1818,
+      "calls": {
+        "copyExternalImageToTexture": 9723,
+        "beginRenderPass": 11243
+      },
+      "theme": [
+        null,
+        null
+      ],
+      "frameCpu": {
+        "p50": 0.3,
+        "p95": 0.6,
+        "max": 1.2,
+        "n": 1105
+      },
+      "noPassSubmits": 0,
+      "allSubmits": 1105,
+      "jsSubmitApi": {
+        "n": 1105,
+        "p50": 0,
+        "p95": 0.10000000149011612,
+        "max": 0.20000000298023224
+      },
+      "raf": {
+        "n": 1911,
+        "p50": 16.700000000000728,
+        "p95": 33.30000000000291,
+        "max": 33.5
+      },
+      "queue": {
+        "n": 37,
+        "p50": 5,
+        "p95": 21.5,
+        "max": 23.200000002980232
+      },
+      "gpuPass": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "max": null
+      },
+      "gpuSummedPasses": {
+        "p50": null,
+        "p95": null,
+        "max": null,
+        "n": 0
+      },
+      "pgm": {
+        "fps": 23.966630008554553,
+        "intervalMs": {
+          "n": 862,
+          "p50": 34.100000001490116,
+          "p95": 65.5,
+          "max": 67.60000000149012
+        },
+        "dimensions": [
+          "484x272"
+        ]
+      },
+      "pgmCuts": 31,
+      "sourceSeamCandidates": 32,
+      "wraps": [],
+      "coverSamples": 0,
+      "missingPgmSamples": 0,
+      "renderedPaths": [
+        "cached-video-texture"
+      ],
+      "validation": [],
+      "browserErrors": 11,
+      "htmlDroppedSameElement": 150,
+      "htmlTotalSameElement": 18181,
+      "timingResidentSlots": 0,
+      "export": {
+        "downloadMs": 65940,
+        "recordMs": 25005.4,
+        "afterRecorderMs": 40848.4,
+        "decoderConfigs": 602
+      }
+    },
+    {
+      "name": "web-baseline-2-perform",
+      "raw": "web-baseline-2-perform-raw.json.gz",
+      "surface": "chrome",
+      "fallbackJobErrors": 0,
+      "visibility": true,
+      "cold": {
+        "interactiveMs": 4331.6,
+        "lastPipelineMs": 3446.4,
+        "firstPgmMs": 3458.4,
+        "fcpMs": 360,
+        "pipelines": 24
+      },
+      "loadMs": 1118,
+      "calls": {
+        "copyTextureToTexture": 894,
+        "writeBuffer": 1924,
+        "beginRenderPass": 22482,
+        "importExternalTexture": 8558,
+        "createBindGroup": 9187,
+        "copyExternalImageToTexture": 828
+      },
+      "theme": [
+        "immediates",
+        true
+      ],
+      "frameCpu": {
+        "p50": 1.5,
+        "p95": 2.2,
+        "max": 2.9,
+        "n": 1094
+      },
+      "noPassSubmits": 894,
+      "allSubmits": 1988,
+      "jsSubmitApi": {
+        "n": 1988,
+        "p50": 0,
+        "p95": 0.10000000149011612,
+        "max": 0.20000000298023224
+      },
+      "raf": {
+        "n": 1356,
+        "p50": 33.29999999999927,
+        "p95": 33.400000000001455,
+        "max": 33.5
+      },
+      "queue": {
+        "n": 66,
+        "p50": 7.200000002980232,
+        "p95": 9.600000001490116,
+        "max": 11.600000001490116
+      },
+      "gpuPass": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "max": null
+      },
+      "gpuSummedPasses": {
+        "p50": null,
+        "p95": null,
+        "max": null,
+        "n": 0
+      },
+      "pgm": {
+        "fps": 23.900135739447872,
+        "intervalMs": {
+          "n": 860,
+          "p50": 33.5,
+          "p95": 66.89999999850988,
+          "max": 67.59999999403954
+        },
+        "dimensions": [
+          "484x272"
+        ]
+      },
+      "pgmCuts": 18,
+      "sourceSeamCandidates": 24,
+      "wraps": [],
+      "coverSamples": 51,
+      "missingPgmSamples": 0,
+      "renderedPaths": [
+        "cached-video-texture",
+        "external-texture",
+        "resident-frame-bank"
+      ],
+      "validation": [],
+      "browserErrors": 1,
+      "htmlDroppedSameElement": 103,
+      "htmlTotalSameElement": 9591,
+      "timingResidentSlots": 0
+    },
+    {
+      "name": "web-baseline-2-timing",
+      "raw": "web-baseline-2-timing-raw.json.gz",
+      "surface": "chrome",
+      "fallbackJobErrors": 10,
+      "visibility": true,
+      "cold": {
+        "interactiveMs": 4354.9,
+        "lastPipelineMs": 3552.2,
+        "firstPgmMs": 3563,
+        "fcpMs": 396,
+        "pipelines": 24
+      },
+      "loadMs": 1825,
+      "calls": {
+        "copyExternalImageToTexture": 10325,
+        "beginRenderPass": 11243
+      },
+      "theme": [
+        null,
+        null
+      ],
+      "frameCpu": {
+        "p50": 0.3,
+        "p95": 0.6,
+        "max": 1,
+        "n": 1346
+      },
+      "noPassSubmits": 0,
+      "allSubmits": 1346,
+      "jsSubmitApi": {
+        "n": 1346,
+        "p50": 0,
+        "p95": 0.10000000149011612,
+        "max": 0.20000000298023224
+      },
+      "raf": {
+        "n": 1938,
+        "p50": 16.69999999999891,
+        "p95": 33.30000000000291,
+        "max": 33.5
+      },
+      "queue": {
+        "n": 45,
+        "p50": 4,
+        "p95": 8.200000002980232,
+        "max": 13.200000002980232
+      },
+      "gpuPass": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "max": null
+      },
+      "gpuSummedPasses": {
+        "p50": null,
+        "p95": null,
+        "max": null,
+        "n": 0
+      },
+      "pgm": {
+        "fps": 23.96509926216672,
+        "intervalMs": {
+          "n": 862,
+          "p50": 34.399999998509884,
+          "p95": 65.60000000149012,
+          "max": 68
+        },
+        "dimensions": [
+          "484x272"
+        ]
+      },
+      "pgmCuts": 31,
+      "sourceSeamCandidates": 32,
+      "wraps": [],
+      "coverSamples": 0,
+      "missingPgmSamples": 0,
+      "renderedPaths": [
+        "cached-video-texture"
+      ],
+      "validation": [],
+      "browserErrors": 11,
+      "htmlDroppedSameElement": 136,
+      "htmlTotalSameElement": 18270,
+      "timingResidentSlots": 0,
+      "export": {
+        "downloadMs": 67231,
+        "recordMs": 25055.4,
+        "afterRecorderMs": 42080.8,
+        "decoderConfigs": 603
+      }
+    },
+    {
+      "name": "web-baseline-3-perform",
+      "raw": "web-baseline-3-perform-raw.json.gz",
+      "surface": "chrome",
+      "fallbackJobErrors": 0,
+      "visibility": true,
+      "cold": {
+        "interactiveMs": 3806.8,
+        "lastPipelineMs": 3390.8,
+        "firstPgmMs": 3399.6,
+        "fcpMs": 384,
+        "pipelines": 24
+      },
+      "loadMs": 1184,
+      "calls": {
+        "copyTextureToTexture": 895,
+        "writeBuffer": 1921,
+        "beginRenderPass": 22504,
+        "importExternalTexture": 8545,
+        "createBindGroup": 9203,
+        "copyExternalImageToTexture": 822
+      },
+      "theme": [
+        "immediates",
+        true
+      ],
+      "frameCpu": {
+        "p50": 1.3,
+        "p95": 1.9,
+        "max": 2.7,
+        "n": 1085
+      },
+      "noPassSubmits": 895,
+      "allSubmits": 1980,
+      "jsSubmitApi": {
+        "n": 1980,
+        "p50": 0,
+        "p95": 0.10000000149011612,
+        "max": 0.30000000447034836
+      },
+      "raf": {
+        "n": 1365,
+        "p50": 33.29999999999927,
+        "p95": 33.400000000001455,
+        "max": 33.70000000000073
+      },
+      "queue": {
+        "n": 66,
+        "p50": 6.699999995529652,
+        "p95": 9.400000005960464,
+        "max": 12.800000004470348
+      },
+      "gpuPass": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "max": null
+      },
+      "gpuSummedPasses": {
+        "p50": null,
+        "p95": null,
+        "max": null,
+        "n": 0
+      },
+      "pgm": {
+        "fps": 23.870256827308808,
+        "intervalMs": {
+          "n": 859,
+          "p50": 33.5,
+          "p95": 66.89999999850988,
+          "max": 72.5
+        },
+        "dimensions": [
+          "484x272"
+        ]
+      },
+      "pgmCuts": 18,
+      "sourceSeamCandidates": 24,
+      "wraps": [],
+      "coverSamples": 53,
+      "missingPgmSamples": 0,
+      "renderedPaths": [
+        "cached-video-texture",
+        "external-texture",
+        "resident-frame-bank"
+      ],
+      "validation": [],
+      "browserErrors": 1,
+      "htmlDroppedSameElement": 102,
+      "htmlTotalSameElement": 9626,
+      "timingResidentSlots": 0
+    },
+    {
+      "name": "web-baseline-3-timing",
+      "raw": "web-baseline-3-timing-raw.json.gz",
+      "surface": "chrome",
+      "fallbackJobErrors": 10,
+      "visibility": true,
+      "cold": {
+        "interactiveMs": 4061.7,
+        "lastPipelineMs": 3580.5,
+        "firstPgmMs": 3585.3,
+        "fcpMs": 404,
+        "pipelines": 24
+      },
+      "loadMs": 1750,
+      "calls": {
+        "copyExternalImageToTexture": 9765,
+        "beginRenderPass": 11242
+      },
+      "theme": [
+        null,
+        null
+      ],
+      "frameCpu": {
+        "p50": 0.3,
+        "p95": 0.6,
+        "max": 0.9,
+        "n": 1156
+      },
+      "noPassSubmits": 0,
+      "allSubmits": 1156,
+      "jsSubmitApi": {
+        "n": 1156,
+        "p50": 0,
+        "p95": 0.10000000149011612,
+        "max": 0.20000000298023224
+      },
+      "raf": {
+        "n": 1916,
+        "p50": 16.700000000000728,
+        "p95": 33.39999999999418,
+        "max": 33.5
+      },
+      "queue": {
+        "n": 39,
+        "p50": 4.600000001490116,
+        "p95": 9.5,
+        "max": 13.399999998509884
+      },
+      "gpuPass": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "max": null
+      },
+      "gpuSummedPasses": {
+        "p50": null,
+        "p95": null,
+        "max": null,
+        "n": 0
+      },
+      "pgm": {
+        "fps": 23.93619975341926,
+        "intervalMs": {
+          "n": 861,
+          "p50": 34.099999994039536,
+          "p95": 65.60000000149012,
+          "max": 68
+        },
+        "dimensions": [
+          "484x272"
+        ]
+      },
+      "pgmCuts": 31,
+      "sourceSeamCandidates": 32,
+      "wraps": [],
+      "coverSamples": 0,
+      "missingPgmSamples": 0,
+      "renderedPaths": [
+        "cached-video-texture"
+      ],
+      "validation": [],
+      "browserErrors": 11,
+      "htmlDroppedSameElement": 148,
+      "htmlTotalSameElement": 18183,
+      "timingResidentSlots": 0,
+      "export": {
+        "downloadMs": 70755,
+        "recordMs": 25048.1,
+        "afterRecorderMs": 45631.7,
+        "decoderConfigs": 603
+      }
+    },
+    {
+      "name": "web-compositor-1-perform",
+      "raw": "web-compositor-1-perform-raw.json.gz",
+      "surface": "chrome",
+      "fallbackJobErrors": 0,
+      "visibility": true,
+      "cold": {
+        "interactiveMs": 4132.3,
+        "lastPipelineMs": 3687.3,
+        "firstPgmMs": 3691,
+        "fcpMs": 308,
+        "pipelines": 24
+      },
+      "loadMs": 988,
+      "calls": {
+        "copyTextureToTexture": 390,
+        "writeBuffer": 864,
+        "beginRenderPass": 10006,
+        "importExternalTexture": 3819,
+        "createBindGroup": 4134,
+        "copyExternalImageToTexture": 371
+      },
+      "theme": [
+        "immediates",
+        true
+      ],
+      "frameCpu": {
+        "p50": 1.4,
+        "p95": 2.1,
+        "max": 3,
+        "n": 523
+      },
+      "noPassSubmits": 390,
+      "allSubmits": 913,
+      "jsSubmitApi": {
+        "n": 913,
+        "p50": 0,
+        "p95": 0.10000000149011612,
+        "max": 0.20000000298023224
+      },
+      "raf": {
+        "n": 608,
+        "p50": 33.29999999999927,
+        "p95": 33.400000000001455,
+        "max": 33.5
+      },
+      "queue": {
+        "n": 30,
+        "p50": 7.600000001490116,
+        "p95": 10.800000004470348,
+        "max": 11.699999995529652
+      },
+      "gpuPass": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "max": null
+      },
+      "gpuSummedPasses": {
+        "p50": null,
+        "p95": null,
+        "max": null,
+        "n": 0
+      },
+      "pgm": {
+        "fps": 23.921950732026414,
+        "intervalMs": {
+          "n": 382,
+          "p50": 33.5,
+          "p95": 66.89999999850988,
+          "max": 72.89999999850988
+        },
+        "dimensions": [
+          "484x272"
+        ]
+      },
+      "pgmCuts": 8,
+      "sourceSeamCandidates": 11,
+      "wraps": [],
+      "coverSamples": 17,
+      "missingPgmSamples": 0,
+      "renderedPaths": [
+        "cached-video-texture",
+        "external-texture",
+        "resident-frame-bank"
+      ],
+      "validation": [],
+      "browserErrors": 1,
+      "htmlDroppedSameElement": 41,
+      "htmlTotalSameElement": 4325,
+      "timingResidentSlots": 0
+    },
+    {
+      "name": "web-prepared-1-timing",
+      "raw": "web-prepared-1-timing-raw.json.gz",
+      "surface": "chrome",
+      "fallbackJobErrors": 0,
+      "visibility": true,
+      "cold": {
+        "interactiveMs": 4578,
+        "lastPipelineMs": 3635.2,
+        "firstPgmMs": 3651.7,
+        "fcpMs": 368,
+        "pipelines": 24
+      },
+      "loadMs": 17098,
+      "calls": {
+        "copyExternalImageToTexture": 4572,
+        "beginRenderPass": 11237,
+        "copyTextureToTexture": 5190
+      },
+      "theme": [
+        null,
+        null
+      ],
+      "frameCpu": {
+        "p50": 0.3,
+        "p95": 0.5,
+        "max": 1.2,
+        "n": 1054
+      },
+      "noPassSubmits": 5190,
+      "allSubmits": 6244,
+      "jsSubmitApi": {
+        "n": 6244,
+        "p50": 0,
+        "p95": 0.10000000149011612,
+        "max": 0.20000000298023224
+      },
+      "raf": {
+        "n": 1086,
+        "p50": 33.30000000000291,
+        "p95": 33.400000000001455,
+        "max": 33.599999999998545
+      },
+      "queue": {
+        "n": 208,
+        "p50": 5.700000002980232,
+        "p95": 11,
+        "max": 335.80000000447035
+      },
+      "gpuPass": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "max": null
+      },
+      "gpuSummedPasses": {
+        "p50": null,
+        "p95": null,
+        "max": null,
+        "n": 0
+      },
+      "pgm": {
+        "fps": 23.78302774316452,
+        "intervalMs": {
+          "n": 856,
+          "p50": 33.599999994039536,
+          "p95": 66.90000000596046,
+          "max": 69.39999999850988
+        },
+        "dimensions": [
+          "484x272"
+        ]
+      },
+      "pgmCuts": 31,
+      "sourceSeamCandidates": 13,
+      "wraps": [],
+      "coverSamples": 0,
+      "missingPgmSamples": 0,
+      "renderedPaths": [
+        "cached-video-texture",
+        "resident-frame-bank"
+      ],
+      "validation": [],
+      "browserErrors": 1,
+      "htmlDroppedSameElement": 5,
+      "htmlTotalSameElement": 12605,
+      "timingResidentSlots": 6,
+      "export": {
+        "downloadMs": 55173,
+        "recordMs": 24971.5,
+        "afterRecorderMs": 30083.5,
+        "decoderConfigs": 603
+      }
+    },
+    {
+      "name": "web-timestamp-1-perform",
+      "raw": "web-timestamp-1-perform-raw.json.gz",
+      "surface": "chrome",
+      "fallbackJobErrors": 0,
+      "visibility": true,
+      "cold": {
+        "interactiveMs": 4005.4,
+        "lastPipelineMs": 3524.1,
+        "firstPgmMs": 3531,
+        "fcpMs": 380,
+        "pipelines": 24
+      },
+      "loadMs": 1100,
+      "calls": {
+        "copyTextureToTexture": 395,
+        "writeBuffer": 862,
+        "beginRenderPass": 10002,
+        "importExternalTexture": 3798,
+        "createBindGroup": 4142,
+        "copyExternalImageToTexture": 371
+      },
+      "theme": [
+        "immediates",
+        true
+      ],
+      "frameCpu": {
+        "p50": 1.5,
+        "p95": 2.2,
+        "max": 3,
+        "n": 490
+      },
+      "noPassSubmits": 395,
+      "allSubmits": 885,
+      "jsSubmitApi": {
+        "n": 885,
+        "p50": 0,
+        "p95": 0.10000000149011612,
+        "max": 0.20000000298023224
+      },
+      "raf": {
+        "n": 610,
+        "p50": 33.29999999999927,
+        "p95": 33.400000000001455,
+        "max": 33.599999999998545
+      },
+      "queue": {
+        "n": 29,
+        "p50": 7,
+        "p95": 9,
+        "max": 9.399999998509884
+      },
+      "gpuPass": {
+        "n": 414,
+        "p50": 0.002176,
+        "p95": 0.008128,
+        "max": 0.012896
+      },
+      "gpuSummedPasses": {
+        "p50": 0.074,
+        "p95": 0.085,
+        "max": 0.085,
+        "n": 19
+      },
+      "pgm": {
+        "fps": 23.767342050107008,
+        "intervalMs": {
+          "n": 380,
+          "p50": 33.5,
+          "p95": 66.89999999850988,
+          "max": 67.30000000447035
+        },
+        "dimensions": [
+          "484x272"
+        ]
+      },
+      "pgmCuts": 8,
+      "sourceSeamCandidates": 11,
+      "wraps": [],
+      "coverSamples": 16,
+      "missingPgmSamples": 0,
+      "renderedPaths": [
+        "cached-video-texture",
+        "external-texture",
+        "resident-frame-bank"
+      ],
+      "validation": [],
+      "browserErrors": 1,
+      "htmlDroppedSameElement": 48,
+      "htmlTotalSameElement": 4242,
+      "timingResidentSlots": 0,
+      "dawnAdapters": []
+    },
+    {
+      "name": "web-timestamp-1-timing",
+      "raw": "web-timestamp-1-timing-raw.json.gz",
+      "surface": "chrome",
+      "fallbackJobErrors": 10,
+      "visibility": true,
+      "cold": {
+        "interactiveMs": 4494.7,
+        "lastPipelineMs": 3650.7,
+        "firstPgmMs": 3653.5,
+        "fcpMs": 320,
+        "pipelines": 24
+      },
+      "loadMs": 1871,
+      "calls": {
+        "copyExternalImageToTexture": 4531,
+        "beginRenderPass": 5005
+      },
+      "theme": [
+        null,
+        null
+      ],
+      "frameCpu": {
+        "p50": 0.3,
+        "p95": 0.5,
+        "max": 1.1,
+        "n": 605
+      },
+      "noPassSubmits": 0,
+      "allSubmits": 605,
+      "jsSubmitApi": {
+        "n": 605,
+        "p50": 0,
+        "p95": 0.10000000149011612,
+        "max": 0.20000000298023224
+      },
+      "raf": {
+        "n": 855,
+        "p50": 16.700000000000728,
+        "p95": 33.30000000000291,
+        "max": 33.5
+      },
+      "queue": {
+        "n": 21,
+        "p50": 5.299999997019768,
+        "p95": 8.300000004470348,
+        "max": 21
+      },
+      "gpuPass": {
+        "n": 168,
+        "p50": 0.001696,
+        "p95": 0.005344,
+        "max": 0.006848
+      },
+      "gpuSummedPasses": {
+        "p50": 0.018,
+        "p95": 0.028,
+        "max": 0.03,
+        "n": 21
+      },
+      "pgm": {
+        "fps": 24.030059419781054,
+        "intervalMs": {
+          "n": 384,
+          "p50": 34.099999994039536,
+          "p95": 65.5,
+          "max": 67.40000000596046
+        },
+        "dimensions": [
+          "484x272"
+        ]
+      },
+      "pgmCuts": 12,
+      "sourceSeamCandidates": 13,
+      "wraps": [],
+      "coverSamples": 0,
+      "missingPgmSamples": 0,
+      "renderedPaths": [
+        "cached-video-texture"
+      ],
+      "validation": [],
+      "browserErrors": 11,
+      "htmlDroppedSameElement": 58,
+      "htmlTotalSameElement": 8037,
+      "timingResidentSlots": 0,
+      "dawnAdapters": []
+    },
+    {
+      "name": "web-timestamp-2-perform",
+      "raw": "web-timestamp-2-perform-raw.json.gz",
+      "surface": "chrome",
+      "fallbackJobErrors": 0,
+      "visibility": true,
+      "cold": {
+        "interactiveMs": 3920.1,
+        "lastPipelineMs": 3386.3,
+        "firstPgmMs": 3393.9,
+        "fcpMs": 376,
+        "pipelines": 24
+      },
+      "loadMs": 1207,
+      "calls": {
+        "writeBuffer": 667,
+        "beginRenderPass": 7512,
+        "copyTextureToTexture": 298,
+        "importExternalTexture": 2924,
+        "createBindGroup": 3093,
+        "copyExternalImageToTexture": 265
+      },
+      "theme": [
+        "immediates",
+        true
+      ],
+      "frameCpu": {
+        "p50": 1.8,
+        "p95": 2.7,
+        "max": 3.8,
+        "n": 376
+      },
+      "noPassSubmits": 298,
+      "allSubmits": 674,
+      "jsSubmitApi": {
+        "n": 674,
+        "p50": 0,
+        "p95": 0.10000000149011612,
+        "max": 0.6000000014901161
+      },
+      "raf": {
+        "n": 438,
+        "p50": 33.29999999999927,
+        "p95": 33.400000000001455,
+        "max": 33.5
+      },
+      "queue": {
+        "n": 23,
+        "p50": 8.100000001490116,
+        "p95": 26.200000002980232,
+        "max": 41.70000000298023
+      },
+      "gpuPass": {
+        "n": 214,
+        "p50": 0.002112,
+        "p95": 0.007744,
+        "max": 0.012192
+      },
+      "gpuSummedPasses": {
+        "p50": 0.068,
+        "p95": 0.08,
+        "max": 0.08,
+        "n": 13
+      },
+      "pgm": {
+        "fps": 23.94791328860917,
+        "intervalMs": {
+          "n": 287,
+          "p50": 33.70000000298023,
+          "p95": 67.29999999701977,
+          "max": 68.39999999850988
+        },
+        "dimensions": [
+          "484x272"
+        ]
+      },
+      "pgmCuts": 6,
+      "sourceSeamCandidates": 2,
+      "wraps": [],
+      "coverSamples": 9,
+      "missingPgmSamples": 0,
+      "renderedPaths": [
+        "cached-video-texture",
+        "external-texture",
+        "resident-frame-bank"
+      ],
+      "validation": [],
+      "browserErrors": 1,
+      "htmlDroppedSameElement": 33,
+      "htmlTotalSameElement": 3185,
+      "timingResidentSlots": 0,
+      "dawnAdapters": [
+        "<Discrete GPU> D3D12 backend - NVIDIA GeForce RTX 5090",
+        "<Discrete GPU> Vulkan backend - NVIDIA GeForce RTX 5090",
+        "<Discrete GPU> D3D11 backend - NVIDIA GeForce RTX 5090",
+        "<CPU> D3D12 backend - Microsoft Basic Render Driver",
+        "<CPU> Vulkan backend - SwiftShader Device (Subzero)",
+        "<CPU> D3D11 backend - Microsoft Basic Render Driver"
+      ]
+    },
+    {
+      "name": "web-transport-loop-1-perform",
+      "raw": "web-transport-loop-1-perform-raw.json.gz",
+      "surface": "chrome",
+      "fallbackJobErrors": 0,
+      "failure": "Error: click: Error: strict mode violation: getByRole('button', { name: 'PERFORM', exact: true }) resolved to 2 elements:",
+      "cold": {
+        "interactiveMs": 5169.8,
+        "lastPipelineMs": 4671.2,
+        "firstPgmMs": 4675.5,
+        "fcpMs": 376,
+        "pipelines": 24
+      },
+      "theme": [
+        null,
+        null
+      ],
+      "frameCpu": {
+        "p50": null,
+        "p95": null,
+        "max": null,
+        "n": 0
+      },
+      "noPassSubmits": 0,
+      "allSubmits": 0,
+      "gpuSummedPasses": {
+        "p50": null,
+        "p95": null,
+        "max": null,
+        "n": 0
+      },
+      "validation": [],
+      "browserErrors": 1,
+      "htmlDroppedSameElement": 0,
+      "htmlTotalSameElement": 0,
+      "timingResidentSlots": 0
+    },
+    {
+      "name": "web-transport-loop-1-timing",
+      "raw": "web-transport-loop-1-timing-raw.json.gz",
+      "surface": "chrome",
+      "fallbackJobErrors": 10,
+      "visibility": true,
+      "cold": {
+        "interactiveMs": 5157.7,
+        "lastPipelineMs": 4665.8,
+        "firstPgmMs": 4679.6,
+        "fcpMs": 348,
+        "pipelines": 24
+      },
+      "loadMs": 2651,
+      "calls": {
+        "copyExternalImageToTexture": 10098,
+        "beginRenderPass": 11243
+      },
+      "theme": [
+        null,
+        null
+      ],
+      "frameCpu": {
+        "p50": 0.4,
+        "p95": 0.9,
+        "max": 1.5,
+        "n": 1286
+      },
+      "noPassSubmits": 0,
+      "allSubmits": 1286,
+      "jsSubmitApi": {
+        "n": 1286,
+        "p50": 0,
+        "p95": 0.10000000149011612,
+        "max": 0.20000000298023224
+      },
+      "raf": {
+        "n": 1888,
+        "p50": 16.69999999999891,
+        "p95": 33.39999999999782,
+        "max": 33.5
+      },
+      "queue": {
+        "n": 43,
+        "p50": 7.299999997019768,
+        "p95": 12,
+        "max": 23.899999998509884
+      },
+      "gpuPass": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "max": null
+      },
+      "gpuSummedPasses": {
+        "p50": null,
+        "p95": null,
+        "max": null,
+        "n": 0
+      },
+      "pgm": {
+        "fps": 23.96090734930727,
+        "intervalMs": {
+          "n": 862,
+          "p50": 34.20000000298023,
+          "p95": 65.69999999552965,
+          "max": 68
+        },
+        "dimensions": [
+          "484x272"
+        ]
+      },
+      "pgmCuts": 28,
+      "sourceSeamCandidates": 38,
+      "wraps": [
+        {
+          "at": 32862.5,
+          "song": 0.5786666666666673
+        }
+      ],
+      "coverSamples": 0,
+      "missingPgmSamples": 0,
+      "renderedPaths": [
+        "cached-video-texture"
+      ],
+      "validation": [],
+      "browserErrors": 11,
+      "htmlDroppedSameElement": 147,
+      "htmlTotalSameElement": 19011,
+      "timingResidentSlots": 0
+    },
+    {
+      "name": "web-transport-loop-2-perform",
+      "raw": "web-transport-loop-2-perform-raw.json.gz",
+      "surface": "chrome",
+      "fallbackJobErrors": 0,
+      "visibility": true,
+      "cold": {
+        "interactiveMs": 4621.8,
+        "lastPipelineMs": 3976.3,
+        "firstPgmMs": 3979.1,
+        "fcpMs": 344,
+        "pipelines": 24
+      },
+      "loadMs": 1949,
+      "calls": {
+        "copyTextureToTexture": 897,
+        "writeBuffer": 1903,
+        "beginRenderPass": 22474,
+        "importExternalTexture": 8679,
+        "createBindGroup": 9310,
+        "copyExternalImageToTexture": 900,
+        "createTexture": 60
+      },
+      "theme": [
+        "immediates",
+        true
+      ],
+      "frameCpu": {
+        "p50": 1.5,
+        "p95": 2.4,
+        "max": 4.1,
+        "n": 1093
+      },
+      "noPassSubmits": 897,
+      "allSubmits": 1990,
+      "jsSubmitApi": {
+        "n": 1990,
+        "p50": 0,
+        "p95": 0.10000000149011612,
+        "max": 0.20000000298023224
+      },
+      "raf": {
+        "n": 1356,
+        "p50": 33.29999999999927,
+        "p95": 33.400000000001455,
+        "max": 33.60000000000218
+      },
+      "queue": {
+        "n": 66,
+        "p50": 7.799999997019768,
+        "p95": 11.299999997019768,
+        "max": 16.399999998509884
+      },
+      "gpuPass": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "max": null
+      },
+      "gpuSummedPasses": {
+        "p50": null,
+        "p95": null,
+        "max": null,
+        "n": 0
+      },
+      "pgm": {
+        "fps": 23.784875927320716,
+        "intervalMs": {
+          "n": 856,
+          "p50": 33.600000001490116,
+          "p95": 67,
+          "max": 68.29999999701977
+        },
+        "dimensions": [
+          "484x272"
+        ]
+      },
+      "pgmCuts": 19,
+      "sourceSeamCandidates": 24,
+      "wraps": [
+        {
+          "at": 31578.2,
+          "song": 0.5306666666666655
+        }
+      ],
+      "coverSamples": 29,
+      "missingPgmSamples": 0,
+      "renderedPaths": [
+        "cached-video-texture",
+        "external-texture",
+        "resident-frame-bank"
+      ],
+      "validation": [],
+      "browserErrors": 1,
+      "htmlDroppedSameElement": 91,
+      "htmlTotalSameElement": 9722,
+      "timingResidentSlots": 0
+    },
+    {
+      "name": "desktop-prepared-1-perform",
+      "raw": "desktop-prepared-1-perform-raw.json.gz",
+      "surface": "tauri-webview2",
+      "fallbackJobErrors": 0,
+      "failure": "TimeoutError: waitForFunction: Timeout 35000ms exceeded.",
+      "cold": {
+        "interactiveMs": null,
+        "lastPipelineMs": null,
+        "firstPgmMs": null,
+        "fcpMs": null,
+        "nativeProbeOnFirstNavigation": true
+      },
+      "theme": [
+        null,
+        null
+      ],
+      "frameCpu": {
+        "p50": null,
+        "p95": null,
+        "max": null,
+        "n": 0
+      },
+      "noPassSubmits": 0,
+      "allSubmits": 0,
+      "gpuSummedPasses": {
+        "p50": null,
+        "p95": null,
+        "max": null,
+        "n": 0
+      },
+      "browserErrors": 0,
+      "htmlDroppedSameElement": 0,
+      "htmlTotalSameElement": 0,
+      "timingResidentSlots": 0
+    },
+    {
+      "name": "desktop-prepared-1-timing",
+      "raw": "desktop-prepared-1-timing-raw.json.gz",
+      "surface": "tauri-webview2",
+      "fallbackJobErrors": 0,
+      "failure": "TimeoutError: waitForFunction: Timeout 35000ms exceeded.",
+      "cold": {
+        "interactiveMs": null,
+        "lastPipelineMs": null,
+        "firstPgmMs": null,
+        "fcpMs": null,
+        "nativeProbeOnFirstNavigation": true
+      },
+      "theme": [
+        null,
+        null
+      ],
+      "frameCpu": {
+        "p50": null,
+        "p95": null,
+        "max": null,
+        "n": 0
+      },
+      "noPassSubmits": 0,
+      "allSubmits": 0,
+      "gpuSummedPasses": {
+        "p50": null,
+        "p95": null,
+        "max": null,
+        "n": 0
+      },
+      "browserErrors": 0,
+      "htmlDroppedSameElement": 0,
+      "htmlTotalSameElement": 0,
+      "timingResidentSlots": 0
+    },
+    {
+      "name": "desktop-prepared-2-perform",
+      "raw": "desktop-prepared-2-perform-raw.json.gz",
+      "surface": "tauri-webview2",
+      "fallbackJobErrors": 0,
+      "failure": "TimeoutError: click: Timeout 15000ms exceeded.",
+      "cold": {
+        "interactiveMs": 1306.6,
+        "lastPipelineMs": 359.5,
+        "firstPgmMs": 367,
+        "fcpMs": 168,
+        "pipelines": 24,
+        "uninstrumentedNativeMs": 5165.5,
+        "nativeProbeOnFirstNavigation": false
+      },
+      "theme": [
+        null,
+        null
+      ],
+      "frameCpu": {
+        "p50": null,
+        "p95": null,
+        "max": null,
+        "n": 0
+      },
+      "noPassSubmits": 0,
+      "allSubmits": 0,
+      "gpuSummedPasses": {
+        "p50": null,
+        "p95": null,
+        "max": null,
+        "n": 0
+      },
+      "validation": [],
+      "browserErrors": 0,
+      "htmlDroppedSameElement": 0,
+      "htmlTotalSameElement": 0,
+      "timingResidentSlots": 0
+    },
+    {
+      "name": "desktop-prepared-2-timing",
+      "raw": "desktop-prepared-2-timing-raw.json.gz",
+      "surface": "tauri-webview2",
+      "fallbackJobErrors": 0,
+      "failure": "TimeoutError: click: Timeout 15000ms exceeded.",
+      "cold": {
+        "interactiveMs": 1178.4,
+        "lastPipelineMs": 335.1,
+        "firstPgmMs": 337.9,
+        "fcpMs": 140,
+        "pipelines": 24,
+        "uninstrumentedNativeMs": 5193.4000000059605,
+        "nativeProbeOnFirstNavigation": false
+      },
+      "theme": [
+        null,
+        null
+      ],
+      "frameCpu": {
+        "p50": null,
+        "p95": null,
+        "max": null,
+        "n": 0
+      },
+      "noPassSubmits": 0,
+      "allSubmits": 0,
+      "gpuSummedPasses": {
+        "p50": null,
+        "p95": null,
+        "max": null,
+        "n": 0
+      },
+      "validation": [],
+      "browserErrors": 0,
+      "htmlDroppedSameElement": 0,
+      "htmlTotalSameElement": 0,
+      "timingResidentSlots": 0
+    },
+    {
+      "name": "desktop-prepared-3-perform",
+      "raw": "desktop-prepared-3-perform-raw.json.gz",
+      "surface": "tauri-webview2",
+      "fallbackJobErrors": 0,
+      "failure": "TimeoutError: click: Timeout 15000ms exceeded.",
+      "cold": {
+        "interactiveMs": 1276.7,
+        "lastPipelineMs": 354.8,
+        "firstPgmMs": 372.6,
+        "fcpMs": 156,
+        "pipelines": 24,
+        "uninstrumentedNativeMs": 5097,
+        "nativeProbeOnFirstNavigation": false
+      },
+      "theme": [
+        null,
+        null
+      ],
+      "frameCpu": {
+        "p50": null,
+        "p95": null,
+        "max": null,
+        "n": 0
+      },
+      "noPassSubmits": 0,
+      "allSubmits": 0,
+      "gpuSummedPasses": {
+        "p50": null,
+        "p95": null,
+        "max": null,
+        "n": 0
+      },
+      "validation": [],
+      "browserErrors": 0,
+      "htmlDroppedSameElement": 0,
+      "htmlTotalSameElement": 0,
+      "timingResidentSlots": 0
+    },
+    {
+      "name": "desktop-prepared-3-timing",
+      "raw": "desktop-prepared-3-timing-raw.json.gz",
+      "surface": "tauri-webview2",
+      "fallbackJobErrors": 0,
+      "failure": "TimeoutError: click: Timeout 15000ms exceeded.",
+      "cold": {
+        "interactiveMs": 1158.9,
+        "lastPipelineMs": 325.8,
+        "firstPgmMs": 337.8,
+        "fcpMs": 136,
+        "pipelines": 24,
+        "uninstrumentedNativeMs": 5680.60000000149,
+        "nativeProbeOnFirstNavigation": false
+      },
+      "theme": [
+        null,
+        null
+      ],
+      "frameCpu": {
+        "p50": null,
+        "p95": null,
+        "max": null,
+        "n": 0
+      },
+      "noPassSubmits": 0,
+      "allSubmits": 0,
+      "gpuSummedPasses": {
+        "p50": null,
+        "p95": null,
+        "max": null,
+        "n": 0
+      },
+      "validation": [],
+      "browserErrors": 0,
+      "htmlDroppedSameElement": 0,
+      "htmlTotalSameElement": 0,
+      "timingResidentSlots": 0
+    },
+    {
+      "name": "desktop-prepared-4-perform",
+      "raw": "desktop-prepared-4-perform-raw.json.gz",
+      "surface": "tauri-webview2",
+      "fallbackJobErrors": 0,
+      "visibility": true,
+      "cold": {
+        "interactiveMs": 1225.1,
+        "lastPipelineMs": 292.2,
+        "firstPgmMs": 303.9,
+        "fcpMs": 120,
+        "pipelines": 24,
+        "uninstrumentedNativeMs": 5128.10000000149,
+        "nativeProbeOnFirstNavigation": false
+      },
+      "loadMs": 1715,
+      "calls": {
+        "copyExternalImageToTexture": 7989,
+        "beginRenderPass": 22478,
+        "writeBuffer": 1924,
+        "copyTextureToTexture": 886,
+        "createBindGroup": 169
+      },
+      "theme": [
+        "immediates",
+        true
+      ],
+      "frameCpu": {
+        "p50": 2,
+        "p95": 2.9,
+        "max": 3.9,
+        "n": 1040
+      },
+      "noPassSubmits": 886,
+      "allSubmits": 1926,
+      "jsSubmitApi": {
+        "n": 1926,
+        "p50": 0,
+        "p95": 0.10000000149011612,
+        "max": 0.20000000298023224
+      },
+      "raf": {
+        "n": 1379,
+        "p50": 33.299999999995634,
+        "p95": 33.400000000001455,
+        "max": 33.60000000000218
+      },
+      "queue": {
+        "n": 64,
+        "p50": 6.399999998509884,
+        "p95": 9.100000001490116,
+        "max": 10.399999998509884
+      },
+      "gpuPass": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "max": null
+      },
+      "gpuSummedPasses": {
+        "p50": null,
+        "p95": null,
+        "max": null,
+        "n": 0
+      },
+      "pgm": {
+        "fps": 23.848391968725814,
+        "intervalMs": {
+          "n": 858,
+          "p50": 33.79999999701977,
+          "p95": 67.29999999701977,
+          "max": 78
+        },
+        "dimensions": [
+          "971x546"
+        ]
+      },
+      "pgmCuts": 18,
+      "sourceSeamCandidates": 24,
+      "wraps": [],
+      "coverSamples": 53,
+      "missingPgmSamples": 0,
+      "renderedPaths": [
+        "cached-video-texture",
+        "resident-frame-bank"
+      ],
+      "validation": [],
+      "browserErrors": 0,
+      "htmlDroppedSameElement": 105,
+      "htmlTotalSameElement": 9549,
+      "timingResidentSlots": 0
+    },
+    {
+      "name": "desktop-prepared-4-timing",
+      "raw": "desktop-prepared-4-timing-raw.json.gz",
+      "surface": "tauri-webview2",
+      "fallbackJobErrors": 0,
+      "visibility": true,
+      "cold": {
+        "interactiveMs": 1179.9,
+        "lastPipelineMs": 299.9,
+        "firstPgmMs": 308,
+        "fcpMs": 108,
+        "pipelines": 24,
+        "uninstrumentedNativeMs": 5136.70000000298,
+        "nativeProbeOnFirstNavigation": false
+      },
+      "loadMs": 19223,
+      "calls": {
+        "copyExternalImageToTexture": 4866,
+        "copyTextureToTexture": 5190,
+        "beginRenderPass": 11233
+      },
+      "theme": [
+        null,
+        null
+      ],
+      "frameCpu": {
+        "p50": 0.6,
+        "p95": 0.8,
+        "max": 1.4,
+        "n": 1006
+      },
+      "noPassSubmits": 5190,
+      "allSubmits": 6196,
+      "jsSubmitApi": {
+        "n": 6196,
+        "p50": 0,
+        "p95": 0.10000000149011612,
+        "max": 0.20000000298023224
+      },
+      "raf": {
+        "n": 1080,
+        "p50": 33.30000000000291,
+        "p95": 33.400000000001455,
+        "max": 33.70000000000073
+      },
+      "queue": {
+        "n": 206,
+        "p50": 5.799999997019768,
+        "p95": 10.799999997019768,
+        "max": 29.100000001490116
+      },
+      "gpuPass": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "max": null
+      },
+      "gpuSummedPasses": {
+        "p50": null,
+        "p95": null,
+        "max": null,
+        "n": 0
+      },
+      "pgm": {
+        "fps": 23.689969672397176,
+        "intervalMs": {
+          "n": 852,
+          "p50": 33.600000001490116,
+          "p95": 67.10000000149012,
+          "max": 68.19999999552965
+        },
+        "dimensions": [
+          "971x546"
+        ]
+      },
+      "pgmCuts": 31,
+      "sourceSeamCandidates": 13,
+      "wraps": [],
+      "coverSamples": 0,
+      "missingPgmSamples": 0,
+      "renderedPaths": [
+        "cached-video-texture",
+        "resident-frame-bank"
+      ],
+      "validation": [],
+      "browserErrors": 0,
+      "htmlDroppedSameElement": 2,
+      "htmlTotalSameElement": 12529,
+      "timingResidentSlots": 6,
+      "export": {
+        "downloadMs": 60289,
+        "recordMs": 24979.9,
+        "afterRecorderMs": 35105.6,
+        "decoderConfigs": 603
+      }
+    },
+    {
+      "name": "desktop-prepared-5-perform",
+      "raw": "desktop-prepared-5-perform-raw.json.gz",
+      "surface": "tauri-webview2",
+      "fallbackJobErrors": 0,
+      "visibility": true,
+      "cold": {
+        "interactiveMs": 1228.2,
+        "lastPipelineMs": 399.6,
+        "firstPgmMs": 406.2,
+        "fcpMs": 172,
+        "pipelines": 24,
+        "uninstrumentedNativeMs": 5121.29999999702,
+        "nativeProbeOnFirstNavigation": false
+      },
+      "loadMs": 1697,
+      "calls": {
+        "copyTextureToTexture": 894,
+        "writeBuffer": 1920,
+        "beginRenderPass": 22473,
+        "copyExternalImageToTexture": 8436,
+        "createBindGroup": 163
+      },
+      "theme": [
+        "immediates",
+        true
+      ],
+      "frameCpu": {
+        "p50": 1.7,
+        "p95": 2.4,
+        "max": 3.9,
+        "n": 1147
+      },
+      "noPassSubmits": 894,
+      "allSubmits": 2041,
+      "jsSubmitApi": {
+        "n": 2041,
+        "p50": 0,
+        "p95": 0.10000000149011612,
+        "max": 0.20000000298023224
+      },
+      "raf": {
+        "n": 1386,
+        "p50": 33.299999999995634,
+        "p95": 33.400000000001455,
+        "max": 33.599999999998545
+      },
+      "queue": {
+        "n": 68,
+        "p50": 7.600000001490116,
+        "p95": 10.599999994039536,
+        "max": 12.5
+      },
+      "gpuPass": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "max": null
+      },
+      "gpuSummedPasses": {
+        "p50": null,
+        "p95": null,
+        "max": null,
+        "n": 0
+      },
+      "pgm": {
+        "fps": 23.855279820490303,
+        "intervalMs": {
+          "n": 858,
+          "p50": 33.70000000298023,
+          "p95": 67.19999999552965,
+          "max": 69.39999999850988
+        },
+        "dimensions": [
+          "971x546"
+        ]
+      },
+      "pgmCuts": 18,
+      "sourceSeamCandidates": 24,
+      "wraps": [],
+      "coverSamples": 50,
+      "missingPgmSamples": 0,
+      "renderedPaths": [
+        "cached-video-texture",
+        "resident-frame-bank"
+      ],
+      "validation": [],
+      "browserErrors": 0,
+      "htmlDroppedSameElement": 95,
+      "htmlTotalSameElement": 9550,
+      "timingResidentSlots": 0
+    },
+    {
+      "name": "desktop-prepared-5-timing",
+      "raw": "desktop-prepared-5-timing-raw.json.gz",
+      "surface": "tauri-webview2",
+      "fallbackJobErrors": 0,
+      "visibility": true,
+      "cold": {
+        "interactiveMs": 1209.9,
+        "lastPipelineMs": 328.4,
+        "firstPgmMs": 338.8,
+        "fcpMs": 188,
+        "pipelines": 24,
+        "uninstrumentedNativeMs": 5153.5,
+        "nativeProbeOnFirstNavigation": false
+      },
+      "loadMs": 21072,
+      "calls": {
+        "copyExternalImageToTexture": 4448,
+        "beginRenderPass": 11239,
+        "copyTextureToTexture": 5190
+      },
+      "theme": [
+        null,
+        null
+      ],
+      "frameCpu": {
+        "p50": 0.3,
+        "p95": 0.5,
+        "max": 0.9,
+        "n": 1031
+      },
+      "noPassSubmits": 5190,
+      "allSubmits": 6221,
+      "jsSubmitApi": {
+        "n": 6221,
+        "p50": 0,
+        "p95": 0.10000000149011612,
+        "max": 0.20000000298023224
+      },
+      "raf": {
+        "n": 1139,
+        "p50": 33.30000000000291,
+        "p95": 33.400000000001455,
+        "max": 33.599999999998545
+      },
+      "queue": {
+        "n": 207,
+        "p50": 4,
+        "p95": 7.300000004470348,
+        "max": 29.299999997019768
+      },
+      "gpuPass": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "max": null
+      },
+      "gpuSummedPasses": {
+        "p50": null,
+        "p95": null,
+        "max": null,
+        "n": 0
+      },
+      "pgm": {
+        "fps": 23.84395670892429,
+        "intervalMs": {
+          "n": 858,
+          "p50": 33.600000001490116,
+          "p95": 67,
+          "max": 67.70000000298023
+        },
+        "dimensions": [
+          "971x546"
+        ]
+      },
+      "pgmCuts": 31,
+      "sourceSeamCandidates": 13,
+      "wraps": [],
+      "coverSamples": 0,
+      "missingPgmSamples": 0,
+      "renderedPaths": [
+        "cached-video-texture",
+        "resident-frame-bank"
+      ],
+      "validation": [],
+      "browserErrors": 0,
+      "htmlDroppedSameElement": 14,
+      "htmlTotalSameElement": 12522,
+      "timingResidentSlots": 6,
+      "export": {
+        "downloadMs": 59030,
+        "recordMs": 24981.4,
+        "afterRecorderMs": 33960,
+        "decoderConfigs": 603
+      }
+    },
+    {
+      "name": "desktop-timestamp-1-perform",
+      "raw": "desktop-timestamp-1-perform-raw.json.gz",
+      "surface": "tauri-webview2",
+      "fallbackJobErrors": 0,
+      "visibility": true,
+      "cold": {
+        "interactiveMs": 4521.7,
+        "lastPipelineMs": 3615.3,
+        "firstPgmMs": 3620.5,
+        "fcpMs": 152,
+        "pipelines": 24,
+        "uninstrumentedNativeMs": 4579.60000000149,
+        "nativeProbeOnFirstNavigation": false
+      },
+      "loadMs": 1785,
+      "calls": {
+        "copyTextureToTexture": 466,
+        "copyExternalImageToTexture": 3924,
+        "beginRenderPass": 11900,
+        "writeBuffer": 1016,
+        "createBindGroup": 141
+      },
+      "theme": [
+        "immediates",
+        true
+      ],
+      "frameCpu": {
+        "p50": 1.2,
+        "p95": 1.7,
+        "max": 2.3,
+        "n": 586
+      },
+      "noPassSubmits": 466,
+      "allSubmits": 1052,
+      "jsSubmitApi": {
+        "n": 1052,
+        "p50": 0,
+        "p95": 0.10000000149011612,
+        "max": 0.20000000298023224
+      },
+      "raf": {
+        "n": 713,
+        "p50": 33.29999999999927,
+        "p95": 33.400000000001455,
+        "max": 33.60000000000218
+      },
+      "queue": {
+        "n": 35,
+        "p50": 7.200000002980232,
+        "p95": 14.800000004470348,
+        "max": 17.200000002980232
+      },
+      "gpuPass": {
+        "n": 344,
+        "p50": 0.00528,
+        "p95": 0.028,
+        "max": 0.053184
+      },
+      "gpuSummedPasses": {
+        "p50": 0.202,
+        "p95": 0.293,
+        "max": 0.293,
+        "n": 17
+      },
+      "pgm": {
+        "fps": 23.8643412075109,
+        "intervalMs": {
+          "n": 453,
+          "p50": 33.5,
+          "p95": 66.89999999850988,
+          "max": 67.20000000298023
+        },
+        "dimensions": [
+          "428x241"
+        ]
+      },
+      "pgmCuts": 10,
+      "sourceSeamCandidates": 12,
+      "wraps": [],
+      "coverSamples": 23,
+      "missingPgmSamples": 0,
+      "renderedPaths": [
+        "cached-video-texture",
+        "resident-frame-bank"
+      ],
+      "validation": [],
+      "browserErrors": 0,
+      "htmlDroppedSameElement": 51,
+      "htmlTotalSameElement": 5043,
+      "timingResidentSlots": 0,
+      "dawnAdapters": [
+        "<Discrete GPU> D3D12 backend - NVIDIA GeForce RTX 5090",
+        "<Discrete GPU> Vulkan backend - NVIDIA GeForce RTX 5090",
+        "<Discrete GPU> D3D11 backend - NVIDIA GeForce RTX 5090",
+        "<CPU> D3D12 backend - Microsoft Basic Render Driver",
+        "<CPU> Vulkan backend - SwiftShader Device (Subzero)",
+        "<CPU> D3D11 backend - Microsoft Basic Render Driver"
+      ]
+    }
+  ],
+  "exports": [
+    {
+      "name": "web-baseline-1-timing",
+      "file": "baseline-1-timing-beatsmaxxer-2026-11-28-07-13-59.webm",
+      "sha256": "4ae6dd9f7d02cc6144832a645e8dffb283c722953708e5af6d83fc90510b14f3",
+      "container": "matroska,webm",
+      "duration": 24.959,
+      "video": {
+        "codec": "vp9",
+        "width": 1280,
+        "height": 720,
+        "averageFrameRate": "24/1",
+        "pixelFormat": "yuv420p",
+        "displayAspectRatio": "16:9",
+        "decodedFrames": 599,
+        "uniqueDecodedFrames": 599,
+        "longestIdenticalFrameRun": 1,
+        "packets": {
+          "count": 599,
+          "firstPts": 0,
+          "end": 24.958000000000002,
+          "intervalMs": [
+            41,
+            42
+          ]
+        }
+      },
+      "audio": {
+        "codec": "opus",
+        "sampleRate": 48000,
+        "channels": 2,
+        "peak": 0.49129724502563477,
+        "packets": {
+          "count": 415,
+          "firstPts": 0.031,
+          "end": 24.930999999999997,
+          "intervalMs": [
+            58,
+            59,
+            61,
+            62,
+            63
+          ]
+        },
+        "sourceAlignment": [
+          {
+            "seconds": 2,
+            "correlation": 0.9410786470013173,
+            "offsetMs": -168.25
+          },
+          {
+            "seconds": 12,
+            "correlation": 0.9777680084824762,
+            "offsetMs": -168.25
+          },
+          {
+            "seconds": 22,
+            "correlation": 0.9759409061107843,
+            "offsetMs": -168.25
+          }
+        ],
+        "endMinusVideoMs": -27.000000000004576
+      },
+      "loop": {
+        "startSeconds": 0.52,
+        "endSeconds": 25.46
+      },
+      "wallMs": 65940,
+      "secondsOfOutputPerWallSecond": 0.3785107673642706,
+      "frameTimes": [
+        0.5,
+        1.875,
+        1.958,
+        7,
+        12,
+        18,
+        23,
+        24.5
+      ]
+    },
+    {
+      "name": "web-baseline-2-timing",
+      "file": "baseline-2-timing-beatsmaxxer-2026-11-28-07-16-40.webm",
+      "sha256": "0027d560b1e0e4839228c480c84754cfe93f9abd46cb8dc85cc4e90eb78d9bb3",
+      "container": "matroska,webm",
+      "duration": 25,
+      "video": {
+        "codec": "vp9",
+        "width": 1280,
+        "height": 720,
+        "averageFrameRate": "24/1",
+        "pixelFormat": "yuv420p",
+        "displayAspectRatio": "16:9",
+        "decodedFrames": 600,
+        "uniqueDecodedFrames": 600,
+        "longestIdenticalFrameRun": 1,
+        "packets": {
+          "count": 600,
+          "firstPts": 0,
+          "end": 24.999,
+          "intervalMs": [
+            41,
+            42
+          ]
+        }
+      },
+      "audio": {
+        "codec": "opus",
+        "sampleRate": 48000,
+        "channels": 2,
+        "peak": 0.5135257840156555,
+        "packets": {
+          "count": 416,
+          "firstPts": 0.022,
+          "end": 24.974,
+          "intervalMs": [
+            51,
+            52,
+            53,
+            67,
+            68,
+            69
+          ]
+        },
+        "sourceAlignment": [
+          {
+            "seconds": 2,
+            "correlation": 0.6323678243051096,
+            "offsetMs": -170.75
+          },
+          {
+            "seconds": 12,
+            "correlation": 0.6255278807687646,
+            "offsetMs": -162.75
+          },
+          {
+            "seconds": 22,
+            "correlation": 0.9537412960162418,
+            "offsetMs": -152.75
+          }
+        ],
+        "endMinusVideoMs": -24.99999999999858
+      },
+      "loop": {
+        "startSeconds": 0.52,
+        "endSeconds": 25.46
+      },
+      "wallMs": 67231,
+      "secondsOfOutputPerWallSecond": 0.3718522705299639,
+      "frameTimes": [
+        0.5,
+        1.875,
+        1.958,
+        7,
+        12,
+        18,
+        23,
+        24.5
+      ]
+    },
+    {
+      "name": "web-baseline-3-timing",
+      "file": "baseline-3-timing-beatsmaxxer-2026-11-28-07-19-24.webm",
+      "sha256": "4701e169080d4c102c9550dddbb6dda17051565cec4aefd1e4ea5b2430679e65",
+      "container": "matroska,webm",
+      "duration": 25,
+      "video": {
+        "codec": "vp9",
+        "width": 1280,
+        "height": 720,
+        "averageFrameRate": "24/1",
+        "pixelFormat": "yuv420p",
+        "displayAspectRatio": "16:9",
+        "decodedFrames": 600,
+        "uniqueDecodedFrames": 600,
+        "longestIdenticalFrameRun": 1,
+        "packets": {
+          "count": 600,
+          "firstPts": 0,
+          "end": 24.999,
+          "intervalMs": [
+            41,
+            42
+          ]
+        }
+      },
+      "audio": {
+        "codec": "opus",
+        "sampleRate": 48000,
+        "channels": 2,
+        "peak": 0.518733024597168,
+        "packets": {
+          "count": 416,
+          "firstPts": 0.035,
+          "end": 24.987,
+          "intervalMs": [
+            51,
+            52,
+            53,
+            67,
+            68,
+            69
+          ]
+        },
+        "sourceAlignment": [
+          {
+            "seconds": 2,
+            "correlation": 0.6323678243051096,
+            "offsetMs": -170.75
+          },
+          {
+            "seconds": 12,
+            "correlation": 0.8427834076224409,
+            "offsetMs": -171
+          },
+          {
+            "seconds": 22,
+            "correlation": 0.8439078451244767,
+            "offsetMs": -170.75
+          }
+        ],
+        "endMinusVideoMs": -12.000000000000455
+      },
+      "loop": {
+        "startSeconds": 0.52,
+        "endSeconds": 25.46
+      },
+      "wallMs": 70755,
+      "secondsOfOutputPerWallSecond": 0.35333192000565333,
+      "frameTimes": [
+        0.5,
+        1.875,
+        1.958,
+        7,
+        12,
+        18,
+        23,
+        24.5
+      ]
+    },
+    {
+      "name": "web-prepared-1-timing",
+      "file": "prepared-1-timing-beatsmaxxer-2026-11-28-07-23-20.webm",
+      "sha256": "1de052a74ff6254682b2fbee713e7ad5b610b47e0f862bf11cbcdae6dde560fd",
+      "container": "matroska,webm",
+      "duration": 25,
+      "video": {
+        "codec": "vp9",
+        "width": 1280,
+        "height": 720,
+        "averageFrameRate": "24/1",
+        "pixelFormat": "yuv420p",
+        "displayAspectRatio": "16:9",
+        "decodedFrames": 600,
+        "uniqueDecodedFrames": 600,
+        "longestIdenticalFrameRun": 1,
+        "packets": {
+          "count": 600,
+          "firstPts": 0,
+          "end": 24.999,
+          "intervalMs": [
+            41,
+            42
+          ]
+        }
+      },
+      "audio": {
+        "codec": "opus",
+        "sampleRate": 48000,
+        "channels": 2,
+        "peak": 0.5123577117919922,
+        "packets": {
+          "count": 416,
+          "firstPts": 0.031,
+          "end": 24.982999999999997,
+          "intervalMs": [
+            51,
+            52,
+            53,
+            67,
+            68,
+            69
+          ]
+        },
+        "sourceAlignment": [
+          {
+            "seconds": 2,
+            "correlation": 0.9406181724596495,
+            "offsetMs": -174.25
+          },
+          {
+            "seconds": 12,
+            "correlation": 0.6126467135695333,
+            "offsetMs": -171
+          },
+          {
+            "seconds": 22,
+            "correlation": 0.9992589445535716,
+            "offsetMs": -166
+          }
+        ],
+        "endMinusVideoMs": -16.00000000000179
+      },
+      "loop": {
+        "startSeconds": 0.52,
+        "endSeconds": 25.46
+      },
+      "wallMs": 55173,
+      "secondsOfOutputPerWallSecond": 0.453120185598028,
+      "frameTimes": [
+        0.5,
+        1.875,
+        1.958,
+        7,
+        12,
+        18,
+        23,
+        24.5
+      ]
+    },
+    {
+      "name": "desktop-prepared-4-timing",
+      "file": "prepared-4-timing-beatsmaxxer-2026-11-28-07-42-17.webm",
+      "sha256": "ccf863fb73eb121486a70aa521c753b041da3fbccec82b06e435d094d1ed41e1",
+      "container": "matroska,webm",
+      "duration": 25,
+      "video": {
+        "codec": "vp9",
+        "width": 1280,
+        "height": 720,
+        "averageFrameRate": "24/1",
+        "pixelFormat": "yuv420p",
+        "displayAspectRatio": "16:9",
+        "decodedFrames": 600,
+        "uniqueDecodedFrames": 600,
+        "longestIdenticalFrameRun": 1,
+        "packets": {
+          "count": 600,
+          "firstPts": 0,
+          "end": 24.999,
+          "intervalMs": [
+            41,
+            42
+          ]
+        }
+      },
+      "audio": {
+        "codec": "opus",
+        "sampleRate": 48000,
+        "channels": 2,
+        "peak": 0.4898306727409363,
+        "packets": {
+          "count": 416,
+          "firstPts": 0.021,
+          "end": 24.973,
+          "intervalMs": [
+            51,
+            52,
+            53,
+            67,
+            68,
+            69
+          ]
+        },
+        "sourceAlignment": [
+          {
+            "seconds": 2,
+            "correlation": 0.9409728579978713,
+            "offsetMs": -182.25
+          },
+          {
+            "seconds": 12,
+            "correlation": 0.9778191584705198,
+            "offsetMs": -182.25
+          },
+          {
+            "seconds": 22,
+            "correlation": 0.9748722559232561,
+            "offsetMs": -182.25
+          }
+        ],
+        "endMinusVideoMs": -25.9999999999998
+      },
+      "loop": {
+        "startSeconds": 0.52,
+        "endSeconds": 25.46
+      },
+      "wallMs": 60289,
+      "secondsOfOutputPerWallSecond": 0.414669342666158,
+      "frameTimes": [
+        0.5,
+        1.875,
+        1.958,
+        7,
+        12,
+        18,
+        23,
+        24.5
+      ]
+    },
+    {
+      "name": "desktop-prepared-5-timing",
+      "file": "prepared-5-timing-beatsmaxxer-2026-11-28-07-45-15.webm",
+      "sha256": "b9bda8bc3c3ec9552f60c4c402a18bb6b0cd70f4c2a00e8bf220c7a42037796c",
+      "container": "matroska,webm",
+      "duration": 25,
+      "video": {
+        "codec": "vp9",
+        "width": 1280,
+        "height": 720,
+        "averageFrameRate": "24/1",
+        "pixelFormat": "yuv420p",
+        "displayAspectRatio": "16:9",
+        "decodedFrames": 600,
+        "uniqueDecodedFrames": 600,
+        "longestIdenticalFrameRun": 1,
+        "packets": {
+          "count": 600,
+          "firstPts": 0,
+          "end": 24.999,
+          "intervalMs": [
+            41,
+            42
+          ]
+        }
+      },
+      "audio": {
+        "codec": "opus",
+        "sampleRate": 48000,
+        "channels": 2,
+        "peak": 0.522121250629425,
+        "packets": {
+          "count": 416,
+          "firstPts": 0.019,
+          "end": 24.971999999999998,
+          "intervalMs": [
+            51,
+            52,
+            53,
+            67,
+            68,
+            69
+          ]
+        },
+        "sourceAlignment": [
+          {
+            "seconds": 2,
+            "correlation": 0.9508974222400846,
+            "offsetMs": -181.5
+          },
+          {
+            "seconds": 12,
+            "correlation": 0.665709794782347,
+            "offsetMs": -170
+          },
+          {
+            "seconds": 22,
+            "correlation": 0.9992914524650899,
+            "offsetMs": -178.25
+          }
+        ],
+        "endMinusVideoMs": -27.000000000001023
+      },
+      "loop": {
+        "startSeconds": 0.52,
+        "endSeconds": 25.46
+      },
+      "wallMs": 59030,
+      "secondsOfOutputPerWallSecond": 0.42351346772827375,
+      "frameTimes": [
+        0.5,
+        1.875,
+        1.958,
+        7,
+        12,
+        18,
+        23,
+        24.5
+      ]
+    }
+  ],
+  "artifacts": [
+    {
+      "file": "web-baseline-0-perform-raw.json.gz",
+      "bytes": 125575,
+      "sha256": "46648564cbe05915e66587d727554f79a63da381183a48c967f96a45829547bc"
+    },
+    {
+      "file": "web-baseline-0-perform-summary.json",
+      "bytes": 13363,
+      "sha256": "21e8a61bea94e746b3a6076af701dab4294f8d6707f4a114957a1f8370b4cc01"
+    },
+    {
+      "file": "web-baseline-0-timing-raw.json.gz",
+      "bytes": 102137,
+      "sha256": "bcf0e0a81f7458f9b2c8bde21593e581eaa4bf845a7f6d4ec89bd64238deb06f"
+    },
+    {
+      "file": "web-baseline-0-timing-summary.json",
+      "bytes": 15948,
+      "sha256": "65abf3c455960566c8815c4af2b35e9958b9e54fadc566a4509a13f4758660e5"
+    },
+    {
+      "file": "web-baseline-1-perform-raw.json.gz",
+      "bytes": 327366,
+      "sha256": "2859f0202ce2861bf8402e65247456d728bcda29b5e52c94d4a84a5821ef362c"
+    },
+    {
+      "file": "web-baseline-1-perform-summary.json",
+      "bytes": 18195,
+      "sha256": "824e1e91e48409a6cf82f5046d8bf8063af44d7cb926ad5d230bfc156bd4492d"
+    },
+    {
+      "file": "web-baseline-1-timing-raw.json.gz",
+      "bytes": 312457,
+      "sha256": "b552330b179a5a2289158d70f11df8d0b7924dc1c3343b61076d42777acba355"
+    },
+    {
+      "file": "web-baseline-1-timing-summary.json",
+      "bytes": 22220,
+      "sha256": "356becc34afde6305b75e5ddaa4e53b471d3f4fbeaaf57b9c15ef68a3b9dbaca"
+    },
+    {
+      "file": "web-baseline-1-timing-export.json",
+      "bytes": 1567,
+      "sha256": "c8c41d2c2df0e7a9971fb18946ec8f0fb5163e85da0e91e0daf7d759d6749e3e"
+    },
+    {
+      "file": "web-baseline-1-timing-framemd5.txt.gz",
+      "bytes": 15224,
+      "sha256": "bf5c977e35307e06612204cd1ce9b410062c9884688b080fa47ff286ca298100"
+    },
+    {
+      "file": "web-baseline-2-perform-raw.json.gz",
+      "bytes": 325855,
+      "sha256": "b73fac2e3900d705777af6d9ed810a41f0fe0708a48d6d9b81efc7aea882da8d"
+    },
+    {
+      "file": "web-baseline-2-perform-summary.json",
+      "bytes": 18111,
+      "sha256": "9b4172f0cb9285be40463fd656fbb67df0a61eb603db216bdf43f4cf4f5501c5"
+    },
+    {
+      "file": "web-baseline-2-timing-raw.json.gz",
+      "bytes": 322178,
+      "sha256": "d82c5c90e93d3abc8f1e770f754e42f7d8578f02924d81184bcb011d41248758"
+    },
+    {
+      "file": "web-baseline-2-timing-summary.json",
+      "bytes": 21981,
+      "sha256": "b712788820c9134844835e832c95a881db6661b8d915136769e2cdf9defe7023"
+    },
+    {
+      "file": "web-baseline-2-timing-export.json",
+      "bytes": 1549,
+      "sha256": "0f6988bf55065fdc95f8fdeed6469657b4d001b2a0b7fc13b0f40e0e7bc72c3c"
+    },
+    {
+      "file": "web-baseline-2-timing-framemd5.txt.gz",
+      "bytes": 15248,
+      "sha256": "b6c0250bdaa84d9d78e4c95af70343aa34a55389e784b26a87465dd801ca8c5b"
+    },
+    {
+      "file": "web-baseline-3-perform-raw.json.gz",
+      "bytes": 325899,
+      "sha256": "0f2156a85021d1eed65c384e7394a1f88c96c9e60450730b6d107514d11939f1"
+    },
+    {
+      "file": "web-baseline-3-perform-summary.json",
+      "bytes": 18122,
+      "sha256": "08967d8f07a363dd0dc63b52aa313aef46d8cb93f59db4bcc4d20116eeb997fa"
+    },
+    {
+      "file": "web-baseline-3-timing-raw.json.gz",
+      "bytes": 315338,
+      "sha256": "37637354a29658d011f54c3eaf2ee215d3028dd500c2177f35ca83e05b5e1567"
+    },
+    {
+      "file": "web-baseline-3-timing-summary.json",
+      "bytes": 22010,
+      "sha256": "f86392f7c860400b9337de2e030270e0d73517bf0fd8c7c8824e8eaefcd856aa"
+    },
+    {
+      "file": "web-baseline-3-timing-export.json",
+      "bytes": 1547,
+      "sha256": "97d1a5011d235092662a79b248fe0f763bbedc0ab3f545dcabbd2ba7ae2a0438"
+    },
+    {
+      "file": "web-baseline-3-timing-framemd5.txt.gz",
+      "bytes": 15248,
+      "sha256": "b6c0250bdaa84d9d78e4c95af70343aa34a55389e784b26a87465dd801ca8c5b"
+    },
+    {
+      "file": "web-compositor-1-perform-raw.json.gz",
+      "bytes": 159842,
+      "sha256": "e7a90bbca35b86dd73895bcfd0f4ca25e0a8b639cb55fa58fef166903d74aa5f"
+    },
+    {
+      "file": "web-compositor-1-perform-summary.json",
+      "bytes": 14974,
+      "sha256": "e424f3ff46e5aae15a9717e3d54315a172145614bc31909fb5218705bb1da266"
+    },
+    {
+      "file": "web-prepared-1-timing-raw.json.gz",
+      "bytes": 462981,
+      "sha256": "791f4b7bc6f3f4acd3368779ce56d482b7ed27bda0d2801ee6db3d21416304e1"
+    },
+    {
+      "file": "web-prepared-1-timing-summary.json",
+      "bytes": 17726,
+      "sha256": "337e8d03ba83c09278efa8c7833c0f4dfa2ca6d2c994fbc0eefe89744b3cb5ce"
+    },
+    {
+      "file": "web-prepared-1-timing-export.json",
+      "bytes": 1554,
+      "sha256": "41df861723abc8813c922b74014c4319ee4d6b113a0a0db24d985b103c9dda3c"
+    },
+    {
+      "file": "web-prepared-1-timing-framemd5.txt.gz",
+      "bytes": 15273,
+      "sha256": "10fcc246e0f45ba2224cf4879ac705275671715b78a76b67ff3e5da066a391cf"
+    },
+    {
+      "file": "web-timestamp-1-perform-raw.json.gz",
+      "bytes": 161385,
+      "sha256": "621cbcfdaa7e6e302c4638d0c1d296a277433bee50e80cd054e893d25c0fe560"
+    },
+    {
+      "file": "web-timestamp-1-perform-summary.json",
+      "bytes": 15083,
+      "sha256": "f3d0e1ee61289064c533f4f8958ad80921dba765bee288c72a70bf2502ff0366"
+    },
+    {
+      "file": "web-timestamp-1-timing-raw.json.gz",
+      "bytes": 133105,
+      "sha256": "e0b1ecaf8eb4f7a295f49d0062e3fa190df195d6992b958668f0b6861432af5b"
+    },
+    {
+      "file": "web-timestamp-1-timing-summary.json",
+      "bytes": 16600,
+      "sha256": "091b698d85acec88105d52dace24357d0cff8282429437669de805a6625e44a0"
+    },
+    {
+      "file": "web-timestamp-2-perform-raw.json.gz",
+      "bytes": 129007,
+      "sha256": "37c898514c7af82944374400ea69f4222301b0083d44f9e169e5a77d31b092b2"
+    },
+    {
+      "file": "web-timestamp-2-perform-summary.json",
+      "bytes": 13388,
+      "sha256": "6f3da96f949a368750a642a33e6af98e8840cfec1cb0b66d9ab57100274b624a"
+    },
+    {
+      "file": "web-transport-loop-1-perform-raw.json.gz",
+      "bytes": 12093,
+      "sha256": "f8a5479b572f96debefdd453751ceaf4940833fd5f98d59d39761f220740c850"
+    },
+    {
+      "file": "web-transport-loop-1-timing-raw.json.gz",
+      "bytes": 269924,
+      "sha256": "ab0f8bb77ed60dfa0742ffebee124ea876cf8a1850cdbce31d4f99d61548f87c"
+    },
+    {
+      "file": "web-transport-loop-1-timing-summary.json",
+      "bytes": 22558,
+      "sha256": "52f0a29000e071213467a1f3ae43449dbf605c8beafa19b968fdac0c99dea1f6"
+    },
+    {
+      "file": "web-transport-loop-2-perform-raw.json.gz",
+      "bytes": 328695,
+      "sha256": "f2fd12088dce84edaafddb6c7ec0bce72d61cbfd1b0b5f92048a43a88518616d"
+    },
+    {
+      "file": "web-transport-loop-2-perform-summary.json",
+      "bytes": 18634,
+      "sha256": "d0f79d57c85a58e323f6b9a6bfeeae6572dce1f158a433c18c08c11a18143251"
+    },
+    {
+      "file": "desktop-prepared-1-perform-raw.json.gz",
+      "bytes": 5035,
+      "sha256": "2812b1a219fae3e283133bf567903edf02b6f335d8ff3a954ed60a536ff9ed19"
+    },
+    {
+      "file": "desktop-prepared-1-timing-raw.json.gz",
+      "bytes": 5033,
+      "sha256": "70539c3bc30c6ed24cc637cc1c97529f2212e015e0f6acd9a5b6caaf090e327b"
+    },
+    {
+      "file": "desktop-prepared-2-perform-raw.json.gz",
+      "bytes": 7686,
+      "sha256": "19a38f51a811caaf72211f88c43f823303ac1a0308c41307f27c2d89118fef3c"
+    },
+    {
+      "file": "desktop-prepared-2-timing-raw.json.gz",
+      "bytes": 7730,
+      "sha256": "397147dbf6089e7cece4aa19c4e0dfa12902e8416ad559bc579a38509d942011"
+    },
+    {
+      "file": "desktop-prepared-3-perform-raw.json.gz",
+      "bytes": 7687,
+      "sha256": "167a08dffcf9fd6ddd34e28a65052efdf1b3f8c0af52bf4759f0cb46071e21c3"
+    },
+    {
+      "file": "desktop-prepared-3-timing-raw.json.gz",
+      "bytes": 7762,
+      "sha256": "8c2fb8428662def94232c6cf0af6acb753b65a736b19005f6c4324e3a219d6f1"
+    },
+    {
+      "file": "desktop-prepared-4-perform-raw.json.gz",
+      "bytes": 322019,
+      "sha256": "b254879e5bbe0629339bee858ec0be1c4c9d544710d1360607d9d256ccf096c2"
+    },
+    {
+      "file": "desktop-prepared-4-perform-summary.json",
+      "bytes": 18090,
+      "sha256": "b7c5a0a28a7a28389b9657968e826f97d05f21760bb5bbe8b4ca2878a7a0aa25"
+    },
+    {
+      "file": "desktop-prepared-4-timing-raw.json.gz",
+      "bytes": 481109,
+      "sha256": "fcc326e28fbad58e2a44a29486883164bc9dd1eeb20a9eeef8e5e77488f79165"
+    },
+    {
+      "file": "desktop-prepared-4-timing-summary.json",
+      "bytes": 17552,
+      "sha256": "4b094ab2622e48bf6b73bd54273b6d44fd8bd5c12d51477ed66c65487ef0de30"
+    },
+    {
+      "file": "desktop-prepared-4-timing-export.json",
+      "bytes": 1547,
+      "sha256": "1d20a087990a3c016cc97cf913b03cf7dc43a3dbef29a6fffb4a25f9cddfb658"
+    },
+    {
+      "file": "desktop-prepared-4-timing-framemd5.txt.gz",
+      "bytes": 15273,
+      "sha256": "10fcc246e0f45ba2224cf4879ac705275671715b78a76b67ff3e5da066a391cf"
+    },
+    {
+      "file": "desktop-prepared-5-perform-raw.json.gz",
+      "bytes": 325266,
+      "sha256": "3b343f7ed9ec7dc00a1e04ccb3722d34dc30343bd2d3f5a26130ccdbd7bc30fa"
+    },
+    {
+      "file": "desktop-prepared-5-perform-summary.json",
+      "bytes": 18041,
+      "sha256": "6a0f9f86b91b09589cd585f01a5eea08cdafe36e888d52693c507059edd2166e"
+    },
+    {
+      "file": "desktop-prepared-5-timing-raw.json.gz",
+      "bytes": 478381,
+      "sha256": "487d32bc1fc7a29a10215ab7891ca44b737dc5d47896252161b7d9f364e65faf"
+    },
+    {
+      "file": "desktop-prepared-5-timing-summary.json",
+      "bytes": 17497,
+      "sha256": "4e2a0a4f602427f7d44094059dd0d53134b6471ea554fc070f6e72ab890475bf"
+    },
+    {
+      "file": "desktop-prepared-5-timing-export.json",
+      "bytes": 1557,
+      "sha256": "cbc47015883390cd2c23c7a3be90160fd344d47568fe56c2f5c4bc110b5770b8"
+    },
+    {
+      "file": "desktop-prepared-5-timing-framemd5.txt.gz",
+      "bytes": 15273,
+      "sha256": "10fcc246e0f45ba2224cf4879ac705275671715b78a76b67ff3e5da066a391cf"
+    },
+    {
+      "file": "desktop-timestamp-1-perform-raw.json.gz",
+      "bytes": 183919,
+      "sha256": "ef852bb93a675b7eb39408c013432c325180a616c21e0aff40adf2ee3f2c61ea"
+    },
+    {
+      "file": "desktop-timestamp-1-perform-summary.json",
+      "bytes": 15214,
+      "sha256": "5a1c1a46f5c6a7359871ed3396b8f482c424600c0690180b190d84fa7935c9ce"
+    },
+    {
+      "file": "manifest-receipt.json",
+      "bytes": 4404,
+      "sha256": "73828758ff3a06453f2130aeb107654a924f51ec51f365d2e5947536044a4b8e"
+    },
+    {
+      "file": "windows-hardware.json",
+      "bytes": 896,
+      "sha256": "e1a5df4ebe0eb97166317026615ebd2c4ea0af0b3f67139265470bfa56749fdf"
+    },
+    {
+      "file": "preflight-gpu-before.csv",
+      "bytes": 146,
+      "sha256": "b9b35a74109e267a196212470e61b05ccc982f0eef040b3cfd7a7c2a12232b11"
+    },
+    {
+      "file": "preflight-gpu-after.csv",
+      "bytes": 145,
+      "sha256": "096d05578fd13510ed0c54230d4c6fdef1686c15432a0882a2688f611cad0cf2"
+    },
+    {
+      "file": "rife-existing-job-readback.json",
+      "bytes": 793,
+      "sha256": "83900432074966a8989bfc257f823d16549b78fd570a1cb4aba4cac809aae371"
+    },
+    {
+      "file": "prepared-job-receipts.json",
+      "bytes": 10050,
+      "sha256": "031236386603c0bd84cb19c705b587944692eb0e30eb25eeb8eb3f2f8df48661"
+    },
+    {
+      "file": "compositor-1-perform-pgm-cut--150.jpg",
+      "bytes": 111806,
+      "sha256": "46ff70fbd15e1de62c7b665003780a909ce3916aceb86fd9e23bb14b23fe81ec"
+    },
+    {
+      "file": "compositor-1-perform-pgm-cut-0.jpg",
+      "bytes": 112286,
+      "sha256": "b22be4e74a59b1725b76cc6ef591265cd47486f9593a886b1d9a45822e15ae42"
+    },
+    {
+      "file": "compositor-1-perform-pgm-cut-150.jpg",
+      "bytes": 112929,
+      "sha256": "f09c60790d8e6176c087a721b6d8b99ed3846bc3c91e8f28753fb6590c69bc09"
+    },
+    {
+      "file": "compositor-1-perform-loop-cover--70.jpg",
+      "bytes": 110463,
+      "sha256": "b4e9e36c6b0ddcfcfc6831c0e0f6d8b19c33e6efeda291129975022afcbf2f75"
+    },
+    {
+      "file": "compositor-1-perform-loop-cover-0.jpg",
+      "bytes": 109928,
+      "sha256": "7bd2ec47e8637b27cc0108ea368a44561868aae7daa39fba75cf24087ac93a0a"
+    },
+    {
+      "file": "compositor-1-perform-loop-cover-70.jpg",
+      "bytes": 110817,
+      "sha256": "fedb27cd9a530999d490b4255a7382cece00a43438a53575135d7fd5903e7347"
+    },
+    {
+      "file": "desktop-pgm-cut-before.jpg",
+      "bytes": 104285,
+      "sha256": "90607bd2f753c5fa0df90e173809d3cdb2c52ce417801845aad5581e3982811c"
+    },
+    {
+      "file": "desktop-pgm-cut-after.jpg",
+      "bytes": 105325,
+      "sha256": "f1e06e4f4c93b423ce2d9e4b6bb50d3b65c7295372733907711b790d75965f54"
+    },
+    {
+      "file": "desktop-loop-cover.jpg",
+      "bytes": 100838,
+      "sha256": "2c827f65e15a0e540e60db4a96ba88404015d9fb189db269481dc005b034134c"
+    },
+    {
+      "file": "build-receipt.json",
+      "bytes": 349,
+      "sha256": "34233d5f56987f608497f4178ffcb5c0bd9fb93466a417c66c0d20a6e9a3bca4"
+    },
+    {
+      "file": "decoded-windows-fallback.jpg",
+      "bytes": 44884,
+      "sha256": "f909377819e0499a72da953dd1a7002488da54e4c6a1868bb58ba4b986c1725e"
+    },
+    {
+      "file": "decoded-desktop-prepared.jpg",
+      "bytes": 48360,
+      "sha256": "5dc8157716fba485cb64eb079feae1aa1049102e04a5ec523cf046fd98bcbb5e"
+    },
+    {
+      "file": "desktop-prepared-playing.jpg",
+      "bytes": 128308,
+      "sha256": "63981ff6e236af25965b4d2c0d190bdeafec6d6af18e551a6f6466e2d93d74df"
+    }
+  ]
+}

@@ -1,0 +1,2 @@
+timestamp, name, driver_version, utilization.gpu [%], memory.used [MiB]
+2026/11/28 02:06:34.489, NVIDIA GeForce RTX 5090, 621.40, 3 %, 10265 MiB
