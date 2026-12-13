@@ -750,7 +750,19 @@ describe('linear PGM ordering',()=>{
     runtime.configurePgm({...config,queued:'d'});
     expect(runtime.advance(transport(5),[]).pgm).toMatchObject({selected:'d',consumedQueued:true});
   });
-  test('zero or one source never creates automatic cuts',()=>{
+  test('a single eligible clip takes over from a manual pick on the next grid line, then holds',()=>{
+    const runtime = new LiveScheduleRuntime<string>();
+    const config = { active: 'manual', sources: ['intro'], queued: null, autoRandom: false, linear: true, intervalBeats: 2, feel: 0 as const };
+    runtime.configurePgm(config);
+    runtime.advance(transport(0), []);
+    expect(runtime.getPgmPreparation().source).toBe('intro');
+    expect(runtime.advance(transport(1), []).pgm.selected).toBeNull();
+    expect(runtime.advance(transport(2), []).pgm.selected).toBe('intro');
+    runtime.configurePgm({ ...config, active: 'intro' });
+    expect(runtime.getPgmPreparation().source).toBeNull();
+    expect(runtime.advance(transport(4), []).pgm.selected).toBeNull();
+  });
+  test('zero or one already active source never creates automatic cuts',()=>{
     for(const sources of [[],['a']]){
       const runtime=new LiveScheduleRuntime<string>();runtime.configurePgm({active:'a',sources,queued:null,autoRandom:false,linear:true,intervalBeats:1,feel:0});
       runtime.advance(transport(0),[]);expect(runtime.getPgmPreparation().source).toBeNull();expect(runtime.advance(transport(4),[]).pgm.selected).toBeNull();

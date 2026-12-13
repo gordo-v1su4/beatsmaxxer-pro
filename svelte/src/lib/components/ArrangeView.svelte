@@ -568,7 +568,33 @@
     $arrangementRecording || $arrangementClips.length > 0 || $arrangementTriggers.length > 0,
   );
 
+  let selectedTriggers = $state<string[]>([]);
+  const selectedMarks = $derived($arrangementTriggers.filter(mark => selectedTriggers.includes(mark.id)));
   let draggingTriggerId: string | null = $state(null);
+  let triggerStartX = 0;
+  let triggerMoved = false;
+
+  function toggleTrigger(id: string) {
+    selectedTriggers = selectedTriggers.includes(id)
+      ? selectedTriggers.filter(key => key !== id)
+      : [...selectedTriggers, id];
+  }
+
+  function triggerKey(event: KeyboardEvent, id: string, seconds: number) {
+    event.stopPropagation();
+    if (event.key === 'Delete' || event.key === 'Backspace') {
+      deleteTriggerMark(id);
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      const step = secondsToCutStep(seconds, $analysisBeatGrid, bpm, totalSteps);
+      const next = Math.min(totalSteps - 1, Math.max(0, step + (event.key === 'ArrowLeft' ? -1 : 1)));
+      if (next >= 0) moveTriggerMark(id, stepSeconds(next, $analysisBeatGrid, bpm));
+    } else if (event.key === 'Enter' || event.key === ' ') {
+      toggleTrigger(id);
+    } else if (event.key === 'Escape') {
+      selectedTriggers = [];
+    } else return;
+    event.preventDefault();
+  }
   let draggingTrack: HTMLElement | null = $state(null);
 
   function secondsFromTrack(clientX: number, track: HTMLElement) {
@@ -581,6 +607,8 @@
     if (event.button !== 0) return;
     event.stopPropagation();
     event.preventDefault();
+    triggerStartX = event.clientX;
+    triggerMoved = false;
     draggingTriggerId = markId;
     draggingTrack = (event.currentTarget as HTMLElement).closest('.arr-track') as HTMLElement;
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
@@ -588,6 +616,8 @@
 
   function moveTriggerDrag(event: PointerEvent) {
     if (!draggingTriggerId || !draggingTrack) return;
+    if (!triggerMoved && Math.abs(event.clientX - triggerStartX) < 2) return;
+    triggerMoved = true;
     moveTriggerMark(draggingTriggerId, secondsFromTrack(event.clientX, draggingTrack));
   }
 
@@ -733,12 +763,14 @@
   }
 
   function commitRecordedTriggers() {
-    commitTriggerMarksToCuts(
-      'all',
+    const result = commitTriggerMarksToCuts(
+      selectedMarks.length ? selectedMarks.map(mark => mark.id) : 'all',
       totalSteps,
       $analysisBeatGrid,
       $transportDisplay.bpm || 120,
+      count => window.confirm(`Replace ${count} existing ${count === 1 ? 'cut' : 'cuts'}? The last trigger on each step wins. Cancel keeps your cuts unchanged.`),
     );
+    if (result.committed) selectedTriggers = [];
   }
 
   /** Section spans on the full song timeline — wall-clock seconds from file start. */
@@ -881,7 +913,7 @@
         class="arr-btn"
         role="radio"
         aria-checked={$arrangementMode === 'play'}
-        tabindex={$arrangementMode === 'play' ? 0 : -1}
+        tabindex={$arrangementMode === 'rec' ? -1 : 0}
         data-active={$arrangementMode === 'play'}
         disabled={$arrangementMode!=='play'&&$timingPreparationBlocked}
         onclick={() => setArrangementMode($arrangementMode==='play'?'live':'play', playheadSeconds)}
@@ -922,8 +954,8 @@
       class="arr-btn"
       disabled={$arrangementTriggers.length === 0}
       onclick={commitRecordedTriggers}
-      title="Quantize recorded trigger marks onto the cut grid"
-    >COMMIT TRIGGERS</button>
+      title="Quantize selected triggers, or all when none are selected. Last trigger on a step wins. Confirm before overwriting cuts."
+    >{selectedMarks.length ? `COMMIT ${selectedMarks.length} SELECTED` : 'COMMIT TRIGGERS'}</button>
     {/if}
     <button
       type="button"
@@ -1280,7 +1312,14 @@
                 role="button"
                 tabindex="0"
                 style="left:{timePct(mark.seconds)}%;--trigger-color:{info?.color ?? '#5f7378'}"
-                title="Drag to move; double-click to delete"
+                aria-label="Trigger on {slotName(slotIndex)} at {mark.seconds.toFixed(2)} seconds"
+                aria-pressed={selectedTriggers.includes(mark.id)}
+                title="Click to select · drag or use arrows to move · double-click or Delete to remove"
+                onclick={(event) => {
+                  event.stopPropagation();
+                  if (!triggerMoved) toggleTrigger(mark.id);
+                }}
+                onkeydown={(event) => triggerKey(event, mark.id, mark.seconds)}
                 onpointerdown={(event) => startTriggerDrag(event, mark.id)}
                 ondblclick={(event) => {
                   event.stopPropagation();
@@ -2050,6 +2089,11 @@
     background: var(--trigger-color);
     opacity: 0.92;
     box-shadow: 0 0 4px color-mix(in srgb, var(--trigger-color) 70%, transparent);
+  }
+  .arr-trigger[aria-pressed='true'] {
+    background: #f3d08e;
+    box-shadow: inset 0 -4px #a26e27;
+    opacity: 1;
   }
   .arr-cut-bar {
     position: absolute;

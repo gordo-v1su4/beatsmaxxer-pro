@@ -164,6 +164,10 @@ describe('resident production bank', () => {
       expect(views).toHaveLength(12);
       expect(new Set(views).size).toBe(12);
       expect(views.every(Boolean)).toBe(true);
+      const history = bank.frameAt(1 / 96, 'studio-history')!;
+      expect(history.pts).toBe(1 / 96);
+      expect(views).not.toContain(history.view);
+      expect(bank.frameAt(0, 'studio-history')?.view).toBe(history.view);
     } finally { bank.dispose(); }
   });
   it('packs frames into atlases and selects separate regions for shared clip consumers', async () => {
@@ -208,7 +212,7 @@ describe('resident production bank', () => {
     await first.load('https://example.test/one.mp4');
     const used = budget.used;
     await expect(second.load('https://example.test/two.mp4')).rejects.toThrow('available');
-    expect(d.textures).toHaveLength(RACK_SLOT_IDS.length + 1);
+    expect(d.textures).toHaveLength(RACK_SLOT_IDS.length + 2);
     expect(budget.used).toBe(used);
     first.dispose(); expect(budget.used).toBe(0);
   });

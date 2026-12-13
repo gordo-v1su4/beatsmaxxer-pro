@@ -1,3 +1,4 @@
+import { usesHistory } from '$lib/studio/score';
 import { editing, renderAt, revision, program as editProgram } from '$lib/studio/session';
 import {shotPulse,outputAttack} from '$lib/modules/musicDrive';
 import {liveRack} from '$lib/modules/outputRack';
@@ -7,6 +8,7 @@ import { get } from 'svelte/store';
 import { videoLayers, currentRackModuleForSlot, currentRackSlotForModule } from '$lib/stores/rack';
 import { pgmSource, queuedPgmSource, manualCutRequests, PGM_LAUNCH_QUANTIZE_BEATS, commitPgmCut, autoRandom, linearOrder } from '$lib/stores/pgm';
 import { arrangementMode } from '$lib/arrangement/transportMode';
+import { activeBankSlots } from '$lib/arrangement/clipEligibility';
 import { timingSettings, timingStatus, timingLive, timingActive, timingSchedules, timingSceneStatus, timingCacheCapacity, timingSceneErrors, timingSceneFallbacks, DEFAULT_TIMING_BUDGET_GIB, type TimingLive } from '$lib/stores/timing';
 import { arrangement, cuts, type Cut, type SceneClip } from '$lib/stores/arrangement';
 import { resolveTimingSignal, timingInput, timingSignalStatus, timingSignalGrid } from '$lib/stores/timingSignals';
@@ -71,6 +73,7 @@ export class TimingRuntime implements ResidentBankSource {
   private program: { at: number; deck: number }[] = [];
   private programDirty = true;
   private programOrder = '';
+  private programBank: string | null = null;
   private programSelection = '';
   private pgmSignals = new Map<string,TimingSignal>();
   private pgmGeneration = -1;
@@ -496,7 +499,7 @@ export class TimingRuntime implements ResidentBankSource {
       const texture:TimingTexture={view:pic.view,encodeCopy:pic.encodeCopy,pts:pic.pts,clipSeconds:pic.clipSeconds,requestedSeconds:seconds,width:bank.width,
         height:bank.height,effect:'ramp',samplePath:staged?'resident-frame-bank':'cached-video-texture'};
       this.selected.set(slot,texture);
-      if(staged&&slot===primary&&['Motion echo','Time panels'].includes(scene.main.look)){
+      if(staged&&slot===primary&&usesHistory(scene.main.look)){
         const old=bank.frameAt(scene.history,'studio-history','on-draw');
         if(old)this.selected.set('studio-history',{...texture,view:old.view,encodeCopy:old.encodeCopy,
           pts:old.pts,clipSeconds:old.clipSeconds,requestedSeconds:scene.history});
@@ -638,16 +641,27 @@ export class TimingRuntime implements ResidentBankSource {
     if (updateOutput) timingLive.set(live);
     const order=settings.order??'pass';
     const programOrder=order==='linear'||order==='random'?order:settings.cutOrder??'balanced';
+    // Limit only Program choices. The other decks keep their clocks, textures
+    // and trigger plans for hand cuts and subsequent sections.
+    const bank = get(activeBankSlots);
+    const usable = bank ? [...bank].filter(slot => this.selected.has(slot)) : [...this.selected.keys()];
+    const programBank = bank ? usable.join(',') : null;
+    if (programBank !== this.programBank) {
+      this.programBank = programBank;
+      this.programDirty = true;
+      this.programSelection = '';
+    }
     if(settings!==this.lastSettings)this.programDirty=true;
     if(this.programOrder!==programOrder){this.programDirty=true;this.programSelection='';this.programOrder=programOrder;}
     if (this.programDirty) {
       this.program = programTimeline(RACK_SLOT_IDS.map(slot=>{
+        if (bank && !usable.includes(slot)) return [];
         const plan=this.plans.get(slot);
         return plan&&timingSlotEnabled(settings,slot)&&!['pgm','beat','continuous'].includes((plan.trigger as TimingTriggerConfig).source)?plan.schedule.bursts:[];
       }),programOrder,settings.trigger.seed);
       this.programDirty = false;
     }
-    const timingOwnsPgm=timingPgmFollowsTriggers(settings,[...this.selected.keys()]);
+    const timingOwnsPgm=timingPgmFollowsTriggers(settings,usable);
     if (frame.playing && get(arrangementMode)!=='play' && timingOwnsPgm && order!=='hold'
       && get(queuedPgmSource)===null) {
       let lo=0,hi=this.program.length;

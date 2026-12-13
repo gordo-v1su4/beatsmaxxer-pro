@@ -56,6 +56,7 @@ import {
   enterSection,
   barInSection,
   cutAtStep,
+  type Cut,
   cuts,
   moduleForSlotIndex
 } from '$lib/stores/arrangement';
@@ -256,6 +257,8 @@ let sequencerAbsoluteStep: number | null = null;
 /** Section the playhead was last found in, by id — an index can outlive the
  * section it named once sections can be split, merged and deleted. */
 let trackedSectionId: string | null = null;
+/** Last cut list resolved at rest. The transport generation changes on seeks. */
+let pausedReplayCuts: Cut[] | null = null;
 /** Last `manualCutRequests` value seen; a bump is the performer picking PGM. */
 let manualCutSerialSeen: number | null = null;
 /** A hand pick is queued and hasn't landed on PGM yet. */
@@ -267,6 +270,7 @@ let lastLandedPgm: string | null = null;
 
 function resetArrangementTracking() {
   trackedSectionId = null;
+  pausedReplayCuts = null;
   manualCutSerialSeen = null;
   manualCutPending = false;
   lastLandedPgm = null;
@@ -434,7 +438,7 @@ function runArrangement(frame: TimelineFrame) {
 }
 
 function applyRecordedPgmCut(frame: TimelineFrame) {
-  if (!frame.playing || !get(sequencerArmed) || get(arrangementOverridden) || get(arrangement).length === 0) return;
+  if (!get(sequencerArmed) || get(arrangementOverridden) || get(arrangement).length === 0) return;
   // A new hand request overrides replay before it can recall another source.
   if (manualCutSerialSeen !== null && get(manualCutRequests) !== manualCutSerialSeen) return;
   const current = activeTakeCutAt(get(cuts), frame.positionSeconds,
@@ -631,8 +635,14 @@ function timeSamplerActionKeyForPgm(source: unknown) {
 function configureTimeSampler(frame: TimelineFrame) {
   // Replay must choose its incoming source before the order-0 sampler advance.
   // Recording still writes cuts at its existing post-schedule stage.
-  if (get(playbackWorkspace) === 'perform' && get(arrangementMode) === 'play') {
-    if (frame.playing) runArrangement(frame);
+  const replay = get(playbackWorkspace) === 'perform' && get(arrangementMode) === 'play';
+  // Preview the bank and its cut when armed, edited or sought while paused.
+  // Avoid rescanning the entire take on every idle animation frame.
+  const pausedCuts = replay && !frame.playing && !get(arrangementOverridden) ? get(cuts) : null;
+  const preview = pausedCuts && (pausedCuts !== pausedReplayCuts || frame.generation !== sequencerGeneration);
+  pausedReplayCuts = pausedCuts;
+  if (replay && (frame.playing || preview)) {
+    runArrangement(frame);
     applyRecordedPgmCut(frame);
   }
   const params = get(moduleParams);

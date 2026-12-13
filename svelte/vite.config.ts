@@ -102,7 +102,9 @@ export default defineConfig(({ mode, command }) => {
 			 */
 			allowedHosts: ['.ts.net'],
 			fs: {
-				allow: ['..']
+				allow: ['..'],
+				// Keep local recordings and the source media outside Vite's static file URLs.
+				deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/.artifacts/**']
 			}
 		},
 		resolve: {

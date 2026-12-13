@@ -4,7 +4,7 @@
 
   let { arrangementView }: { arrangementView?: TimelineViewport } = $props();
   let focusEdit = $state(false);
-  import { autoEditOpen, draft, override, score } from '$lib/studio/session';
+  import { autoEditOpen, score, toggleAutoEdit } from '$lib/studio/session';
   import { slotIndexForId } from '$lib/modules/rackSlots';
   import { slotPreparation, scenePreparation, retrySlotPreparation } from '$lib/runtime/timing/preparation';
   import { setupMusicalTiming, setupMusicalTimingMix, setupPatternFollowingTiming } from '$lib/runtime/timing/musicalSetup';
@@ -132,9 +132,9 @@
   <header>
     <button class="timing-collapse" onclick={()=>timingEditorCollapsed.update(v=>!v)} aria-expanded={!$timingEditorCollapsed} aria-label="Toggle timing editor">{$timingEditorCollapsed?'▸':'▾'} TIMING</button>
     <button aria-label="GPU interpolation for all Speedramp decks" aria-pressed={$timingSettings.gpuInterpolation!==false} title="Prepare every required Speedramp clip to at least 96 FPS before Play. Failures block playback until retried. Off explicitly selects original clips." onclick={()=>timingSettings.update(s=>({...s,gpuInterpolation:s.gpuInterpolation===false}))}>INTERPOLATION {$timingSettings.gpuInterpolation===false?'OFF · REALTIME':'ON · REQUIRED'}</button>
-    <button aria-pressed={$autoEditOpen} aria-label="Auto Edit" title="Show song cuts and transitions. Turn off to edit individual deck timing." onclick={()=>{
-      autoEditOpen.set(!$autoEditOpen);timingEditorCollapsed.set(false);draft.set(null);override.set(null);
-    }}>AUTO EDIT</button>
+    <button aria-pressed={$autoEditOpen} aria-label="Auto Edit" disabled={$transportDisplay.playing}
+      title={$transportDisplay.playing?'Stop playback to switch Auto Edit.':'Show song cuts and transitions. Turn off to edit individual deck timing.'}
+      onclick={()=>{if(toggleAutoEdit($transportDisplay.playing))timingEditorCollapsed.set(false);}}>AUTO EDIT</button>
     {#if $autoEditOpen && $score && !arrangementView && !$timingEditorCollapsed}
       <button type="button" aria-pressed={focusEdit} onclick={() => focusEdit = !focusEdit}
         title="Keep the program monitor and timeline together. Toggle again to restore the full source cards.">FOCUS EDIT</button>

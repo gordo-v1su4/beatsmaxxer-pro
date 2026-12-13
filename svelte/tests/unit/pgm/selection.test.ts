@@ -17,6 +17,7 @@ vi.mock('$lib/stores/transportDisplay', async () => {
 import { pgmDirector } from '$lib/runtime/pgm/PgmDirector';
 import { autoRandom, cutImmediate, linearOrder, pgmSource, queuedPgmSource, selectPgmSource, setClipOrder, feel } from '$lib/stores/pgm';
 import { rackTop, rackBottom, videoLayers } from '$lib/stores/rack';
+import { activeSectionIndex, arrangement } from '$lib/stores/arrangement';
 import { viewMode } from '$lib/stores/rackUi';
 import { railRandomActive, redoTiming, resetTimingHistory, selectedTimingSlot, setTimingOrder, timingStatus, timingSettings, toggleRailRandom, undoTiming } from '$lib/stores/timing';
 import { transportDisplay } from '$lib/stores/transportDisplay';
@@ -98,6 +99,45 @@ test('Perform RAND replaces LINEAR and switches back to HOLD without editing Tim
     expect(get(timingSettings)).toBe(previous);
   } finally {
     setClipOrder('hold');
+  }
+});
+
+test('assigned banks restrict automatic picks while queued hand cuts stay available', () => {
+  const original = get(arrangement), layers = get(videoLayers), index = get(activeSectionIndex);
+  const intro = { name: 'take.mp4', url: '/intro.mp4' };
+  const verse = { name: 'take.mp4', url: '/verse.mp4' };
+  try {
+    viewMode.set('perform');
+    videoLayers.set({ 'top-0': intro, 'top-3': verse });
+    arrangement.set([
+      { ...original[0], id: 'intro', clipGroupId: 'A', scene: { slots: { 'top-0': intro } } },
+      { ...original[0], id: 'verse', clipGroupId: 'B', scene: { slots: { 'top-3': verse } } },
+      { ...original[0], id: 'empty', clipGroupId: 'C', scene: { slots: {} } },
+      { ...original[0], id: 'free' }
+    ]);
+    const schedule = () => mocks.schedule.mock.lastCall![0];
+    activeSectionIndex.set(0);
+    expect(schedule().sources).toEqual(['transition']);
+    transportDisplay.update(s => ({ ...s, playing: true }));
+    selectRackSource('timesampler');
+    expect(schedule()).toMatchObject({ sources: ['transition'], queued: 'timesampler' });
+    activeSectionIndex.set(1);
+    expect(schedule().sources).toEqual(['timesampler']);
+    activeSectionIndex.set(0);
+    expect(schedule().sources).toEqual(['transition']);
+    // A failed recall leaves a different file, even with the same clip name.
+    videoLayers.update(s => ({ ...s, 'top-0': verse }));
+    expect(schedule().sources).toEqual([]);
+    expect(get(pgmSource)).toBe('transition');
+    activeSectionIndex.set(2);
+    expect(schedule()).toMatchObject({ sources: [], queued: 'timesampler' });
+    activeSectionIndex.set(3);
+    expect(schedule().sources).toEqual(['transition', 'timesampler']);
+  } finally {
+    queuedPgmSource.set(null);
+    videoLayers.set(layers);
+    arrangement.set(original);
+    activeSectionIndex.set(index);
   }
 });
 

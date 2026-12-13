@@ -34,7 +34,7 @@
   import { fetchDemoCatalog, loadCompleteDemo, workflowLoadStatus } from '$lib/runtime/demoWorkflow';
   import { downloadWorkflow, loadWorkflowFile } from '$lib/runtime/workflowFile';
   import { cuts } from '$lib/stores/arrangement';
-  import { arrangementMode } from '$lib/arrangement/transportMode';
+  import { arrangementMode, arrangementOverridden, backToArrangement, setArrangementMode } from '$lib/arrangement/transportMode';
   import {
     arrangementStatusBadge,
     rhythmStatusBadge,
@@ -630,8 +630,16 @@
         type="button"
         class="rec-badge"
         onclick={() => viewMode.set('arrange')}
-        title="Recording into the arrangement — cuts you make anywhere are written to its lanes. Click to watch."
+        title="Recording cuts into the arrangement. Leaving Arrange ends this take."
       >● REC</button>
+    {:else if $arrangementMode === 'play' && $viewMode === 'perform'}
+      {#if $arrangementOverridden}
+        <button type="button" class="transport-btn resume-edit" onclick={backToArrangement}
+          title="End the manual override and follow the arrangement again">RESUME CUTS</button>
+      {:else}
+        <button type="button" class="transport-btn armed" onclick={() => setArrangementMode('live', td.time)}
+          title="Arrangement cuts are armed. Click to return to live control.">ARMED</button>
+      {/if}
     {/if}
     <div class="workspace-tabs" role="group" aria-label="Workspace">
       {#each workspaces as { mode, icon: Icon, hint } (mode)}
@@ -1547,7 +1555,7 @@
   .rec-badge {
     height: 22px;
     padding: 0 8px;
-    border: 1px solid #ef444466;
+    border: 0;
     border-radius: var(--control-radius);
     background: #2a0e0e;
     color: #f87171;
@@ -1665,6 +1673,7 @@
   .program-source button:disabled { cursor: not-allowed; }
   .program-source button:disabled :global(svg) { opacity: .35; }
   .program-source button:hover:not(:disabled) { filter: brightness(1.18); }
+  .armed { background: #1e4036; border-color: transparent; color: #8ee0bc; }
   .resume-edit { color: #f3c27e; border-color: transparent; }
   .clip-order select {
     height: var(--top-control-height);

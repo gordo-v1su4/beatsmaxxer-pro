@@ -7,6 +7,11 @@ import { analysisBeatGrid } from '$lib/stores/triggerLane';
 
 // Monitor the open insert. Keep level/knob changes out of waveform redraws.
 export const expandedOutput=writable(-1);
+// Timing and Perform mount separate copies of the same rack UI. Preserve
+// the monitored insert on a view change and release it when it disappears.
+outputRack.subscribe(({inserts}) => {
+  expandedOutput.update(index => index < inserts.length ? index : -1);
+});
 const route=derived([expandedOutput,outputRack,outputMusic],([index,rack,music])=>{
   const fx=rack.inserts[index];
   return fx?driveLane(music,fx):'';

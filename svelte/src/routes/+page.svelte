@@ -1,6 +1,6 @@
 <script lang="ts">
   import { requireHostedAccess, serviceUnlockRequested } from '$lib/access/accessGate';
-  import { resetEdit } from '$lib/studio/session';
+  import { changeRackClips } from '$lib/studio/session';
   import { intervalBeats, setClipOrder, linearOrder, autoRandom } from '$lib/stores/pgm';
   import { timingSettings } from '$lib/stores/timing';
   import { pgmMidiNotes } from '$lib/stores/midiChannels';
@@ -59,7 +59,7 @@
   import { setModuleTriggerSource } from '$lib/stores/midiTrigger';
   import { arrangementLoopRegion, loadDemoArrangement } from '$lib/stores/arrangement';
   import { sequencerArmed } from '$lib/stores/sequencer';
-  import { loadRackClipsFromFiles } from '$lib/media/loadRackClips';
+  import { loadRackClipsFromFiles, rackClipTargets } from '$lib/media/loadRackClips';
   import { addClipsToLibrary, type LibraryClip } from '$lib/stores/clipLibrary';
   import { initVideoSourcePort } from '$lib/platform/videoSource';
   import LoadingSplash from '$lib/components/LoadingSplash.svelte';
@@ -277,11 +277,11 @@
 
   async function setSlotVideo(slotId: string, file: File) {
     if (!await requireHostedAccess()) return;
-    await loadRackClipsFromFiles([file], slotId);
+    await fillRack([file], slotId);
   }
 
   async function clearSlotVideo(slotId: string) {
-    await mediaRuntime.removeModuleClip(slotId);
+    await changeRackClips([slotId], () => mediaRuntime.removeModuleClip(slotId));
   }
 
   async function setModuleMidi(id: string, file: File) {
@@ -320,36 +320,39 @@
     if(videos.length)await loadClips(videos);
   }
   async function fillRack(files:File[],startId?:string) {
+    const clips=files.filter(isVideoFile);
+    if(!clips.length)return false;
     const fresh=!loadedClipCount&&!$autoRandom&&!$linearOrder&&$viewMode==='perform';
-    const result=await loadRackClipsFromFiles(files,startId);
-    if(!result.loaded)return;
-    resetEdit();
+    const targets=rackClipTargets(clips,startId).filter((slot,i)=>$videoLayers[slot]?.file!==clips[i]);
+    const result=await changeRackClips(targets,()=>loadRackClipsFromFiles(clips,startId));
+    if(!result)return false;
     if(fresh&&result.loaded>1){
       // On the first multi-file drop use the resident Perform path. Never
       // override a saved sequence or the artist's chosen cut order on swaps.
       if(!$pgmMidiNotes?.length)timingSettings.update(s=>({...s,performCutSource:'beat'}));
       intervalBeats.set(4);setClipOrder('random');
     }
+    return true;
   }
   async function loadClips(files: File[]) {
     if (!await requireHostedAccess()) return;
     // The picker fills the rack as it always has; the bank keeps the same files
     // so a clip can be re-assigned later without reopening the picker.
-    await fillRack(files);
-    void addClipsToLibrary(files);
+    if(await fillRack(files))void addClipsToLibrary(files);
   }
 
   /** Drop from the clip bank — swaps that slot's media, leaving its effect alone. */
   async function assignLibraryClip(clip: LibraryClip, row: 'top' | 'bottom', slotIndex: number) {
     const slotId = `${row}-${slotIndex}`;
-    if (clip.source.kind === 'file') await loadRackClipsFromFiles([clip.source.file], slotId);
-    else await mediaRuntime.registerModuleClip(slotId, clip.name, clip.source.url);
+    const source = clip.source;
+    if (source.kind === 'file') await fillRack([source.file], slotId);
+    else if ($videoLayers[slotId]?.url !== source.url)
+      await changeRackClips([slotId], () => mediaRuntime.registerModuleClip(slotId, clip.name, source.url));
   }
 
   async function loadClipsFromModule(startId: string, files: File[]) {
     if (!await requireHostedAccess()) return;
-    await fillRack(files,startId);
-    if(files.length>1)void addClipsToLibrary(files);
+    if(await fillRack(files,startId)&&files.length>1)void addClipsToLibrary(files);
   }
 </script>
 

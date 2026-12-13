@@ -4,7 +4,7 @@ import {outputRack} from '$lib/modules/outputRack';
 import {drivenInserts,shotPulse} from '$lib/modules/musicDrive';
 import {liveMusic} from '$lib/stores/outputMusic';
 import {score,fxBypass,editing} from '$lib/studio/session';
-import {sample} from '$lib/studio/score';
+import {sample, usesHistory} from '$lib/studio/score';
 import {RACK_SLOT_IDS} from '$lib/modules/rackSlots';
 import {videoLayers} from '$lib/stores/rack';
 import {BeatGrid,audioTimeline,type TimelineFrame} from '$lib/transport';
@@ -46,7 +46,7 @@ export async function prepareNativeTimingTake(start:number,end:number,bpm:number
       return {...source(scene.a.slot,scene.seconds),stages:drivenInserts(rack,scene.main.slot,music,clock,time),
         composition:{scene,
         second:scene.b?source(scene.b.slot,scene.second):undefined,
-        history:['Motion echo','Time panels'].includes(scene.main.look)?source(scene.a.slot,scene.history):undefined}};
+        history:usesHistory(scene.main.look)?source(scene.a.slot,scene.history):undefined}};
     },signal,size);
     try{await video.prepare();return {video,release:()=>video.dispose()};}
     catch(error){video.dispose();throw error;}

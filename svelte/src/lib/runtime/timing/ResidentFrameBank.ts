@@ -2,6 +2,10 @@ import { ALL_FORMATS, BlobSource, Input, UrlSource, VideoSampleSink } from 'medi
 import { RACK_SLOT_COUNT } from '$lib/modules/rackSlots';
 import { getVideoFrameScaler } from '$lib/rendering/webgpu/VideoFrameScaler';
 
+// Each slot can sample this clip at a different time. Motion echo and
+// Time panels also sample an earlier frame on the same draw.
+const BANK_OUTPUTS = RACK_SLOT_COUNT + 1;
+
 // Error scopes belong to the device, so all resident loaders share one queue.
 const residentUploads = new WeakMap<GPUDevice, Promise<void>>();
 
@@ -159,19 +163,19 @@ export class ResidentFrameBank {
       if (Math.max(width, height) > this.device.limits.maxTextureDimension2D) throw new Error('Video dimensions exceed the GPU texture limit');
       const size=residentDimensions(width,height,maxHeight);
       const frameBytes=size.width*size.height*4;
-      this.budget.check(frameBytes*(packets.packetCount+RACK_SLOT_COUNT));
-      let allocatedFrames=RACK_SLOT_COUNT;
+      this.budget.check(frameBytes*(packets.packetCount+BANK_OUTPUTS));
+      let allocatedFrames=BANK_OUTPUTS;
       for(let remaining=packets.packetCount;remaining>0;){
         const layout=atlasLayout(size.width,size.height,remaining,this.device.limits.maxTextureDimension2D);
         allocatedFrames+=layout.capacity;remaining-=layout.capacity;
       }
-      // Include an output surface for every independent rack slot.
+      // Reserve all sample surfaces before any allocation, including history.
       this.budget.check(frameBytes*allocatedFrames);
       this.width = size.width; this.height = size.height; this.fps = packets.averagePacketRate;
       const scaler=size.width!==width||size.height!==height?await getVideoFrameScaler(this.device):null;
       if(this.stopped)throw new Error('Frame-bank loading cancelled');
       progress({ frames: 0, total: packets.packetCount, bytes: 0 });
-      for(let i=0;i<RACK_SLOT_COUNT;i++){
+      for(let i=0;i<BANK_OUTPUTS;i++){
         this.budget.claim(frameBytes);this.bytes+=frameBytes;
         const output=this.device.createTexture({size:[size.width,size.height],format:'rgba8unorm',usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_DST});
         this.textures.push(output);this.outputs.push({texture:output,view:output.createView(),frameIndex:-1});
@@ -250,7 +254,7 @@ export class ResidentFrameBank {
     let output=this.consumers.get(consumer);
     if(!output){
       output=this.outputs[this.consumers.size];
-      if(!output)throw new Error(`Frame bank supports ${RACK_SLOT_COUNT} independent rack slots.`);
+      if(!output)throw new Error(`Frame bank supports ${RACK_SLOT_COUNT} independent rack slots and one history sample.`);
       this.consumers.set(consumer,output);
     }
     const target=output;

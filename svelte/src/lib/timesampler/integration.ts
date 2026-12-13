@@ -486,8 +486,8 @@ export class LiveScheduleRuntime<T = string> {
     if (input.queued !== null) {
       return { source: input.queued, boundaryBeat: this.pgmNextBoundary };
     }
-    if (input.linear && !input.autoRandom && input.sources.length > 1) {
-      return { source: input.sources[(input.sources.indexOf(input.active)+1)%input.sources.length], boundaryBeat: this.pgmNextBoundary };
+    if (input.linear && !input.autoRandom) {
+      return { source: this.nextLinearSource(input.sources, input.active), boundaryBeat: this.pgmNextBoundary };
     }
     if (!input.autoRandom) {
       return { source: null, boundaryBeat: this.pgmNextBoundary };
@@ -503,10 +503,14 @@ export class LiveScheduleRuntime<T = string> {
     };
   }
 
+  private nextLinearSource(sources: readonly T[], active: T): T | null {
+    // A hand cut or a bank change can leave the current source outside the list.
+    if (!sources.length || (sources.length === 1 && sources[0] === active)) return null;
+    return sources[(sources.indexOf(active) + 1) % sources.length];
+  }
+
   private nextAutoPgmSource(input: PgmScheduleInput<T>, active: T): T | null {
-    if (input.linear && !input.autoRandom && input.sources.length > 1) {
-      return input.sources[(input.sources.indexOf(active) + 1) % input.sources.length];
-    }
+    if (input.linear && !input.autoRandom) return this.nextLinearSource(input.sources, active);
     if (!input.autoRandom) return null;
     const candidates = this.randomCandidates(input, active);
     if (candidates.length === 0) return null;

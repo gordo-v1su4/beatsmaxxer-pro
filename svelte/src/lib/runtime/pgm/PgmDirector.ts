@@ -28,6 +28,7 @@ import {compilePerformCutCues,performMidiSignal,performCutStatus} from './Perfor
 import {timingInput,resolveTimingSignal} from '$lib/stores/timingSignals';
 import {analysisOnsets} from '$lib/stores/triggerLane';
 import { arrangementMode } from '$lib/arrangement/transportMode';
+import { activeBankSlots } from '$lib/arrangement/clipEligibility';
 import { arrangement, autoClips } from '$lib/stores/arrangement';
 import { performEffectCompletion } from '../effectCompletion';
 
@@ -69,6 +70,7 @@ class PgmDirector {
       timingStatus.subscribe(sync),
       timingSettings.subscribe(sync),
       arrangementMode.subscribe(sync),
+      activeBankSlots.subscribe(sync),
       pgmMidiNotes.subscribe(sync),
       arrangement.subscribe(sync),
       autoClips.subscribe(sync),
@@ -105,7 +107,9 @@ class PgmDirector {
 
   private syncSchedule() {
     this.normalizeSelection();
-    const sources = this.playableSources();
+    const playable = this.playableSources();
+    const bank = get(activeBankSlots);
+    const sources = bank ? playable.filter(id => bank.has(currentRackSlotForModule(id) ?? '')) : playable;
     const active = get(pgmSource);
     const queued = get(queuedPgmSource);
     const timingOwnsPgm = get(playbackWorkspace) === 'timing'
@@ -146,7 +150,7 @@ class PgmDirector {
       },
       liveFft: canAdvance && get(playbackWorkspace)==='perform' && source==='live-fft'
         ? {threshold:settings.performLiveFftThreshold??.7,everyTriggers:settings.performCutEveryTriggers??1}:undefined,
-      queued: queued && sources.includes(queued) ? queued : null,
+      queued: queued && playable.includes(queued) ? queued : null,
       autoRandom: canAdvance && get(autoRandom),
       linear: canAdvance && get(linearOrder),
       midiNotes: canAdvance && get(playbackWorkspace) === 'perform' ? this.accentCues : undefined,

@@ -1,5 +1,8 @@
 import { writable, get } from 'svelte/store';
 import { sample, travel, type Edit, type Cue } from './score';
+import { cancelClipInspection } from './detect';
+import { RACK_SLOT_IDS } from '$lib/modules/rackSlots';
+import { videoLayers } from '$lib/stores/rack';
 
 import { playbackWorkspace } from '$lib/stores/rackUi';
 export const autoEditOpen=writable(false);
@@ -25,6 +28,13 @@ let enabled=false, inTiming=false;
 autoEditOpen.subscribe(open=>{enabled=open;if(!open)override.set(null);invalidate();});
 playbackWorkspace.subscribe(workspace=>{inTiming=workspace==='timing';invalidate();});
 export function editing(){return active!==null&&enabled&&inTiming;}
+export function toggleAutoEdit(playing:boolean){
+  if(playing)return false;
+  autoEditOpen.update(open=>!open);
+  draft.set(null);
+  override.set(null);
+  return true;
+}
 let audition:Edit|null=null;
 draft.subscribe(x=>{audition=x;invalidate();});
 export function renderAt(t:number){
@@ -42,11 +52,36 @@ export function auditionSlot(slot:number,at:number,cue?:Cue) {
   override.set({...source,slot,at,offset,ramps:undefined,transition:'Cut',motion:'Normal',look:'Clean'});
 }
 export function resetEdit(edit:Edit|null=null){
+  cancelClipInspection();
   liveRackReturn.set(null);
   history.length=0;canUndo.set(false);override.set(null);draft.set(null);fxBypass.set(false);
   focusedCue.set(0);selectedSlot.set(edit?.cues[0]?.slot??0);score.set(edit);
   autoEditOpen.set(!!edit);
 }
+
+/** Ask before a rack change can invalidate shot trims. A canceled or failed
+ * registration must leave the current edit and its undo history intact. */
+export async function changeRackClips<T>(targets: readonly string[], apply: () => Promise<T>,
+  confirmChange = (message: string) => window.confirm(message)) {
+  const edit = active, preview = audition;
+  const affected = targets.filter(slot => [edit, preview].some(project =>
+    project?.shots.some(shot => RACK_SLOT_IDS[shot.slot] === slot)));
+  if (affected.length && !confirmChange(
+    'Changing these clips will clear the current Auto Edit, its draft and undo history. Continue?'
+  )) return;
+  const source = (slot: string) => {
+    const layer = get(videoLayers)[slot];
+    return layer?.file ?? layer?.url;
+  };
+  const before = affected.map(source);
+  cancelClipInspection();
+  try {
+    return await apply();
+  } finally {
+    if (active === edit && audition === preview && affected.some((slot, i) => source(slot) !== before[i])) resetEdit();
+  }
+}
+
 export function commitEdit(edit:Edit){
   if(active)history.push(active);
   if(history.length>48)history.shift();

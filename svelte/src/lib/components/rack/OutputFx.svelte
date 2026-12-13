@@ -13,16 +13,14 @@
   import { outputMusic } from '$lib/stores/outputMusic';
   import { transportDisplay } from '$lib/stores/transportDisplay';
   import { audioTimeline } from '$lib/transport';
-  import { expandedOutput } from '$lib/studio/triggerStrip';
-  import { onDestroy } from 'svelte';
+  import { expandedOutput as open } from '$lib/studio/triggerStrip';
 
-  let open=$state(-1);
   const items=$derived($outputRack.inserts);
   const areas: [EffectArea,string][]=[
     ['all','Full frame'],['person','Person only'],['background','Background only'],
     ['near','Depth · near'],['far','Depth · far']
   ];
-  const jobs=$derived(open>=0&&items[open]?jobsFor(items[open],$mapSources):[]);
+  const jobs=$derived($open>=0&&items[$open]?jobsFor(items[$open],$mapSources):[]);
   const needed=$derived(jobs.filter(job=>$pendingMaps.some(p=>p.file===job.file&&p.kind===job.kind)||!hasMap(job.file,job.kind)));
   const status=$derived($mapProgress.applies&&jobs.some($mapProgress.applies)?$mapProgress:null);
   $effect(()=>{
@@ -30,9 +28,6 @@
       restoreMaps($pendingMaps);
     }
   });
-  $effect(()=>{ expandedOutput.set(open); });
-  $effect(()=>{ if(open>=items.length)open=-1; });
-  onDestroy(()=>expandedOutput.set(-1));
   const recipe=$derived(chainName($outputRack));
   const other=$derived($alternateChain && (chainName($alternateChain)?.name??($alternateChain.inserts.length?'Custom chain':'No effects')));
   const shapes=[
@@ -53,7 +48,7 @@
     const pack=insertPack(input.value);
     input.value='';
     if(!pack.length||items.length+pack.length>MAX_INSERTS)return;
-    open=items.length;
+    $open=items.length;
     editOutput({bypass:false,inserts:[...items,...pack]});
   }
   function update(index:number,patch:Partial<Insert>){
@@ -62,8 +57,8 @@
   function move(index:number,step:number){
     const next=items.slice();
     const [fx]=next.splice(index,1);
-    open=index+step;
-    next.splice(open,0,fx);commit(next);
+    $open=index+step;
+    next.splice($open,0,fx);commit(next);
   }
 </script>
 
@@ -72,7 +67,7 @@
     <strong title="After cuts, speed and transitions">OUTPUT FX</strong>
     {#if other}
       <button class="compare" aria-label="Swap output chain" title={'Compare with '+other+' · press again to return'}
-        onclick={()=>{open=-1;swapChain()}}>A/B</button>
+        onclick={()=>{$open=-1;swapChain()}}>A/B</button>
     {/if}
     {#if items.length}
       <button aria-label="Bypass output chain" aria-pressed={$outputRack.bypass} title="Compare without output effects"
@@ -81,7 +76,7 @@
   </div>
   <select class="recipe" aria-label="Output chain preset" value={recipe?.id??''}
     title={recipe?.hint??'Load three effects together · A/B recalls the previous chain'}
-    onchange={e=>{auditionChain(e.currentTarget.value);open=-1;}}>
+    onchange={e=>{auditionChain(e.currentTarget.value);$open=-1;}}>
     <option value="" disabled>{items.length?'CUSTOM CHAIN':'CHAIN PRESET'}</option>
     {#each outputChains as chain (chain.id)}
       <option value={chain.id} title={chain.hint}>{chain.name}</option>
@@ -103,7 +98,7 @@
     <div class="insert" class:off={!fx.enabled||$outputRack.bypass} style:--fx={look.color}>
       <div class="line">
         <button class="power" title="Bypass {look.name}" aria-label="Enable {look.name} {i+1}" aria-pressed={fx.enabled} onclick={()=>update(i,{enabled:!fx.enabled})}>{i+1}</button>
-        <button class="name" title={look.hint} aria-expanded={open===i} onclick={()=>open=open===i?-1:i}>{look.name} {open===i?'▴':'▾'}</button>
+        <button class="name" title={look.hint} aria-expanded={$open===i} onclick={()=>$open=$open===i?-1:i}>{look.name} {$open===i?'▴':'▾'}</button>
       </div>
       <div class="lane" class:missing={selected==='Missing'} title={selected+(inScope?'':' · waiting for S'+fx.slot)}>
         <span>{selected.replace('Stem · ','').replace('MIDI · ','MIDI ')}</span>
@@ -112,7 +107,7 @@
       <div class="signal" title={selected+' · '+Math.round(level*100)+'%'} aria-hidden="true">
         <i style:transform={'scaleX('+level+')'}></i>
       </div>
-      {#if open===i}
+      {#if $open===i}
         <select aria-label="{look.name} preset" value={fx.preset} onchange={e=>update(i,{...fromPreset(fx.id,+e.currentTarget.value),slot:fx.slot,enabled:fx.enabled,drive:fx.drive??'auto',shape:fx.shape,beat:fx.beat,area:fx.area})}>
           {#each look.presets as preset,n (preset[0])}<option value={n}>{preset[0]}</option>{/each}
         </select>
@@ -175,7 +170,7 @@
         <div class="line">
           <button aria-label="Move {look.name} up" disabled={!i} onclick={()=>move(i,-1)}>▲</button>
           <button aria-label="Move {look.name} down" disabled={i===items.length-1} onclick={()=>move(i,1)}>▼</button>
-          <button aria-label="Remove {look.name}" onclick={()=>{commit(items.filter((_,j)=>i!==j));open=-1;}}>REMOVE</button>
+          <button aria-label="Remove {look.name}" onclick={()=>{commit(items.filter((_,j)=>i!==j));$open=-1;}}>REMOVE</button>
         </div>
       {/if}
     </div>

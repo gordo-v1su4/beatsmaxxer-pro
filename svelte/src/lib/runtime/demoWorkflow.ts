@@ -107,7 +107,9 @@ export async function loadCompleteDemo(workspace: 'perform' | 'timing' = 'perfor
     const timing = parseTimingSettings(null);
     // The original two-bank demo and the twelve-shot set use different cache sizes.
     timing.preloadHeight = workspace === 'perform' ? 720 : 270;
-    timing.budgetGiB = workspace === 'perform' ? 12 : 8; timing.outputFps = 24;
+    // All ten 720p originals plus atlas padding and sampling surfaces need
+    // just over 12 GiB. The cap is an allocation ceiling, not a reservation.
+    timing.budgetGiB = workspace === 'perform' ? 16 : 8; timing.outputFps = 24;
     timing.trigger = { ...timing.trigger, source: 'midi', channel: 'all', threshold: 0, density: 65, rampChance: 40, repeatStyle: 'energy', gapSeconds: .18, seed: 42 };
     if(pulse)Object.assign(timing,patternSettings(timing,livePatterns[0]));
     timingSettings.set(timing);

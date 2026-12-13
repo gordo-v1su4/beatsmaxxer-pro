@@ -7,13 +7,21 @@ export const looks = ['Clean','Optical bloom','Anamorphic','Motion echo','Time p
 export type Transition = typeof transitions[number];
 export type Motion = typeof motions[number];
 export type Look = typeof looks[number];
+export function usesHistory(look: Look) {
+  return look === 'Motion echo' || look === 'Time panels';
+}
 export type Shot = { slot:number; name:string; scene:string; duration:number; color:string; motion:number; start:number };
 export type Cue = {
   at:number; slot:number; section:number; motion:Motion; look:Look; mix:number; size:number; amount:number;
   transition:Transition; beats:number; locked:boolean; reason:string; offset:number; ramps?:number[];
 };
 export type Part = {name:string; start:number; end:number; scene:string; locked:boolean; strong:boolean};
-export type Edit = {version:1; controls?:{density:number;motion:number;fx:number}; title:string; seed:number; beat:number; shots:Shot[]; parts:Part[]; cues:Cue[]; demo:boolean};
+export type EditBank = {id:string; name:string; slots:number[]};
+export type Edit = {version:1; controls?:{density:number;motion:number;fx:number}; title:string; seed:number; beat:number; shots:Shot[]; banks?:EditBank[]; parts:Part[]; cues:Cue[]; demo:boolean};
+
+export function editScenes(edit: Edit): string[] {
+  return [...new Set([...(edit.banks ?? []).map(bank => bank.name), ...edit.shots.map(shot => shot.scene)])];
+}
 export const directions = [
   {name:'Redline', note:'Held verses, hard chorus hits', motion:'Dive', look:'Anamorphic', transition:'Intercut', bars:2},
   {name:'After Hours',note:'Wide holds, soft highlights',motion:'Glide',look:'Optical bloom',transition:'Cut',bars:3},
@@ -48,7 +56,7 @@ export function nearest(grid:readonly number[], t:number, tolerance=Infinity){
   for(const b of grid)if(Math.abs(b-t)<distance){best=b;distance=Math.abs(b-t);}
   return best;
 }
-export function makeParts(input:readonly {name:string;kind?:string;bars:number;timeStartS?:number;timeEndS?:number}[],
+export function makeParts(input:readonly {name:string;kind?:string;bars:number;timeStartS?:number;timeEndS?:number;assignedScene?:string}[],
   duration:number, beat:number, grid:readonly number[], shots:Shot[],demo:boolean):Part[]{
   const scenes=[...new Set(shots.map(s=>s.scene))];
   const parts:Part[]=[];
@@ -63,7 +71,7 @@ export function makeParts(input:readonly {name:string;kind?:string;bars:number;t
     // wardrobe is still a black-outfit shot. Follow sections rather than color.
     const index=demo?(start<69.5?4:start<102.2?0:start<133?1:start<150.2?2:3)
       :Math.min(scenes.length-1,Math.floor(parts.length*scenes.length/Math.max(scenes.length,input.length)));
-    parts.push({name:p.name,start,end,strong,scene:scenes[index]??scenes[0],locked:false});
+    parts.push({name:p.name,start,end,strong,scene:p.assignedScene??scenes[index]??scenes[0],locked:false});
     start=end;
   }
   if(!parts.length)parts.push({name:'Song',start:0,end:duration,scene:scenes[0],strong:false,locked:false});
@@ -84,7 +92,8 @@ export function compose(edit:Edit, options:Options, only?:number):Edit{
   edit.parts.forEach((part,section)=>{
     const before=edit.cues.filter(c=>c.section===section);
     if((part.locked||only!==undefined&&only!==section)&&before.length){cues.push(...before);return;}
-    const pool=edit.shots.filter(s=>s.scene===part.scene);
+    const bank = edit.banks?.find(b => b.name === part.scene);
+    const pool = edit.shots.filter(s => bank ? bank.slots.includes(s.slot) : s.scene === part.scene);
     if(!pool.length){cues.push(...before);return;}
     const interval=Math.max(1,Math.round((part.strong?2:4)*d.bars*50/Math.max(10,options.density)));
     const locked=before.filter(c=>c.locked);
@@ -341,6 +350,10 @@ export function validateEdit(x:Edit):Edit{
     ||typeof x.demo!=='boolean'||!Array.isArray(x.shots)||!x.shots.length||x.shots.length>12
     ||new Set(x.shots.map(s=>s.slot)).size!==x.shots.length
     ||x.shots.some(s=>!Number.isInteger(s.slot)||!valid(s.slot,11)||!valid(s.motion,1)||!valid(s.duration)||!s.duration||!valid(s.start)||!text(s.scene)||!text(s.name)||!/^#[a-f0-9]{6}$/i.test(s.color))
+    ||(x.banks!==undefined&&(!Array.isArray(x.banks)||x.banks.length>512
+      ||x.banks.some(b=>!b||!text(b.id)||!text(b.name)||!Array.isArray(b.slots)||!b.slots.length||b.slots.length>12
+        ||b.slots.some(slot=>!x.shots.some(s=>s.slot===slot))||x.shots.some(s=>s.scene===b.name))
+      ||new Set(x.banks.map(b=>b.name)).size!==x.banks.length))
     ||!Array.isArray(x.parts)||!x.parts.length||x.parts.length>512||x.parts.some(p=>!text(p.name)||!text(p.scene)||typeof p.locked!=='boolean'||typeof p.strong!=='boolean'||!valid(p.start)||!valid(p.end)||p.end<=p.start)
     ||!Array.isArray(x.cues)||!x.cues.length||x.cues.length>8192
     ||x.cues.some((c,i)=>typeof c.locked!=='boolean'||!valid(c.at)||(i&&x.cues[i-1].at>=c.at)||!Number.isInteger(c.section)||!x.parts[c.section]||!x.shots.some(s=>s.slot===c.slot)

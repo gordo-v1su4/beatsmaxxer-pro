@@ -6,14 +6,14 @@
   import { analysisBeatGrid } from '$lib/stores/triggerLane';
   import { viewMode } from '$lib/stores/rackUi';
   import { videoLayers } from '$lib/stores/rack';
-  import { arrangementLoopRegion } from '$lib/stores/arrangement';
   import { RACK_SLOT_IDS } from '$lib/modules/rackSlots';
+  import { arrangementLoopRegion } from '$lib/stores/arrangement';
   import { timingPreparationBlocked } from '$lib/runtime/timing/readiness';
   import { startArrangementExport, exportState, cancelArrangementExport } from '$lib/export/arrangementExport';
-  import { compose,directions,looks,motions,transitions,presets,travel,nearest,type Cue,type Edit,type Transition,type Shot } from './score';
+  import { compose,directions,editScenes,looks,motions,transitions,presets,travel,nearest,type Cue,type Edit,type Transition } from './score';
   import { focusedCue,auditionSlot,override,selectedSlot,score,draft,canUndo,undoEdit,commitEdit,patchCue,fxBypass } from './session';
   import { createEdit,options,prepareTiming,publishCuts } from './build';
-  import { inspectClip } from './detect';
+  import { inspectClips } from './detect';
   import Timeline from './Timeline.svelte';
   import type { TimelineViewport } from '$lib/arrangement/timelineScale';
 
@@ -48,9 +48,8 @@
   const danceIndex=$derived(($draft??$score)?.cues.findIndex(c=>c.reason==='Dance · 16 beats')??-1);
   const td=$derived($transportDisplay);
 
-  const layers=$derived(RACK_SLOT_IDS.map(k=>$videoLayers[k]));
   const edit=$derived($draft??$score);
-  const scenes=$derived([...new Set(edit?.shots.map(s=>s.scene))]);
+  const scenes=$derived(edit?editScenes(edit):[]);
   const cue=$derived(edit?.cues[$focusedCue]??edit?.cues[0]);
   const part=$derived(cue&&edit?.parts[cue.section]);
   const shot=$derived(edit?.shots.find(s=>s.slot===$selectedSlot)??edit?.shots[0]);
@@ -58,6 +57,7 @@
   const preview=$derived($override??cue);
   const locked=$derived(!!($draft||part?.locked||cue?.locked));
   const rendering=$derived(['recording','preparing','finalizing'].includes($exportState.status));
+  const inspectionBlocked=$derived(!$score&&td.playing);
   const time=(t:number)=>String(Math.floor(t/60)).padStart(2,'0')+':'+(t%60).toFixed(2).padStart(5,'0');
   const config=()=>({...options(),direction:directions[direction],fx:intensity,motion,density});
   const errorText=(e:unknown)=>e instanceof Error?e.message:String(e);
@@ -84,7 +84,7 @@
     void generate();
   }
   async function generate(){
-    if(busy)return;
+    if(busy||rendering||inspectionBlocked)return;
     override.set(null);
     if($score){
       try{draft.set(compose($score,config()));message='';}
@@ -94,25 +94,15 @@
     if(!td.duration){message='Load a song first.';return;}
     busy=true;abort=new AbortController();
     try{
-      const shots:Shot[]=[];
-      for(const [i,l] of layers.entries()){
-        if(!l)continue;
-        message='Checking movement and color · '+l.name;
-        let file=l.file;
-        if(!file&&l.url){
-          const res=await fetch(l.url,{signal:abort.signal});
-          if(!res.ok)throw new Error('Cannot inspect '+l.name);
-          file=new File([await res.blob()],l.name,{type:'video/mp4'});
-        }
-        if(file)shots.push(await inspectClip(file,i,abort.signal));
-      }
-      if(!shots.length)throw new Error('Load at least one video clip.');
+      const shots=await inspectClips(abort,name=>message='Checking movement and color · '+name);
+      abort.signal.throwIfAborted();
       const base=createEdit(shots,td.duration,td.bpm);
       draft.set(compose(base,config()));$focusedCue=0;message='';
-    }catch(e){message=errorText(e);}finally{busy=false;}
+    }catch(e){message=abort.signal.aborted?'Clip inspection stopped.':errorText(e);}
+    finally{busy=false;abort=undefined;}
   }
   function apply(){
-    if(!$draft)return;
+    if(!$draft||inspectionBlocked)return;
     if(!$score){prepareTiming(false);viewMode.set('timing');}
     commitEdit($draft);$focusedCue=0;
   }
@@ -134,7 +124,7 @@
     commitEdit(result);$focusedCue=Math.max(0,result.cues.findIndex(c=>c.section===i));
   }
   function take(i:number){
-    if(layers[i]&&cue)auditionSlot(i,td.time,cue);
+    if($videoLayers[RACK_SLOT_IDS[i]]&&cue)auditionSlot(i,td.time,cue);
   }
   function update(change:Partial<Cue>){
     if($override&&$score){
@@ -215,20 +205,20 @@
 <svelte:window onkeydown={key}/>
 <div class="auto-edit">
   <div class="controls">
-    <select aria-label="Edit preset" value={direction} title={directions[direction].note} onchange={e=>changeDirection(+e.currentTarget.value)} disabled={busy||rendering}>
+    <select aria-label="Edit preset" value={direction} title={directions[direction].note} onchange={e=>changeDirection(+e.currentTarget.value)} disabled={busy||rendering||inspectionBlocked}>
       {#each directions as d,i (d.name)}<option value={i} title={d.note}>{d.name}</option>{/each}
     </select>
     {#each controls as control,i (control.name)}
       <label title={control.hint}>{control.name}<input type="range" aria-label={dotted&&i<2?control.name+' %':control.name+' intensity'}
-        min={i===0&&!dotted?10:0} max="100" value={control.value}
+        min={i===0&&!dotted?10:0} max="100" value={control.value} disabled={busy||rendering||inspectionBlocked}
         oninput={e=>{const v=+e.currentTarget.value;if(i===0)density=dotted?100-v:v;else if(i===1)motion=v;else intensity=v;}} onchange={()=>void generate()}/>
         <b>{control.value}{dotted?'%':''}</b>
       </label>
     {/each}
     {#if $draft}
-      <button class="on" onclick={apply}>Apply draft</button><button onclick={()=>draft.set(null)}>Cancel</button>
+      <button class="on" disabled={inspectionBlocked} onclick={apply}>Apply draft</button><button onclick={()=>draft.set(null)}>Cancel</button>
     {:else}
-      <button disabled={busy||rendering||!td.duration} onclick={generate}>{busy?'Analyzing…':$score?'New edit':'Auto cut'}</button>
+      <button disabled={busy||rendering||!td.duration||inspectionBlocked} title={inspectionBlocked?'Stop playback to inspect clips.':undefined} onclick={generate}>{busy?'Analyzing…':$score?'New edit':'Auto cut'}</button>
       <button disabled={!$canUndo} aria-label="Undo edit" onclick={undoEdit}>Undo</button>
     {/if}
     {#if $score}
