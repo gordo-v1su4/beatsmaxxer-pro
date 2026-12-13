@@ -92,7 +92,7 @@ async function run(label) {
       await click('ARRANGE',3200);
       assert.equal(await page.locator('.am-pad').count(),12);
       await click('STOP');
-      await click('TIMING',1100);
+      await click('TIMING',380);
     } else if (label==='output-fx') {
       await click('PERFORM',1050);
       await button('EDIT ON').waitFor();
@@ -115,7 +115,7 @@ async function run(label) {
       await click('TIMING',2000);
       assert.match(await field('Monitored trigger').innerText(),/midi · synth/i);
       assert.deepEqual((await snapshot()).cuts,initial.cuts);
-      await click('STOP');
+      await click('STOP',380);
     } else if (pulse) {
       await use(page.getByRole('button',{name:/CUTS & TIMING/}).first(),'Cuts and Timing',1750);
       assert.equal(await field('Skip grid cuts').inputValue(),'0');
@@ -142,10 +142,11 @@ async function run(label) {
       await choose('MIDI input 1 source',alt,900);
       await use(page.locator('#sentinel-panel').getByRole('button',{name:/Auto-map/i}),'Auto-map MIDI',1200);
       assert.equal(await first.inputValue(),initialSource);
-      await click('Close Sentinel');
+      await click('Close Sentinel',380);
     } else throw Error('Unknown workflow '+label);
+    // Tab capture is variable-rate. Chrome stops sending video frames on
+    // an idle panel, so finish shortly after the last visible change.
     await foreground(page);
-    await pause(500);
     await recording.finish();
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); }
