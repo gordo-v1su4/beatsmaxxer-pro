@@ -5,6 +5,7 @@ import { secondsToCutStep, stepSeconds } from '$lib/arrangement/timelineScale';
 import { activeTakeCutAt } from '$lib/arrangement/playbackCut';
 import { arrangementMode, arrangementOverridden, recordOverdub } from '$lib/arrangement/transportMode';
 import { get } from 'svelte/store';
+import { editing } from '$lib/studio/session';
 import { playbackWorkspace } from '$lib/stores/rackUi';
 import { timingRuntime } from '$lib/runtime/timing/TimingRuntime';
 import { performTimeSamplerFrames, type SamplerFrameSource } from './PerformTimeSamplerFrames';
@@ -788,7 +789,7 @@ export function startAppLoop() {
 
     // A bank replacement arrives decoded. Preserve that first image before
     // free-running or effect-controlled synchronization starts its first seek.
-    const timing = get(playbackWorkspace) === 'timing';
+    const timing = editing() || get(playbackWorkspace) === 'timing';
     if(timing)webGpuEngine.primeVideoFrames(RACK_SLOT_IDS);
     timingRuntime.setActive(timing, webGpuEngine.getDevice());
     if(!timing)mediaRuntime.setResidentSourceFactor(performTimeSamplerFrames.sourceFactor);
@@ -798,6 +799,11 @@ export function startAppLoop() {
     if (timing) {
       // Timing owns each source: ramps use resident frames, while originals
       // keep normal browser decoding and one reusable video texture.
+      if (editing()) {
+        timingRuntime.tick(frame);
+        webGpuEngine.renderAll(frame);
+        return;
+      }
       if(frame.playing)runArrangement(frame);
       timingRuntime.tick(frame);
       // Let the boundary recall claim its staged originals before advancing

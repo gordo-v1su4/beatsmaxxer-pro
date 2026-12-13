@@ -1,3 +1,4 @@
+import { editing, renderAt, revision } from '$lib/studio/session';
 import { RACK_SLOT_IDS, slotIndexForId } from '$lib/modules/rackSlots';
 import { get } from 'svelte/store';
 import { videoLayers, currentRackModuleForSlot, currentRackSlotForModule } from '$lib/stores/rack';
@@ -428,8 +429,49 @@ export class TimingRuntime {
     };
   }
 
+  private editRevision=-1;
+  private sampleEdit(frame:TimelineFrame,settings:TimingSettings) {
+    const out=Math.floor(frame.positionSeconds*settings.outputFps+1e-6);
+    if(!this.offlineExport&&out===this.lastOutput&&this.editRevision===revision&&frame.generation===this.lastTransportGeneration&&settings===this.lastSettings)return;
+    const scene=renderAt(frame.positionSeconds);
+    if(!scene||!this.device)return;
+    this.editRevision=revision;
+    this.lastOutput=out;this.lastTransportGeneration=frame.generation;this.lastSettings=settings;
+    // Each slot gets a distinct output view. Submit changed atlas copies once per output frame.
+    const batch=this.device.createCommandEncoder();
+    const primary=RACK_SLOT_IDS[scene.a.slot],secondary=scene.b&&RACK_SLOT_IDS[scene.b.slot];
+    this.selected.delete('studio-history');
+    for(const [slot,entry] of this.banks){
+      const {bank}=entry;
+      if(!bank.stats.ready||entry.factor===null)continue;
+      const seconds=slot===primary?scene.seconds:slot===secondary?scene.second:frame.positionSeconds%bank.duration;
+      const staged=bank instanceof ResidentFrameBank;
+      if(staged)videoPool.get(slot)?.pause();
+      const pic=staged?bank.frameAt(seconds,slot,batch):bank.frameAt(seconds,slot,frame,slot===primary?scene.rate:1);
+      if(!pic)continue;
+      const texture:TimingTexture={view:pic.view,pts:pic.pts,requestedSeconds:seconds,width:bank.width,
+        height:bank.height,effect:'ramp',samplePath:staged?'resident-frame-bank':'cached-video-texture'};
+      this.selected.set(slot,texture);
+      if(staged&&slot===primary&&['Motion echo','Time panels'].includes(scene.main.look)){
+        const old=bank.frameAt(scene.history,'studio-history',batch);
+        if(old)this.selected.set('studio-history',{...texture,view:old.view,pts:old.pts,requestedSeconds:scene.history});
+      }
+    }
+    this.device.queue.submit([batch.finish()]);
+    const target=RACK_SLOT_IDS[scene.main.slot];
+    const module=currentRackModuleForSlot(target);
+    if(module&&this.selected.has(target)&&get(pgmSource)!==module)commitPgmCut(module);
+  }
+
   private sampleFrame(frame:TimelineFrame) {
     if (!this.active) return;
+    if(editing()){
+      const settings=get(timingSettings);
+      // Gate rendering by output frame in sampleEdit, but preserve the exact
+      // song position. Rounding a seek down can show the previous shot forever.
+      this.sampleEdit(frame,settings);
+      return;
+    }
     if(frame.generation!==this.manualGeneration){
       this.manualGeneration=frame.generation;this.manualPending=false;
       this.manualQueued=null;this.manualPgm=null;this.manualHoldUntil=-Infinity;
@@ -533,7 +575,7 @@ export class TimingRuntime {
           sampler:'samplerJump' in clock&&(config.sampler.behavior==='continuous'||clock.state==='burst')?{controls:clock.samplerControls,accentTime:clock.samplerAccentTime,jump:clock.samplerJump,slice:clock.samplerSlice,slices:clock.samplerSlices}:undefined});
       }
       const musical=passThrough?{state:'waiting' as const,triggerTime:null,burstEnd:null}:config.effect==='timesampler'&&'state' in clock?clock:continuous?{state:'continuous' as const,triggerTime:null,burstEnd:null}:sampleTimingSchedule(plan.schedule,frame.positionSeconds);
-      live[slot] = { sourceDurationSeconds:entry.bank.duration,sourceTimelineSeconds:clock.sourceTimelineSeconds, phase:clock.phase,rate:clock.rate,sourceSeconds:clock.sourceSeconds,pts:this.selected.get(slot)?.pts??0,
+      live[slot] = { curveIndex:'curveIndex' in musical?musical.curveIndex:undefined, sourceDurationSeconds:entry.bank.duration,sourceTimelineSeconds:clock.sourceTimelineSeconds, phase:clock.phase,rate:clock.rate,sourceSeconds:clock.sourceSeconds,pts:this.selected.get(slot)?.pts??0,
         state:typeof musical.state==='string'?musical.state:'continuous',triggerTime:'triggerTime' in musical?musical.triggerTime:null,burstEnd:'burstEnd' in musical?musical.burstEnd:null,time:frame.positionSeconds,beat:frame.beatPosition,
         samplerNormal:'samplerNormal' in clock?clock.samplerNormal:undefined,samplerTrace:'samplerTrace' in clock?clock.samplerTrace:undefined,
         samplerQueuedAt:'samplerQueuedAt' in clock?clock.samplerQueuedAt:undefined };

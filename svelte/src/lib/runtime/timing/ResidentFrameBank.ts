@@ -211,7 +211,7 @@ export class ResidentFrameBank {
     }
   }
 
-  frameAt(seconds: number,consumer='default'): ResidentFrame | null {
+  frameAt(seconds: number,consumer='default',batch?:GPUCommandEncoder): ResidentFrame | null {
     if (!this.ready || this.stopped || !Number.isFinite(seconds)) return null;
     const remainder = seconds % this.duration;
     const wrapped = (remainder < 0 ? remainder + this.duration : remainder) + this.frames[0].pts;
@@ -224,9 +224,10 @@ export class ResidentFrameBank {
       this.consumers.set(consumer,output);
     }
     if(output.frameIndex!==index){
-      const encoder=this.device.createCommandEncoder();
+      const encoder=batch??this.device.createCommandEncoder();
       encoder.copyTextureToTexture({texture:frame.texture,origin:frame.origin},{texture:output.texture},[this.width,this.height]);
-      this.device.queue.submit([encoder.finish()]);output.frameIndex=index;
+      if(!batch)this.device.queue.submit([encoder.finish()]);
+      output.frameIndex=index;
     }
     return {texture:output.texture,view:output.view,pts:frame.pts,duration:frame.duration};
   }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import OutputFx from './rack/OutputFx.svelte';
   import { dragState, endDrag, moveDrag, setHoverTarget, startDrag } from '$lib/stores/drag';
   import { getModuleDef, listByCategory, type ModuleCategory } from '$lib/modules/catalog';
   import { rackTop, rackBottom, applyModuleDrop } from '$lib/stores/rack';
@@ -119,6 +120,7 @@
     </section>
   {/if}
 
+  <OutputFx/>
   {#each CATEGORIES as cat (cat.key)}
     <span class="palette-category" style="margin-top:{cat.key === 'beat' ? '0' : '8px'}">{cat.label}</span>
     {#each listByCategory(cat.key) as mod (mod.id)}
@@ -282,7 +284,7 @@
   .palette-desc {
     font-size: 7px;
     line-height: 1.2;
-    color: #4a5260;
+    color: #778492;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;

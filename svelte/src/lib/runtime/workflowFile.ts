@@ -1,4 +1,7 @@
 import { get } from 'svelte/store';
+import { outputRack, parseOutput } from '$lib/modules/outputRack';
+import { score, resetEdit, autoEditOpen } from '$lib/studio/session';
+import { validateEdit } from '$lib/studio/score';
 import { audioEngine } from '$lib/audio';
 import { serializeArrangement, parseArrangementFile, loadArrangementFile, arrangementSaveStatus } from '$lib/arrangement/persistence';
 import { arrangementMode } from '$lib/arrangement/transportMode';
@@ -33,7 +36,7 @@ export function serializeWorkflow() {
   if (get(autoRandom)) clipOrder = 'random';
   else if (get(linearOrder)) clipOrder = 'linear';
   doc.workflow = {
-    version: 1, workspace: get(playbackWorkspace), signals: captureWorkflowSignals(),
+    version: 1, edit:get(score)??undefined, autoEdit:get(autoEditOpen), output:get(outputRack), workspace: get(playbackWorkspace), signals: captureWorkflowSignals(),
     perform: { clipOrder, intervalBeats: get(intervalBeats), feel: get(feel), autoClips: get(autoClips) },
     demoId: loadedDemo?.generation === audioEngine.getUploadedTrackLoadGeneration() ? loadedDemo.id : undefined,
     live: { bank: { top: get(rackTop), bottom: get(rackBottom) }, timing: get(timingSettings),
@@ -49,6 +52,8 @@ export function parseWorkflow(raw: string) {
   if (!settings || settings.version !== 1 || !['perform', 'timing'].includes(settings.workspace)
     || (settings.demoId !== undefined && settings.demoId !== PUBLISHED_DEMO_ID)
     || settings.live?.timing?.version !== 1) throw new Error('Unsupported workflow file. Use Load Arrangement for an arrangement-only file.');
+  if(settings.edit!==undefined)validateEdit(settings.edit);
+  parseOutput(settings.output);
   const signals=parseWorkflowSignals(settings.signals);
   const perform = settings.perform;
   if (perform !== undefined && (!perform || !['hold', 'linear', 'random'].includes(perform.clipOrder)
@@ -74,7 +79,7 @@ export async function loadWorkflowFile(raw: string) {
   if (initial.settings.demoId) {
     const manifest = await fetchDemoCatalog();
     if (manifest.id !== initial.settings.demoId || manifest.song.name !== initial.song.name) throw new Error('Workflow demo song does not match the published bundle.');
-    await loadCompleteDemo(initial.settings.workspace, initial.song);
+    await loadCompleteDemo(initial.settings.workspace, initial.song, initial.settings.edit?.demo===true);
   } else if (song.trackName !== initial.song.name || Math.abs(song.duration - initial.song.duration) > .001) {
     throw new Error(`Load the matching song first: ${initial.song.name}. Workflow files reference your original media; they do not embed it.`);
   }
@@ -98,6 +103,9 @@ export async function loadWorkflowFile(raw: string) {
     await Promise.all(emptySlots.map(slot => mediaRuntime.removeModuleClip(slot)));
   }
   const recalled = await recallScene(snapshot.scene);
+  resetEdit(resolved.settings.edit??null);
+  if(resolved.settings.autoEdit===false)autoEditOpen.set(false);
+  outputRack.set(parseOutput(resolved.settings.output));
   const missing=[...new Set([...resolved.missing,...recalled.failed])];
   if (missing.length) arrangementSaveStatus.set(`Workflow loaded · relink missing clips: ${missing.join(', ')}`);
   const timingNeedsEvents = resolved.settings.workspace === 'timing' && !['pgm', 'beat', 'continuous'].includes(snapshot.timing.trigger.source);

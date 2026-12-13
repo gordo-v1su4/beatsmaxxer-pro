@@ -1,6 +1,7 @@
 <script lang="ts">
   import { timingPreparationBlocked } from "$lib/runtime/timing/readiness";
   import { tick, untrack } from 'svelte';
+  import { autoEditOpen,score } from '$lib/studio/session';
   import TimingPanel from '$lib/components/timing/TimingPanel.svelte';
   import ArrangeMonitor from '$lib/components/ArrangeMonitor.svelte';
   import { downloadArrangement, loadArrangementFile, arrangementSaveStatus } from '$lib/arrangement/persistence';
@@ -739,7 +740,7 @@
     <button
       type="button"
       class="arr-btn"
-      onclick={() => viewMode.set('perform')}
+      onclick={() => {viewMode.set('perform');if($autoEditOpen&&$score)playbackWorkspace.set('timing');}}
       title="Back to the rack and the program monitor"
     >PERFORM</button>
 
@@ -836,6 +837,7 @@
         title="You took over with a manual cut — hand PGM back to the timeline"
       >BACK TO ARRANGEMENT</button>
     {/if}
+    {#if $arrangementTriggers.length}
     <button
       type="button"
       class="arr-btn"
@@ -843,6 +845,7 @@
       onclick={commitRecordedTriggers}
       title="Quantize recorded trigger marks onto the cut grid"
     >COMMIT TRIGGERS</button>
+    {/if}
     <button
       type="button"
       class="arr-btn"
@@ -1298,24 +1301,28 @@
     display: flex;
     align-items: center;
     gap: 4px;
-    height: 18px;
-    padding: 0 7px;
+    height: 21px;
+    padding: 0 6px;
     border: 1px solid #1e2226;
     border-radius: 2px;
     background: #131517;
-    color: #5f7378;
+    color: #8a9ca5;
+    box-shadow:var(--control-shadow);
     font-family: var(--font-ui);
-    font-size: 7px;
+    font-size: 8px;
     font-weight: 500;
     letter-spacing: 0.12em;
     white-space: nowrap;
   }
-  .arr-btn:hover {
+  .arr-btn:disabled{opacity:.42;cursor:default}
+  .arr-btn:focus-visible{outline:1px solid #73cfbb;outline-offset:1px}
+  .arr-btn:hover:not(:disabled) {
     color: #cfe0e2;
   }
   .arr-btn[data-active='true'] {
     border-color: #35e08a55;
-    background: #35e08a14;
+    box-shadow:var(--control-shadow-pressed);
+    background: #172b22;
     color: #4ade80;
   }
   .arr-btn-rec[data-active='true'] {

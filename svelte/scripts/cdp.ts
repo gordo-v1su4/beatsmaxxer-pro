@@ -218,7 +218,11 @@ export function chromeLaunchArgs(
 ) {
   return [
     chrome,
-    ...(headed ? [] : [
+    ...(headed ? [] : platform==='win32'&&process.env.QA_NATIVE_GPU==='1' ? [
+      '--headless=new',
+      '--disable-backgrounding-occluded-windows',
+      '--disable-renderer-backgrounding'
+    ] : [
       '--headless=new',
       '--enable-unsafe-swiftshader',
       '--enable-unsafe-webgpu',

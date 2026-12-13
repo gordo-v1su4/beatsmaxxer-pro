@@ -241,7 +241,7 @@
         {#each compactSliders as sl (sl.param)}
           <div style="display:flex;align-items:center;gap:4px">
             <span
-              style="width:44px;flex-shrink:0;font-size:7px;font-weight:500;color:#3a4050;font-family:var(--font-ui);letter-spacing:0.08em;white-space:nowrap"
+              style="width:44px;flex-shrink:0;font-size:8px;font-weight:500;color:#778391;font-family:var(--font-ui);letter-spacing:0.08em;white-space:nowrap"
             >
               {sl.label}
             </span>
@@ -265,7 +265,7 @@
              appear here a second time as a bare slider the moment it is set. -->
         {#each Object.keys(params).filter((k) => k !== 'mix' && k !== 'density') as key (key)}
           <div style="display:flex;align-items:center;gap:4px">
-            <span style="width:36px;flex-shrink:0;font-size:7px;font-weight:500;color:#3a4050;font-family:var(--font-ui);letter-spacing:0.08em;text-transform:uppercase">{key.slice(0, 5)}</span>
+            <span style="width:36px;flex-shrink:0;font-size:8px;font-weight:500;color:#778391;font-family:var(--font-ui);letter-spacing:0.08em;text-transform:uppercase">{key.slice(0, 5)}</span>
             <div style="flex:1">
               <HSlider
                 value={params[key] ?? 50}

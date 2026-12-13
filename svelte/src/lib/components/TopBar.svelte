@@ -14,6 +14,7 @@
   import TopBtn from '$lib/components/rack/TopBtn.svelte';
   import TopMenu from '$lib/components/rack/TopMenu.svelte';
   import DesktopUpdater from '$lib/components/DesktopUpdater.svelte';
+  import { resetEdit, autoEditOpen, score } from '$lib/studio/session';
   import WorkflowHelp from '$lib/components/WorkflowHelp.svelte';
   import { workflowHelpOpen, openWorkflowHelp } from '$lib/stores/workflowHelp';
   import { autoRandom, linearOrder, setClipOrder, type ClipOrder } from '$lib/stores/pgm';
@@ -86,7 +87,9 @@
   });
 
   // Public ready-made demos use the curated bundle, never dev-only QA paths.
+  let selectsAvailable=$state(false);
   const WORKFLOWS = [
+    {id:'redline-selects',label:'REDLINE · 12 SHOTS / AUTO EDIT',title:'Continuous shots with a solo dance, 4× RIFE and editable scene changes'},
     { id: 'redline-originals', label: 'REDLINE · COMPLETE PERFORM DEMO', title: 'Song, ten clips, finished arrangement and two reusable clip banks' },
     { id: 'redline-timing', label: 'REDLINE · COMPLETE TIMING DEMO', title: 'The complete arrangement with musical Timing settings; Ramp clips prepare automatically' },
     { id: 'song-clips', label: 'TEST SONG + CLIPS', title: 'Load the test song and fill every rack slot with test clips' },
@@ -131,6 +134,7 @@
 
   $effect(() => {
     void checkDemoAvailability();
+    if(import.meta.env.DEV)fetch('/redline-selects/available').then(r=>r.json()).then(v=>selectsAvailable=v===true).catch(()=>{});
     if (import.meta.env.DEV) fetch('/qa-media/manifest.json', { method: 'HEAD' })
       .then((res) => (testMediaAvailable = res.ok)).catch(() => (testMediaAvailable = false));
   });
@@ -146,11 +150,17 @@
     workflowError = null;
     openMenu = null;
     try {
-      if (id === 'demo-arrangement') loadDemoArrangement();
+      if (id==='redline-selects') await loadCompleteDemo('timing',undefined,true);
+      else if (id === 'demo-arrangement') {resetEdit();loadDemoArrangement();}
       else if (id === 'redline-timing' || id === 'redline-originals') await loadCompleteDemo(id === 'redline-timing' ? 'timing' : 'perform');
       else {
         const { fetchAndLoadQaMedia } = await import('$lib/qa/loadQaMedia');
-        await fetchAndLoadQaMedia(id === 'song-clips-midi' ? { midi: true, arrangerMidi: true } : undefined);
+        resetEdit();
+        const manifest=await fetchAndLoadQaMedia(id === 'song-clips-midi' ? { midi: true, arrangerMidi: true } : undefined);
+        if(manifest.clips?.length){
+          const {addUrlClipsToLibrary}=await import('$lib/stores/clipLibrary');
+          await addUrlClipsToLibrary(manifest.clips.map(name=>({name,url:'/qa-media/'+name})));
+        }
       }
     } catch (err) {
       workflowError = err instanceof Error ? err.message : String(err);
@@ -269,7 +279,10 @@
   async function handleAudioUpload(e: Event) {
     const file = (e.target as HTMLInputElement).files?.[0];
     (e.target as HTMLInputElement).value = '';
-    if (!file) return;
+    if (file)await loadSongFile(file);
+  }
+
+  export async function loadSongFile(file:File) {
     if (!await requireHostedAccess()) return;
 
     // Shared with the phone drawer, so both shells answer this identically. It
@@ -278,6 +291,7 @@
     // and an ANALYZE button that would start an upload with nowhere to go.
     const plan = planAudioUpload(readHostedAnalysisPreference(), hostedAnalysisAvailable);
     if (plan.action === 'load') {
+      resetEdit();
       await audioEngine.loadAudioFile(file, { hostedAnalysis: plan.hostedAnalysis });
       return;
     }
@@ -298,6 +312,7 @@
       setHostedAnalysisPreference(choice);
       analysisPreference = choice;
     }
+    resetEdit();
     await audioEngine.loadAudioFile(file, { hostedAnalysis: choice === 'analyze' });
   }
 
@@ -371,7 +386,7 @@
     {/if}
 
     {#if td.usingUploadedTrack}
-      <button type="button" onclick={() => audioEngine.clearUploadedTrack()} class="transport-btn transport-btn-danger">
+      <button type="button" onclick={() => {resetEdit();audioEngine.clearUploadedTrack();}} class="transport-btn transport-btn-danger">
         <X size={10} /> REMOVE
       </button>
     {/if}
@@ -542,7 +557,7 @@
       >
         <div class="menu-section-label">LOAD</div>
         {#each WORKFLOWS as workflow (workflow.id)}
-          {#if workflow.id.startsWith('redline-') || testMediaAvailable}
+          {#if workflow.id==='redline-selects'?selectsAvailable:workflow.id.startsWith('redline-') || testMediaAvailable}
           <TopBtn
             label={workflow.label}
             title={workflow.title}
@@ -583,18 +598,26 @@
     {/if}
     <div class="workspace-tabs" aria-label="Workspace">
       {#each ['perform','timing','arrange'] as mode (mode)}
-        {@const locked = td.playing && mode !== 'arrange' && mode !== $playbackWorkspace}
+        {@const locked = !($score&&$autoEditOpen) && td.playing && mode !== 'arrange' && mode !== $playbackWorkspace}
         <!-- ARRANGE keeps the current renderer, so hopping between it and the
              playing workspace is safe mid-song (record in one, watch the other).
              Only PERFORM <-> TIMING swaps renderers and needs a stop. -->
 
         <TopBtn label={mode.toUpperCase()} accent active={$viewMode===mode} disabled={locked} title={locked ? 'Stop playback before switching between PERFORM and TIMING' : undefined} onclick={()=>{
           viewMode.set(mode as 'perform'|'arrange'|'timing');
+          if($score&&$autoEditOpen)playbackWorkspace.set('timing');
           if(mode==='timing'){fxLibOpen.set(true);pgmRailOpen.set(true);timingEditorCollapsed.set(false);}
         }}/>
       {/each}
     </div>
+    {#if $score}
+      <button class="transport-btn" aria-pressed={$autoEditOpen} disabled={td.playing} title="Choose the Timing edit or the live rack as the Program source" onclick={()=>{
+        autoEditOpen.set(!$autoEditOpen);playbackWorkspace.set($autoEditOpen||$viewMode==='timing'?'timing':'perform');
+      }}>{$autoEditOpen?'EDIT ON':'LIVE RACK'}</button>
+    {/if}
+    {#if !($score&&$autoEditOpen)}
     <label class="clip-order">ORDER <select aria-label="Clip order" value={$playbackWorkspace==='timing'?$timingSettings.order??'pass':$autoRandom?'random':$linearOrder?'linear':'hold'} onchange={(e)=>{const order=e.currentTarget.value;if($playbackWorkspace==='timing')setTimingOrder(order as TimingOrder);else setClipOrder(order as ClipOrder);}}><option value="hold">HOLD</option><option value="linear">LINEAR</option><option value="random">RANDOM</option>{#if $playbackWorkspace==='timing'}<option value="pass">PASS THROUGH</option>{/if}</select></label>
+    {/if}
     <TopMenu
       id="edit"
       label="EDIT"
@@ -1536,7 +1559,7 @@
 
 .workspace-tabs{display:flex;gap:2px}
 .workspace-tabs :global(.top-btn){border-color:#1e2226!important;border-radius:2px!important;box-shadow:none!important}
-.workspace-tabs :global(.top-btn[aria-pressed="true"]){background:linear-gradient(180deg,color-mix(in srgb,#14b8a6 16%,#1e2124),color-mix(in srgb,#14b8a6 8%,#141618))!important}
+.workspace-tabs :global(.top-btn[aria-pressed="true"]){background:#19302d!important;border-color:#366760!important;box-shadow:var(--control-shadow-pressed)!important;color:#70dfcb!important}
 .clip-order{display:flex;align-items:center;gap:4px;color:#586a71;font:7px var(--font-ui)}.clip-order select{background:#13191a;border:1px solid #283234;color:#78b9ae;font:8px var(--font-ui);padding:5px 4px;border-radius:2px}
 
 </style>

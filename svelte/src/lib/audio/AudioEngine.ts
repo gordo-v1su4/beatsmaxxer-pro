@@ -16,6 +16,7 @@ import type {
   TimeSamplerConfig,
   TransportSample,
 } from "$lib/engine/contracts";
+import {summarizeWaveform,waveform} from '$lib/studio/wave';
 import { fetchEssentiaRhythmAnalysis } from "$lib/audio/essentia";
 import { timingPreparationBlocked } from "$lib/runtime/timing/readiness";
 import { performPreparationBlocked } from "$lib/runtime/PerformTimeSamplerFrames";
@@ -574,7 +575,7 @@ export class AudioEngine implements IAudioEngine {
     try{
       const bytes=typeof source==='string'?await (await fetch(source)).arrayBuffer():await source.arrayBuffer();
       const decoded=await context.decodeAudioData(bytes);
-      if(this.mediaElement===media)this.decodedSong=decoded;
+      if(this.mediaElement===media){this.decodedSong=decoded;if(decoded.length>0)summarizeWaveform(decoded);}
     }catch{
       // Unsupported audio retains the established media-element route.
       if(this.mediaElement===media)this.decodedSong=null;
@@ -657,7 +658,7 @@ export class AudioEngine implements IAudioEngine {
   }
 
   private disposeMediaElement() {
-    this.decodedSong=null;songAudioPending.set(false);
+    this.decodedSong=null;waveform.set([]);songAudioPending.set(false);
     this.invalidatePlaybackStart();
     this.mediaTimelineAbort?.abort();
     this.mediaTimelineAbort = null;

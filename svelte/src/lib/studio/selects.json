@@ -1,0 +1,74 @@
+[
+  {
+    "name": "01-Corridor.mp4",
+    "sha256": "4751c73cef315f452449f1b6a77febf2664c24397155f38e654b77fb47885d7f",
+    "size": 14606177,
+    "duration": 5
+  },
+  {
+    "name": "02-Alley.mp4",
+    "sha256": "52b04db30bdefc2085c3feb3a3179e2b85bf4011a692b607c6b80ae18cfd166c",
+    "size": 14219616,
+    "duration": 3.666667
+  },
+  {
+    "name": "03-Formation.mp4",
+    "sha256": "6bc1760609cbc2ed7c7195beb20448111aa1416350809ed7b7f31be1a23788ac",
+    "size": 12962416,
+    "duration": 3.625
+  },
+  {
+    "name": "04-Pullback.mp4",
+    "sha256": "23da75af22cf3fc463e18b0d7d926d10a10ffc8fd8564322fc1af494d601be7f",
+    "size": 12530709,
+    "duration": 4.833333
+  },
+  {
+    "name": "05-Traffic.mp4",
+    "sha256": "e694c4285d9f294361c5457825d5ba5ca2e15ff0dc02b314891217aa1ad1f8a5",
+    "size": 14057880,
+    "duration": 3.541667
+  },
+  {
+    "name": "06-Lift.mp4",
+    "sha256": "d43e5cad3ecc2e06c0b7905d03da27e5382081afe40e3ec75b84254af9dc3c6b",
+    "size": 13363541,
+    "duration": 3.458333
+  },
+  {
+    "name": "07-Warehouse.mp4",
+    "sha256": "05ea3a0bea597e0b8ef4fc6c46a42417467ededb6f3a094116024eb8564060de",
+    "size": 17083861,
+    "duration": 4.416667
+  },
+  {
+    "name": "08-Choreography.mp4",
+    "sha256": "0df2fc76e9e7f8d205b61a57a762e3598b065b78bc6a6f0a2fe41fd8a52ee5c9",
+    "size": 29542524,
+    "duration": 6.875
+  },
+  {
+    "name": "09-Eyes.mp4",
+    "sha256": "e4606998de34da332746e501dc627239f9d7be4be0528dcb78fa456df67d1e0c",
+    "size": 5262029,
+    "duration": 2.291667
+  },
+  {
+    "name": "10-Hands.mp4",
+    "sha256": "349f48c51ca14ef0ca51d16742db543925d0c6707f12ecdb81d23dbb675abf29",
+    "size": 13720828,
+    "duration": 4.416667
+  },
+  {
+    "name": "11-Closing-room.mp4",
+    "sha256": "62d8c7c83bfaafd4915df1bed9f803f4787bd641fc8495194ddbfe6a4e75b7f3",
+    "size": 31762704,
+    "duration": 12.041667
+  },
+  {
+    "name": "12-Turn.mp4",
+    "sha256": "d4876db510d699642f807cb8676b12650ab6fcf32bf6c3d9a0ded8fc23875f88",
+    "size": 8309341,
+    "duration": 2.5
+  }
+]

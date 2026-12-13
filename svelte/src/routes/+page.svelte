@@ -1,5 +1,10 @@
 <script lang="ts">
   import { requireHostedAccess, serviceUnlockRequested } from '$lib/access/accessGate';
+  import { resetEdit } from '$lib/studio/session';
+  import { intervalBeats, setClipOrder, linearOrder, autoRandom } from '$lib/stores/pgm';
+  import { timingSettings } from '$lib/stores/timing';
+  import { pgmMidiNotes } from '$lib/stores/midiChannels';
+  import { isVideoFile } from '$lib/media/videoFile';
   import TimingPanel from '$lib/components/timing/TimingPanel.svelte';
   import { timingSourcesCompact } from '$lib/stores/timingLayout';
   import TimingSections from '$lib/components/timing/TimingSections.svelte';
@@ -321,11 +326,36 @@
     setModuleTriggerSource(id, 'audio');
   }
 
+  let transport=$state<ReturnType<typeof TopBar>>();
+  function fileDrag(e:DragEvent) {
+    return !$isMobileShell&&e.dataTransfer?.types.includes('Files')&&!e.defaultPrevented;
+  }
+  async function importDrop(e:DragEvent) {
+    if(!fileDrag(e)||!e.dataTransfer)return;
+    e.preventDefault();
+    const files=Array.from(e.dataTransfer.files);
+    const song=files.find(f=>f.type.startsWith('audio/')&&!/\.midi?$/i.test(f.name));
+    const videos=files.filter(isVideoFile);
+    if(song)await transport?.loadSongFile(song);
+    if(videos.length)await loadClips(videos);
+  }
+  async function fillRack(files:File[],startId?:string) {
+    const fresh=!loadedClipCount&&!$autoRandom&&!$linearOrder&&$viewMode==='perform';
+    const result=await loadRackClipsFromFiles(files,startId);
+    if(!result.loaded)return;
+    resetEdit();
+    if(fresh&&result.loaded>1){
+      // On the first multi-file drop use the resident Perform path. Never
+      // override a saved sequence or the artist's chosen cut order on swaps.
+      if(!$pgmMidiNotes?.length)timingSettings.update(s=>({...s,performCutSource:'beat'}));
+      intervalBeats.set(4);setClipOrder('random');
+    }
+  }
   async function loadClips(files: File[]) {
     if (!await requireHostedAccess()) return;
     // The picker fills the rack as it always has; the bank keeps the same files
     // so a clip can be re-assigned later without reopening the picker.
-    await loadRackClipsFromFiles(files);
+    await fillRack(files);
     void addClipsToLibrary(files);
   }
 
@@ -338,9 +368,12 @@
 
   async function loadClipsFromModule(startId: string, files: File[]) {
     if (!await requireHostedAccess()) return;
-    await loadRackClipsFromFiles(files, startId);
+    await fillRack(files,startId);
+    if(files.length>1)void addClipsToLibrary(files);
   }
 </script>
+
+<svelte:window ondragover={e=>{if(fileDrag(e))e.preventDefault();}} ondrop={importDrop}/>
 
 {#snippet rackRows()}
       <div
@@ -420,7 +453,7 @@
 
 <div class="app-shell">
   <RackViewportFit active={$viewMode!=='arrange'} />
-  <TopBar
+  <TopBar bind:this={transport}
     onRandomize={randomize}
     onClear={clearParams}
     onLoadClips={loadClips}

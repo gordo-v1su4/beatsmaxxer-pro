@@ -9,6 +9,16 @@ const curves:Record<string,number[]>={
   'INV-S':[0,90,100,10,0,100],SLAM:[0,96,0,99,100,100]
 };
 export const RAMP_PRESET_NAMES=['PHRASE-TAIL','HIT-SLOW','COSINE','SMASH',...Object.keys(curves)];
+/** Initial musical gestures; each entry owns its duration and editable anchors. */
+export function grooveRampBank(): RampConfig[] {
+  const gestures = [
+    [[0,2],[.2,.5],[.8,.5],[1,1]],
+    [[0,.5],[.55,.5],[.8,2],[1,1]],
+    [[0,2],[.25,.5],[.65,.5],[.85,2],[1,1]]
+  ];
+  return gestures.map((anchors,index)=>({cycleBeats:[4,8,16][index],shape:'smooth',
+    points:anchors.map(([x,rate],i)=>({id:`p${i}`,x,y:rateToY(rate),tension:0}))}));
+}
 export function rampPreset(name:string,cycleBeats=2):RampConfig {
   if(name==='PHRASE-TAIL')return {cycleBeats,shape:'smooth',points:[
     {id:'start',x:0,y:rateToY(1),tension:0},{id:'tail',x:1,y:rateToY(.35),tension:0}]};
@@ -54,5 +64,6 @@ export const RAMP_PREVIEW_PATHS=Object.fromEntries(RAMP_PRESET_NAMES.map(name=>{
 /** Migrate out-of-range ramps once at every settings ingress, including undo. */
 export function normalizeTimingRamp(ramp:RampConfig):RampConfig {
   const range=rampRange(ramp);
-  return range.max>2 ? scaleRampRange(ramp,Math.min(2,range.min),2) : ramp;
+  const normalized=range.max>2 ? scaleRampRange(ramp,Math.min(2,range.min),2) : ramp;
+  return ramp.bank ? {...normalized,bank:ramp.bank.map(curve=>normalizeTimingRamp(curve))} : normalized;
 }

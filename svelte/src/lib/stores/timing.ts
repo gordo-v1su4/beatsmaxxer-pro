@@ -69,7 +69,7 @@ density:finite(t.density,100,10,100),repeatStyle:t.repeatStyle==='fixed'?'fixed'
       next.lastEffect = next.effect !== 'off' ? next.effect : c.lastEffect === 'timesampler' ? 'timesampler' : c.lastEffect === 'stutter' ? 'stutter' : 'ramp';
       next.ramp.cycleBeats = finite(c.ramp?.cycleBeats,2,0.125,32);
       next.ramp.retrigger=c.ramp?.retrigger==='finish'?'finish':'restart';
-      next.ramp.cycleMode = c.ramp?.cycleMode === 'random' ? 'random' : 'fixed';
+      next.ramp.cycleMode = c.ramp?.cycleMode === 'sequence' ? 'sequence' : c.ramp?.cycleMode === 'random' ? 'random' : 'fixed';
       const cycleChoices = Array.isArray(c.ramp?.cycleChoices) ? c.ramp.cycleChoices.filter(n => typeof n === 'number' && Number.isFinite(n) && n >= .125 && n <= 32).slice(0,4) : [];
       next.ramp.cycleChoices = cycleChoices.length ? cycleChoices : [1,2,4,8];
       const shapes: CurveShape[] = ['linear','smooth','tension','hold','sine'];
@@ -83,6 +83,13 @@ density:finite(t.density,100,10,100),repeatStyle:t.repeatStyle==='fixed'?'fixed'
       }
       if (c.ramp?.legacy && typeof c.ramp.legacy === 'object') {
         next.ramp.legacy = Object.fromEntries(Object.entries(c.ramp.legacy).filter(([,v]) => Number.isFinite(v)));
+      }
+      if (Array.isArray(c.ramp?.bank)) {
+        // Reuse the bounded curve parser without accepting nested banks.
+        next.ramp.bank = c.ramp.bank.slice(0,8).filter(curve=>curve&&typeof curve==='object').map(curve=>{
+          const parsed=parseTimingSettings(JSON.stringify({version:1,clips:{'top-0':{ramp:{...curve,bank:undefined,cycleMode:'fixed'}}}})).clips['top-0'].ramp;
+          return {cycleBeats:parsed.cycleBeats,shape:parsed.shape,points:parsed.points,legacy:parsed.legacy};
+        });
       }
       next.stutter.division = finite(c.stutter?.division,0.5,0.125,4);
       next.stutter.repeats = Math.round(finite(c.stutter?.repeats,4,1,16));
@@ -293,7 +300,7 @@ export const timingStatus = writable<Record<string, TimingSlotStatus>>({});
 export const timingCacheCapacity = writable({ usedBytes: 0, requiredBytes: 0, pending: 0 });
 export const timingSceneFallbacks=writable<Record<string,string>>({});
 export const timingSceneErrors=writable<Record<string,string>>({});
-export interface TimingLive { samplerQueuedAt?: number|null; samplerNormal?: number; samplerTrace?: readonly {normal:number;source:number}[]; sourceDurationSeconds?: number; sourceTimelineSeconds?: number; phase: number; rate: number; sourceSeconds: number; pts: number; state?: 'waiting'|'burst'|'gap'|'continuous'; triggerTime?: number|null; burstEnd?: number|null; time?:number; beat?:number }
+export interface TimingLive { curveIndex?: number; samplerQueuedAt?: number|null; samplerNormal?: number; samplerTrace?: readonly {normal:number;source:number}[]; sourceDurationSeconds?: number; sourceTimelineSeconds?: number; phase: number; rate: number; sourceSeconds: number; pts: number; state?: 'waiting'|'burst'|'gap'|'continuous'; triggerTime?: number|null; burstEnd?: number|null; time?:number; beat?:number }
 export const timingLive = writable<Record<string, TimingLive>>({});
 export const timingSchedules = writable<Record<string, import('$lib/runtime/timing/triggers').TimingBurst[]>>({});
 export const timingSceneStatus=writable<Record<string,{state:'loading'|'ready'|'error';message?:string}>>({});

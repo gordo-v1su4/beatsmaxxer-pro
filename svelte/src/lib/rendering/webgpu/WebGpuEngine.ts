@@ -1,3 +1,8 @@
+import { OutputPass } from './OutputPass';
+import { activeInserts, liveRack, outputRevision } from '$lib/modules/outputRack';
+import { program, revision } from '$lib/studio/session';
+import { StudioCompositor } from '$lib/studio/compositor';
+import { RACK_SLOT_IDS } from '$lib/modules/rackSlots';
 import {
   getPreferredCanvasFormat,
   getSharedWebGpuDevice,
@@ -203,6 +208,10 @@ export class WebGpuEngine {
   private pgmLiveSourceId = 'top-0';
   /** PGM's last finished frame, for the monitor. */
   private pgmOutputView: GPUTextureView | null = null;
+  private inserts?:OutputPass;
+  private studio?:StudioCompositor;
+  private studioOutput?:GPUTexture;
+  private studioView?:GPUTextureView;
   private timingTextures: TimingTextureProvider | null = null;
   private ownedVideoFrames: OwnedVideoFrameProvider | null = null;
   private timingVersion = 0;
@@ -279,6 +288,7 @@ export class WebGpuEngine {
    * the dead one.
    */
   private handleDeviceLost() {
+    this.inserts?.dispose();this.inserts=undefined;
     this.device = null;
     this.initPromise = null;
     this.sampler = null;
@@ -807,6 +817,8 @@ export class WebGpuEngine {
     }
     return [
       this.timingVersion,
+      binding.bindingId==='pgm'?outputRevision:0,
+      binding.bindingId==='pgm'&&program ? revision+':'+program.index+':'+program.mix : '',
       this.timingTextures?.(sourceId)?.pts ?? 'empty',
       JSON.stringify(this.timingTextures?.(sourceId)?.sampler?.controls ?? null),
       moduleId,
@@ -1238,6 +1250,7 @@ export class WebGpuEngine {
       swapFeedback(fb);
     }
 
+    if(binding.bindingId==='pgm')blitSource=this.finishProgram(encoder,binding,sourceId,blitSource);
     const blitBindGroup = this.blitBindGroupCache.get(blitSource, () =>
       this.device!.createBindGroup({
         layout: binding.blitBindGroupLayout,
@@ -1298,15 +1311,49 @@ export class WebGpuEngine {
     this.bindingSchedule.clear();
   }
 
+  private finishProgram(encoder: GPUCommandEncoder,binding:CanvasBinding,sourceId:string,source:GPUTextureView) {
+    if(!liveRack.inserts.length || !this.device) {
+      this.inserts?.releaseImages();
+      return source;
+    }
+    const slot=program?.main.slot??RACK_SLOT_IDS.findIndex(s=>s===sourceId);
+    const chain=activeInserts(liveRack,slot);
+    if(!chain.length)return source;
+    this.inserts??=new OutputPass(this.device,this.format);
+    const {width,height}=binding.canvas;
+    return this.inserts.draw(encoder,source,width,height,chain,this.frameCtx.timeline?.beatPosition??0);
+  }
+
   private encodeTimingBinding(encoder: GPUCommandEncoder, binding: CanvasBinding, sourceId: string) {
     const disabled=this.timingTextures?.isDisabled?.(sourceId)===true;
     const selected = disabled?null:this.timingTextures?.(sourceId) ?? null;
     // Until a clip's frame bank has decoded (one clip at a time, seconds each),
     // show its plain video frame rather than an empty tile.
     const fallbackView = disabled||selected ? null : this.timingFallbackView(sourceId);
-    const view = selected?.view ?? fallbackView;
+    let view = selected?.view ?? fallbackView;
+    if(binding.bindingId==='pgm'&&this.device&&program&&this.timingTextures){
+      const src=this.timingTextures(RACK_SLOT_IDS[program.a.slot])?.view;
+      const dst=program.b?this.timingTextures(RACK_SLOT_IDS[program.b.slot])?.view:undefined;
+      if(src){
+        const {width,height}=binding.canvas;
+        if(this.studio?.device!==this.device){
+          this.studio?.dispose();this.studioOutput?.destroy();this.studioOutput=undefined;
+          this.studio=new StudioCompositor(this.device,this.format);
+        }
+        if(!this.studioOutput||this.studioOutput.width!==width||this.studioOutput.height!==height){
+          this.studioOutput?.destroy();
+          this.studioOutput=this.device.createTexture({size:[width,height],format:this.format,usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING});
+          this.studioView=this.studioOutput.createView();
+        }
+        view=this.studioView!;
+        this.studio.draw(encoder,view,program,src,dst,this.timingTextures('studio-history')?.view);
+      }
+    }
     const frame = this.frameCtx.timeline;
-    if (binding.bindingId === 'pgm') this.pgmOutputView = view;
+    if (binding.bindingId === 'pgm') {
+      if(view)view=this.finishProgram(encoder,binding,sourceId,view);
+      this.pgmOutputView = view;
+    }
     const pass = encoder.beginRenderPass({ colorAttachments: [{
       view: binding.context.getCurrentTexture().createView(),
       clearValue: { r: 0.02, g: 0.025, b: 0.03, a: 1 }, loadOp: 'clear', storeOp: 'store'
@@ -1401,6 +1448,8 @@ export class WebGpuEngine {
   }
 
   dispose() {
+    this.inserts?.dispose();this.inserts=undefined;
+    this.studio?.dispose();this.studio=undefined;this.studioOutput?.destroy();this.studioOutput=undefined;this.studioView=undefined;
     this.stop();
     this.unsubscribeDeviceLost?.();
     this.unsubscribeDeviceLost = null;

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import AutoEdit from '$lib/studio/AutoEdit.svelte';
+  import { autoEditOpen, draft, override, score } from '$lib/studio/session';
   import { slotIndexForId } from '$lib/modules/rackSlots';
   import { slotPreparation, scenePreparation, retrySlotPreparation } from '$lib/runtime/timing/preparation';
   import { setupMusicalTiming, setupMusicalTimingMix, setupPatternFollowingTiming } from '$lib/runtime/timing/musicalSetup';
@@ -12,11 +14,11 @@
   import PresetSelector from '../rack/PresetSelector.svelte';
   import TimingTriggers from './TimingTriggers.svelte';
   import TimingEventStrip from './TimingEventStrip.svelte';
-  import { rampRange,scaleRampRange,rampPreset,RAMP_PRESET_NAMES,RAMP_PREVIEW_PATHS } from '$lib/runtime/timing/rampPresets';
+  import { grooveRampBank,rampRange,scaleRampRange,rampPreset,RAMP_PRESET_NAMES,RAMP_PREVIEW_PATHS } from '$lib/runtime/timing/rampPresets';
   import { effectiveClipTiming, effectiveTimingTrigger, timingSchedules, setTimingScope, timingSettings, selectedTimingSlot, timingEditorCollapsed, timingEditorTab, timingLive, timingStatus, timingClipRestrictions, setClipTiming } from '$lib/stores/timing';
   import { pgmSource } from '$lib/stores/pgm';
   import { currentRackSlotForModule, videoLayers } from '$lib/stores/rack';
-  import { defaultClipTiming, type ClipTiming, type Snap, type CurveShape } from '$lib/runtime/timing/envelope';
+  import { defaultClipTiming, type RampConfig, type ClipTiming, type Snap, type CurveShape } from '$lib/runtime/timing/envelope';
   import { timingRuntime } from '$lib/runtime/timing/TimingRuntime';
   import { undoTiming, redoTiming } from '$lib/stores/timing';
   import { TIMING_BUDGET_OPTIONS, timingCacheCapacity, timingSceneErrors } from '$lib/stores/timing';
@@ -37,7 +39,11 @@
     return {beats:(burst.end-burst.at)/secondsPerBeat,starts:burst.repeats.slice(0,-1).map(t=>(t-burst.at)/secondsPerBeat)};
   });
   const status=$derived($timingStatus[$selectedTimingSlot]);
-  const range=$derived(rampRange(config.ramp));
+  let curveSelection=$state(0);
+  const curveIndex=$derived(Math.min(curveSelection,Math.max(0,(config.ramp.bank?.length??1)-1)));
+  const editorRamp=$derived(config.ramp.cycleMode==='sequence'&&config.ramp.bank?.length
+    ? {...config.ramp,legacy:undefined,...config.ramp.bank[curveIndex]} : config.ramp);
+  const range=$derived(rampRange(editorRamp));
   const number=$derived(slotIndexForId($selectedTimingSlot)??0);
   const used=$derived($timingCacheCapacity.usedBytes/2**30);
   const capacityErrors=$derived(Object.values($timingStatus).filter(s=>s.state==='error' && s.requiredBytes));
@@ -67,10 +73,25 @@
     const choices=[...(config.ramp.cycleChoices??[1,2,4,8])];choices[index]=beats;
     update({ramp:{...config.ramp,cycleChoices:choices}});
   }
+  function changeCycleMode(mode:NonNullable<RampConfig['cycleMode']>){
+    setClipTiming($selectedTimingSlot,{...config,ramp:{...config.ramp,cycleMode:mode,
+      bank:mode==='sequence'?(config.ramp.bank?.length?config.ramp.bank:grooveRampBank()):config.ramp.bank}});
+  }
+  function moveCurve(direction:number){
+    const bank=[...(config.ramp.bank??[])],target=curveIndex+direction;
+    if(target<0||target>=bank.length)return;
+    [bank[curveIndex],bank[target]]=[bank[target],bank[curveIndex]];
+    setClipTiming($selectedTimingSlot,{...config,ramp:{...config.ramp,bank}});curveSelection=target;
+  }
   function update(patch:Partial<ClipTiming>){
     if(patch.ramp){
       const nextRange=rampRange(patch.ramp);
       if(nextRange.max>2)patch={...patch,ramp:scaleRampRange(patch.ramp,Math.min(2,nextRange.min),2)};
+    }
+    if(patch.ramp&&config.ramp.cycleMode==='sequence'&&config.ramp.bank?.length){
+      const {cycleBeats,shape,points,legacy}=patch.ramp;
+      const curve={cycleBeats,shape,points,legacy};
+      patch={...patch,ramp:{...config.ramp,bank:config.ramp.bank.map((entry,i)=>i===curveIndex?curve:entry)}};
     }
     setClipTiming($selectedTimingSlot,{...config,...patch});
   }
@@ -106,9 +127,21 @@
   <header>
     <button class="timing-collapse" onclick={()=>timingEditorCollapsed.update(v=>!v)} aria-expanded={!$timingEditorCollapsed} aria-label="Toggle timing editor">{$timingEditorCollapsed?'▸':'▾'} TIMING</button>
     <button aria-label="GPU interpolation for all Speedramp decks" aria-pressed={$timingSettings.gpuInterpolation!==false} title="Prepare every required Speedramp clip to at least 96 FPS before Play. Failures block playback until retried. Off explicitly selects original clips." onclick={()=>timingSettings.update(s=>({...s,gpuInterpolation:s.gpuInterpolation===false}))}>INTERPOLATION {$timingSettings.gpuInterpolation===false?'OFF · REALTIME':'ON · REQUIRED'}</button>
-    <button disabled={$transportDisplay.playing} title="One Bank A throughout, synth note triggers, 100% chance, 50% density, zero gap. Hold one clip first; the top Order control enables switching." onclick={setupMusicalTiming}>RAMP TEST</button>
-    <button disabled={$transportDisplay.playing} title="First three loaded clips: two-beat ramp, short stutter, one-beat reverse sampler sequence. Synth MIDI, 100% chance, 50% density, Linear cuts. One beat of normal playback after each gesture, calculated at the current BPM." onclick={setupMusicalTimingMix}>THREE-EFFECT TEST</button>
-    <button disabled={$transportDisplay.playing} title="First two loaded clips follow vocal phrase tails and actual repeated-note runs. No rotation, probability drops, invented repeat spacing or added gap. Requires matching stem envelopes and pitched MIDI." onclick={setupPatternFollowingTiming}>FOLLOW MUSIC TEST</button>
+    <button aria-pressed={$autoEditOpen} aria-label="Auto Edit" title="Show song cuts and transitions. Turn off to edit individual deck timing." onclick={()=>{
+      autoEditOpen.set(!$autoEditOpen);timingEditorCollapsed.set(false);draft.set(null);override.set(null);
+    }}>AUTO EDIT</button>
+    {#if !$autoEditOpen}
+      <select aria-label="Timing setups" title="Load a musical timing setup" disabled={$transportDisplay.playing} onchange={e=>{
+        const setup=e.currentTarget.value;e.currentTarget.value='';
+        if(setup==='ramp')void setupMusicalTiming();
+        if(setup==='mix')void setupMusicalTimingMix();
+        if(setup==='follow')void setupPatternFollowingTiming();
+      }}>
+        <option value="" disabled>SETUPS</option>
+        <option value="ramp">Ramp test</option>
+        <option value="mix">Three-effect test</option>
+        <option value="follow">Follow music test</option>
+      </select>
     <button class="follow-on-air" aria-pressed={followOnAir} onclick={()=>followOnAir=!followOnAir} title="Follow the on-air clip in this editor. Off keeps your selected clip open.">FOLLOW ON AIR</button>
     <button class="scope" aria-label="Timing settings scope" title="Scope for the entire TIMING workspace. GLOBAL shares ramp, stutter and trigger settings; each video keeps its assigned effect. MODULAR edits each video separately. PERFORM is unaffected." onclick={()=>setTimingScope($timingSettings.scope==='deck'?'global':'deck')}>{$timingSettings.scope==='deck'?'MODULAR · PER VIDEO':'GLOBAL · ALL VIDEOS'}</button><span class="clip">S{number} · {$videoLayers[$selectedTimingSlot]?.name??'SELECT / LOAD A CLIP'}</span>
     <span class="live">{live?.rate.toFixed(2)??'1.00'}× · SRC {live?.sourceSeconds.toFixed(2)??'0.00'}s</span>
@@ -116,6 +149,10 @@
     <button title="Save all Timing settings in this browser, including Global or Modular scope. Clips and audio are not embedded." onclick={saveTimingPreset}>SAVE PRESET</button>
     <button title="Restore the Timing settings saved in this browser." onclick={loadTimingPreset}>LOAD PRESET</button>
     {#if $timingPresetStatus}<span role="status">{$timingPresetStatus}</span>{/if}
+    {:else}
+      <span class="clip">{$score?.title??'AUTO EDIT'} · {$score?.cues.length??0} CUTS · TIMING → TRANSITIONS → OUTPUT FX</span>
+      <span class="memory">{used.toFixed(2)} / {$timingSettings.budgetGiB} GiB</span>
+    {/if}
   </header>
   {#if status?.state==='error' && !status.requiredBytes && !$timingClipRestrictions[$selectedTimingSlot]}
     <div class="capacity-notice" role="alert">
@@ -135,6 +172,9 @@
   {/if}
   {#if !$timingEditorCollapsed}
     {#if $timingClipRestrictions[$selectedTimingSlot]}<p role="alert" class="capacity-notice">{$timingClipRestrictions[$selectedTimingSlot]}</p>{/if}
+    {#if $autoEditOpen}
+      <AutoEdit/>
+    {:else}
     <TimingTriggers/>
     <div class="editor-controls">
       <div class="tabs" role="tablist" aria-label="Timing effect">
@@ -145,19 +185,19 @@
       </div>
       <div class="effect-parameters">
       {#if $timingEditorTab==='ramp'}
-        <label>MIN × <input aria-label="Ramp minimum speed" type="number" min=".25" max="2" step=".05" value={Number(range.min.toFixed(2))} onchange={e=>{const n=Number(e.currentTarget.value);if(Number.isFinite(n))update({ramp:scaleRampRange(config.ramp,n,Math.max(n,range.max))});}}/></label>
-        <label>MAX × <input aria-label="Ramp maximum speed" type="number" min=".25" max="2" step=".05" value={Number(range.max.toFixed(2))} onchange={e=>{const n=Number(e.currentTarget.value);if(Number.isFinite(n))update({ramp:scaleRampRange(config.ramp,Math.min(n,range.min),n)});}}/></label>
-        <label>RETRIGGER <select aria-label="Ramp retrigger mode" title="Finish lets the entire curve play and ignores hits while busy. Restart begins the curve again on every accepted hit." value={config.ramp.retrigger??'restart'} onchange={e=>update({ramp:{...config.ramp,retrigger:e.currentTarget.value as 'finish'|'restart'}})}><option value="finish">FINISH CURVE</option><option value="restart">RESTART ON HIT</option></select></label>
+        <label>MIN × <input aria-label="Ramp minimum speed" type="number" min=".25" max="2" step=".05" value={Number(range.min.toFixed(2))} onchange={e=>{const n=Number(e.currentTarget.value);if(Number.isFinite(n))update({ramp:scaleRampRange(editorRamp,n,Math.max(n,range.max))});}}/></label>
+        <label>MAX × <input aria-label="Ramp maximum speed" type="number" min=".25" max="2" step=".05" value={Number(range.max.toFixed(2))} onchange={e=>{const n=Number(e.currentTarget.value);if(Number.isFinite(n))update({ramp:scaleRampRange(editorRamp,Math.min(n,range.min),n)});}}/></label>
+        <label>RETRIGGER <select aria-label="Ramp retrigger mode" title="Finish lets the entire curve play and ignores hits while busy. Restart begins the curve again on every accepted hit." value={config.ramp.retrigger??'restart'} onchange={e=>setClipTiming($selectedTimingSlot,{...config,ramp:{...config.ramp,retrigger:e.currentTarget.value as 'finish'|'restart'}})}><option value="finish">FINISH CURVE</option><option value="restart">RESTART ON HIT</option></select></label>
         {#if followsTail}<span>DURATION · DETECTED PHRASE TAIL</span>{/if}
-        <label>CYCLE <select disabled={followsTail} aria-label="Ramp cycle mode" title="Fixed uses one length. Random chooses a selected musical length for each trigger and completes that effect before another trigger is accepted." value={config.ramp.cycleMode??'fixed'} onchange={e=>update({ramp:{...config.ramp,cycleMode:e.currentTarget.value as 'fixed'|'random',cycleChoices:config.ramp.cycleChoices??[1,2,4,8]}})}><option value="fixed">FIXED</option><option value="random">RANDOM</option></select></label>
+        <label>CYCLE <select disabled={followsTail} aria-label="Ramp cycle mode" title="Ordered curves advance on accepted hits. Random length keeps the same shape." value={editorRamp.cycleMode??'fixed'} onchange={e=>changeCycleMode(e.currentTarget.value as NonNullable<RampConfig['cycleMode']>)}><option value="fixed">FIXED</option><option value="random">RANDOM LENGTH</option><option value="sequence">ORDERED CURVES</option></select></label>
         {#if config.ramp.cycleMode==='random'}
           {#each [0,1,2,3] as i (i)}<label>{i+1}<select aria-label={`Ramp random cycle choice ${i+1}`} value={(config.ramp.cycleChoices??[1,2,4,8])[i]??[1,2,4,8][i]} onchange={e=>changeCycleChoice(i,Number(e.currentTarget.value))}>{#each cycleOptions as beats (beats)}<option value={beats}>{cycleLabel(beats)}</option>{/each}</select></label>{/each}
         {:else}
-          <select disabled={followsTail} aria-label="Ramp cycle" title="Length of one complete speed curve after a trigger. In 4/4, 2 beats is half a bar and 4 beats is one bar. A 2-bar ramp runs once for 8 beats, then normal playback resumes until the next accepted trigger." value={config.ramp.cycleBeats} onchange={e=>update({ramp:{...config.ramp,cycleBeats:Number(e.currentTarget.value)}})}>{#each cycleOptions as beats (beats)}<option value={beats}>{cycleLabel(beats)}</option>{/each}</select>
+          <select disabled={followsTail} aria-label="Ramp cycle" title="Length of one complete speed curve after a trigger. In 4/4, 2 beats is half a bar and 4 beats is one bar. A 2-bar ramp runs once for 8 beats, then normal playback resumes until the next accepted trigger." value={editorRamp.cycleBeats} onchange={e=>update({ramp:{...editorRamp,cycleBeats:Number(e.currentTarget.value)}})}>{#each cycleOptions as beats (beats)}<option value={beats}>{cycleLabel(beats)}</option>{/each}</select>
         {/if}
-        <label>SHAPE <select aria-label="Ramp interpolation" value={config.ramp.shape} onchange={(e)=>update({ramp:{...config.ramp,legacy:undefined,shape:e.currentTarget.value as CurveShape}})}>{#each ['smooth','sine','linear','tension','hold'] as shape (shape)}<option value={shape}>{shape.toUpperCase()}</option>{/each}</select></label>
+        <label>SHAPE <select aria-label="Ramp interpolation" value={editorRamp.shape} onchange={(e)=>update({ramp:{...editorRamp,legacy:undefined,shape:e.currentTarget.value as CurveShape}})}>{#each ['smooth','sine','linear','tension','hold'] as shape (shape)}<option value={shape}>{shape.toUpperCase()}</option>{/each}</select></label>
         <label>SNAP <select aria-label="Ramp snapping" title="Align points while editing the curve. This changes where you can place points; it does not change when music triggers the effect." bind:value={snap}>{#each ['off','bar','beat','16th','32nd','64th'] as option (option)}<option value={option}>{option.toUpperCase()}</option>{/each}</select></label>
-        <button onclick={()=>update({ramp:{...defaultClipTiming().ramp,cycleBeats:config.ramp.cycleBeats,retrigger:config.ramp.retrigger}})}>RESET SHAPE</button>
+        <button onclick={()=>update({ramp:{...defaultClipTiming().ramp,cycleBeats:editorRamp.cycleBeats,retrigger:editorRamp.retrigger}})}>RESET SHAPE</button>
       {:else if $timingEditorTab==='timesampler'}
         <label>BEHAVIOR <select aria-label="Timesampler behavior" value={config.sampler.behavior} onchange={e=>update({sampler:{...config.sampler,behavior:e.currentTarget.value as ClipTiming['sampler']['behavior']}})}><option value="hit">TRIGGERED SAMPLE</option><option value="phrase">TRIGGERED SEQUENCE</option><option value="continuous">ORIGINAL · CONTINUOUS</option></select></label>
         {#if config.sampler.behavior!=='continuous'}<label>LAUNCH <select aria-label="Timesampler phrase launch" value={config.sampler.launchBeats} onchange={e=>update({sampler:{...config.sampler,launchBeats:Number(e.currentTarget.value) as 1|4}})}><option value={1}>NEXT BEAT</option><option value={4}>NEXT BAR</option></select></label>{/if}
@@ -172,13 +212,23 @@
       {/if}
       </div>
       {#if $timingEditorTab==='ramp'}
-      <div class="shape-bank" aria-label="Ramp shape presets">{#each RAMP_PRESET_NAMES as name (name)}<button title={name==='COSINE'?'ZigSwap cosine · 0.5× → 2× → 0.5×':name==='SMASH'?'ZigSwap smash · 12 beats at ¼×, 1 at 2×, 3 at 1×':`Perform ${name} curve`} aria-label={`Ramp shape ${name}`} onclick={()=>update({ramp:{...rampPreset(name,config.ramp.cycleBeats),cycleMode:config.ramp.cycleMode,cycleChoices:config.ramp.cycleChoices,retrigger:config.ramp.retrigger}})}><svg viewBox="0 0 64 24" aria-hidden="true"><path d={RAMP_PREVIEW_PATHS[name]} fill="none" stroke="currentColor" stroke-width="1"/></svg><span>{name}</span></button>{/each}</div>
+      <div class="shape-bank" aria-label="Ramp shape presets">{#each RAMP_PRESET_NAMES as name (name)}<button title={name==='COSINE'?'ZigSwap cosine · 0.5× → 2× → 0.5×':name==='SMASH'?'ZigSwap smash · 12 beats at ¼×, 1 at 2×, 3 at 1×':`Perform ${name} curve`} aria-label={`Ramp shape ${name}`} onclick={()=>update({ramp:{...rampPreset(name,editorRamp.cycleBeats),cycleMode:editorRamp.cycleMode,cycleChoices:editorRamp.cycleChoices,retrigger:editorRamp.retrigger}})}><svg viewBox="0 0 64 24" aria-hidden="true"><path d={RAMP_PREVIEW_PATHS[name]} fill="none" stroke="currentColor" stroke-width="1"/></svg><span>{name}</span></button>{/each}</div>
       {/if}
     </div>
+      {#if $timingEditorTab==='ramp'&&config.ramp.cycleMode==='sequence'}
+        <div class="curve-cycle" aria-label="Ordered ramp curves">
+          {#each config.ramp.bank??[] as curve,i (curve)}
+            <button aria-label={`Edit ramp curve ${i+1}`} aria-pressed={curveIndex===i} class:on-air={live?.curveIndex===i&&live?.state==='burst'} onclick={()=>curveSelection=i}>{i+1} · {cycleLabel(curve.cycleBeats)}{live?.curveIndex===i&&live?.state==='burst'?' · PLAYING':''}</button>
+          {/each}
+          <button aria-label="Move ramp curve earlier" disabled={curveIndex===0} onclick={()=>moveCurve(-1)}>←</button>
+          <button aria-label="Move ramp curve later" disabled={curveIndex===(config.ramp.bank?.length??1)-1} onclick={()=>moveCurve(1)}>→</button>
+          <span>EDIT {curveIndex+1} · EACH HIT → NEXT CURVE</span>
+        </div>
+      {/if}
     <div class="effect-stage" class:sampler-stage={$timingEditorTab==='timesampler'}>
     {#if $timingEditorTab==='ramp'}
 
-      <TimingCurve ramp={config.ramp} phase={config.effect==='ramp'?live?.phase??0:0} {snap} onchange={(ramp)=>update({ramp})}/>
+      <TimingCurve ramp={editorRamp} phase={config.effect==='ramp'&&(config.ramp.cycleMode!=='sequence'||live?.curveIndex===curveIndex)?live?.phase??0:0} {snap} onchange={(ramp)=>update({ramp})}/>
     {:else if $timingEditorTab==='timesampler'}
       <div class="sampler-controls"><ModuleControls timingOnly samplerTriggered={config.sampler.behavior==='hit'} moduleId="timesampler" params={config.sampler.controls} color={timingEffectAccent('timesampler')} onUpdate={(key,value)=>update({sampler:{...config.sampler,controls:{...config.sampler.controls,[key]:value}}})}/><div class="sampler-presets"><PresetSelector params={config.sampler.controls} presets={presetsForModule('timesampler')} color={timingEffectAccent('timesampler')} label="Timesampler preset" onApplyPreset={values=>update({sampler:{...config.sampler,controls:{...config.sampler.controls,...values}}})}/></div></div>
       <SamplerGrid config={config.sampler} sourceSeconds={live?.sourceSeconds??0} duration={live?.sourceDurationSeconds??0} normalSeconds={live?.samplerNormal??0} trace={live?.samplerTrace??[]} beat={live?.beat??0} enabled={config.effect==='timesampler'} state={live?.state??'waiting'} queuedAt={live?.samplerQueuedAt??null} time={live?.time??0} end={live?.burstEnd??null}/>
@@ -187,12 +237,16 @@
     {/if}
     </div>
     <TimingEventStrip/>
+    {/if}
     <TimingFooter />
   {/if}
   </fieldset>
 </section>
 
 <style>
+  .curve-cycle{display:flex;align-items:center;gap:6px;padding:6px;min-width:0;background:#101719;font:8px var(--font-ui)}
+  .curve-cycle button[aria-pressed="true"]{color:var(--timing-accent);border-color:var(--timing-accent)}
+  .curve-cycle button.on-air{background:#19302e}.curve-cycle span{margin-left:auto}
   .processing-notice{display:flex;align-items:center;gap:10px;padding:9px;background:#1b292b;color:#83ccc5;font:9px var(--font-ui)}
   .follow-on-air[aria-pressed="true"]{color:var(--timing-accent);border-color:var(--timing-accent)}
   .effect-stage{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:var(--timing-plot-height,200px);min-width:0;background:#090b0c}
@@ -205,6 +259,8 @@
   .effect-parameters{display:flex;flex-wrap:nowrap;align-items:center;gap:8px 12px;min-width:0}
   .editor-controls{display:grid!important;grid-template-columns:max-content max-content minmax(0,1fr);align-items:center!important;height:64px;min-height:64px;box-sizing:border-box;overflow-x:auto}
   .tabs{flex-shrink:0;white-space:nowrap}
+  header>button,header>select{min-height:21px;white-space:nowrap;font-size:9px;color:#8999a9}
+  header button[aria-pressed=true]:not(.timing-collapse){color:var(--timing-accent);border-color:#34504c;background:#192b29;box-shadow:var(--control-shadow-pressed)}
   header>span{min-width:0}.live{width:152px;text-align:right;flex-shrink:0;font-variant-numeric:tabular-nums}.memory{width:94px;text-align:right;flex-shrink:0}
 
   .shape-bank{display:flex;flex-wrap:nowrap;overflow-x:auto;min-width:0;height:48px;gap:3px;padding:2px 0;background:#0e1012}.shape-bank button{width:64px;flex-shrink:0;padding:2px;color:#76958f}.shape-bank button:hover{color:var(--timing-accent);background:#1b2826}.shape-bank svg{display:block;width:100%;height:22px}.shape-bank span{font:6px var(--font-mono)}

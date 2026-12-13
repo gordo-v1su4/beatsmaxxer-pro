@@ -75,6 +75,7 @@
 	},
 	"dependencies": {
 		"@lucide/svelte": "^1.27.0",
+		"@mediabunny/aac-encoder": "1.51.0",
 		"@soundtouchjs/audio-worklet": "^2.1.0",
 		"@soundtouchjs/core": "2.1.0",
 		"@soundtouchjs/interpolation-strategy-lanczos": "2.1.0",

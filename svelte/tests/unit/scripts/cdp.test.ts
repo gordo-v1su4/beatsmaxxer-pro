@@ -13,6 +13,16 @@ import {
 const svelteRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 
 describe('CDP browser isolation', () => {
+  it('allows Windows headless GPU testing without forcing a software adapter',()=>{
+    vi.stubEnv('QA_NATIVE_GPU','1');
+    try{
+      const flags=chromeLaunchArgs('chrome',9222,'profile',false,false,'win32');
+      expect(flags).toContain('--headless=new');
+      expect(flags.join(' ')).not.toContain('swiftshader');
+      expect(chromeLaunchArgs('chrome',9222,'profile',false,false,'linux')).toContain('--use-webgpu-adapter=swiftshader');
+    }finally{vi.unstubAllEnvs();}
+  });
+
   it('keeps Chrome profiles repo-local and outside Vite\'s watched root', () => {
     expect(browserProfilesRoot()).toBe(resolve(svelteRoot, '../.artifacts/browser-profiles'));
     expect(browserProfilesRoot().startsWith(`${svelteRoot}/`)).toBe(false);
