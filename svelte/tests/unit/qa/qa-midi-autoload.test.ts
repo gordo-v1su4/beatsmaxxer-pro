@@ -13,7 +13,7 @@ import {
   qaLoopRegionForDuration,
 } from '$lib/qa/loadQaMedia';
 import { midiUiOpen, setMidiUiOpen } from '$lib/stores/rackUi';
-import { moduleTriggerSource, setModuleTriggerSource } from '$lib/stores/midiTrigger';
+import { moduleTriggerSource, setModuleTriggerSource, setAllModuleTriggerSources } from '$lib/stores/midiTrigger';
 
 describe('QA MIDI autoload', () => {
   test('does not load rack module parts unless qaMidi=1', () => {
@@ -103,9 +103,10 @@ describe('MIDI surface toggle', () => {
     moduleTriggerSource.set({});
   });
 
-  test('hiding MIDI returns every module to audio triggers', () => {
+  test('hiding MIDI returns MIDI routes to audio while preserving BEATS', () => {
     setModuleTriggerSource('transition', 'midi');
     setModuleTriggerSource('leak', 'midi');
+    setModuleTriggerSource('timesampler', 'beat');
     setMidiUiOpen(true);
     expect(get(midiUiOpen)).toBe(true);
     expect(get(moduleTriggerSource).transition).toBe('midi');
@@ -114,5 +115,12 @@ describe('MIDI surface toggle', () => {
     expect(get(midiUiOpen)).toBe(false);
     expect(get(moduleTriggerSource).transition).toBe('audio');
     expect(get(moduleTriggerSource).leak).toBe('audio');
+    expect(get(moduleTriggerSource).timesampler).toBe('beat');
+  });
+
+  test('an explicit all-module source change includes BEATS routes', () => {
+    moduleTriggerSource.set({timesampler: 'beat', leak: 'midi', punch: 'audio'});
+    setAllModuleTriggerSources('audio');
+    expect(get(moduleTriggerSource)).toEqual({timesampler: 'audio', leak: 'audio', punch: 'audio'});
   });
 });

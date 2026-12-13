@@ -1,6 +1,6 @@
 import { writable, derived, get } from 'svelte/store';
 import { rackTop, rackBottom } from '$lib/stores/rack';
-import { setAllModuleTriggerSources } from '$lib/stores/midiTrigger';
+import { resetModuleMidiTriggerSources } from '$lib/stores/midiTrigger';
 
 /** Per-module control collapse — preview-only strip when true. */
 export const moduleCollapsed = writable<Record<string, boolean>>({});
@@ -99,7 +99,7 @@ export const midiUiOpen = writable(false);
 
 export function setMidiUiOpen(open: boolean) {
   midiUiOpen.set(open);
-  if (!open) setAllModuleTriggerSources('audio');
+  if (!open) resetModuleMidiTriggerSources();
 }
 
 /** Loaded parts stay available; the Top Bar AUD/MIDI toggle opens the surface. */

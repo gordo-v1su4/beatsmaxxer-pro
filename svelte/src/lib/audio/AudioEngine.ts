@@ -1007,6 +1007,7 @@ export class AudioEngine implements IAudioEngine {
 
   configureTimeSampler(config: TimeSamplerConfig) {
     const input: LiveTimeSamplerInput = {
+      beatTriggers: config.beatTriggers,
       liveFftTriggers: config.liveFftTriggers,
       controls: config.controls,
       sourceDurationSeconds: config.sourceDurationSeconds,

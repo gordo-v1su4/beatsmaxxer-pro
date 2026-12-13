@@ -37,7 +37,7 @@ export interface ImmediateParameterChangeEvent extends TransportEventBase {
 }
 
 export interface TriggerEvent extends TransportEventBase {
-  type: "manual-trigger" | "midi-trigger" | "onset-trigger";
+  type: "manual-trigger" | "midi-trigger" | "beat-trigger" | "onset-trigger";
 }
 
 export interface ScheduledBoundaryEvent extends TransportEventBase {
@@ -60,6 +60,7 @@ const EVENT_PRIORITY: Record<TransportEvent["type"], number> = {
   "immediate-parameter-change": 2,
   "manual-trigger": 3,
   "midi-trigger": 4,
+  "beat-trigger": 4,
   "onset-trigger": 5,
   "scheduled-boundary": 6,
 };

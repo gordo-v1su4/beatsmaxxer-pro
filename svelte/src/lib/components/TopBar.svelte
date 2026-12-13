@@ -5,7 +5,7 @@
   import { songAudioPending } from '$lib/audio/songReadiness';
   import { Upload, Play, Square, Music4, Disc3, Pause, Film, X, Undo2, Redo2, Shuffle, ChevronsDownUp, ChevronsUpDown, ListMusic } from '@lucide/svelte';
   import { audioEngine } from '$lib/audio';
-  import { canRedo, canUndo, fxHold, rackBottom, rackTop, redoRackParams, undoRackParams } from '$lib/stores/rack';
+  import { canRedo, canUndo, fxHold, rackBottom, rackTop, redoRackParams, undoRackParams, midiLayers } from '$lib/stores/rack';
   import { canUndoTiming, canRedoTiming, undoTiming, redoTiming, timingEditorCollapsed, setTimingCutOrder, timingSettings, setTimingOrder, type TimingOrder } from '$lib/stores/timing';
   import { allModulesCollapsed, midiUiOpen, setMidiUiOpen, setMinimalPerformView, viewMode, fxLibOpen, pgmRailOpen, playbackWorkspace } from '$lib/stores/rackUi';
   import { timingSourcesCompact } from '$lib/stores/timingLayout';
@@ -66,6 +66,7 @@
   let tapTimes: number[] = [];
   let soundTouch = $state(audioEngine.getSoundTouchState());
   let openMenu = $state<string | null>(null);
+  const moduleMidiCount = $derived(Object.values($midiLayers).filter(Boolean).length);
 
   let audioInput: HTMLInputElement;
   let clipsInput: HTMLInputElement;
@@ -465,25 +466,6 @@
       {arrangementBadge.label}
     </div>
 
-    {#if $viewMode === 'perform'}
-      {#if $midiChannels.length === 0}
-        <div class="rhy-badge" data-tone="error" role="status" title="No MIDI stems loaded for Perform" style="border-color:#ef444455;color:#ef4444">
-          <Music4 size={10} /> MIDI MISSING
-        </div>
-      {:else}
-        <TopMenu id="pgm-midi" label={`MIDI · ${$pgmMidiChannelIds.length}/${$midiChannels.length}`} openId={openMenu}
-          onOpen={(id) => (openMenu = id)} active={$pgmMidiChannelIds.length > 0} title="MIDI stems that advance Program">
-          <div class="menu-section-label">MIDI CUT SOURCES</div>
-          {#each $midiChannels as channel (channel.id)}
-            {@const selected = $pgmMidiChannelIds.includes(channel.id)}
-            <TopBtn label={channel.name} active={selected} accent
-              title={`${selected ? 'Mute' : 'Use'} ${channel.name} for Program cuts`}
-              onclick={() => pgmMidiChannelIds.update(ids => selected ? ids.filter(id => id !== channel.id) : [...ids, channel.id])} />
-          {/each}
-        </TopMenu>
-      {/if}
-    {/if}
-
     <button type="button" onclick={handleTap} class="tap-btn" data-flash={tapFlash}>TAP</button>
 
     <div class="divider"></div>
@@ -528,6 +510,26 @@
     </div>
 
     <div class="topbar-actions">
+    {#if $viewMode === 'perform'}
+      {#if $midiChannels.length === 0}
+        <div class="rhy-badge" data-tone={moduleMidiCount?'ok':'neutral'} role="status" title={moduleMidiCount?`${moduleMidiCount} module MIDI part(s) loaded. Global cut MIDI has no parts selected.`:'No module or global cut MIDI loaded. Load MIDI in MODULATE or the global MIDI input.'}>
+          <Music4 size={10} /> {moduleMidiCount?`MIDI · ${moduleMidiCount} MODULE`:'MIDI · NONE'}
+        </div>
+      {:else}
+        <TopMenu id="pgm-midi" label={`MIDI · ${$pgmMidiChannelIds.length}/${$midiChannels.length}`} openId={openMenu}
+          onOpen={(id) => (openMenu = id)} active={$pgmMidiChannelIds.length > 0} title="MIDI stems that advance Program">
+          <div class="menu-section-label">MIDI CUT SOURCES</div>
+          {#each $midiChannels as channel (channel.id)}
+            {@const selected = $pgmMidiChannelIds.includes(channel.id)}
+            <TopBtn label={channel.name} active={selected} accent
+              title={`${selected ? 'Mute' : 'Use'} ${channel.name} for Program cuts`}
+              onclick={() => pgmMidiChannelIds.update(ids => selected ? ids.filter(id => id !== channel.id) : [...ids, channel.id])} />
+          {/each}
+        </TopMenu>
+      {/if}
+    {/if}
+
+
     <!-- Beside VOL, but outside topbar-main, whose overflow would clip the panel. -->
     <input bind:this={workflowInput} type="file" accept=".json,application/json" onchange={importWorkflow} hidden />
       <TopMenu

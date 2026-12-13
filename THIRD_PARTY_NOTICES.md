@@ -3,6 +3,19 @@
 Beatsmaxxer Pro is MIT-licensed (see [`LICENSE`](./LICENSE)). It ships the
 following third-party software, each under its own license.
 
+## Kinetograph looks — Apache-2.0
+
+CRT and Tape in VHS / CAM adapt the WGSL shaders in
+[`examples/launch/looks.ts`](https://github.com/0xS4N4TG/kinetograph/blob/86f44c84d3ce7ab460953dbf97c2d29fb0c7ca2f/examples/launch/looks.ts).
+Copyright 2026 Sanat Gupta. Pinned revision: `86f44c84d3ce7ab460953dbf97c2d29fb0c7ca2f`.
+
+Changes in `svelte/src/lib/rendering/webgpu/shaders/kinetographLooks.wgsl.ts`:
+existing resident-source sampling bindings, normalized full-frame geometry,
+transport-time animation, beat envelopes and restrained rack controls. The
+Kinetograph engine is not included. The adapted shader retains Apache-2.0.
+The original [license](./svelte/static/licenses/kinetograph/LICENSE.md) and
+[NOTICE](./svelte/static/licenses/kinetograph/NOTICE) ship with web and desktop builds.
+
 ## SoundTouchJS — MPL-2.0
 
 Real-time pitch and tempo processing (KEY / PITCH / TEMPO).

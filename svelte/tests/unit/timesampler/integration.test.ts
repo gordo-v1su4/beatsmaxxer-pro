@@ -10,6 +10,7 @@ import {
   timeSamplerParamsFromControls,
 } from "$lib/timesampler/integration";
 import { createTimeSamplerState } from "$lib/timesampler/reducer";
+import { BeatGrid } from "$lib/transport/BeatGrid";
 import { compilePerformCutCues } from "$lib/runtime/pgm/PerformCutCues";
 import { EffectCompletion, PERFORM_MINIMUM_SHOT_SECONDS } from '$lib/runtime/effectCompletion';
 
@@ -43,6 +44,80 @@ const CONTROLS = {
   rate: 43,
   accent: 0,
 };
+
+test('explicit beat triggers follow grid boundaries independently of MIDI and onset strength', () => {
+  const runtime = new LiveScheduleRuntime();
+  runtime.configureTimeSampler({controls: CONTROLS, sourceDurationSeconds: 8,
+    beatTriggers: true, midiNotes: [{time: .3}]});
+  expect(runtime.generatedTriggerEvents(transport(.2), 100)).toEqual([]);
+  expect(runtime.generatedTriggerEvents(transport(.8), 100)).toEqual([]);
+  expect(runtime.generatedTriggerEvents(transport(1.2), 0)).toEqual([
+    {type: 'beat-trigger', transportSeconds: .5}
+  ]);
+  expect(runtime.generatedTriggerEvents(transport(3.1), 100)).toEqual([
+    {type: 'beat-trigger', transportSeconds: 1},
+    {type: 'beat-trigger', transportSeconds: 1.5}
+  ]);
+  expect(runtime.generatedTriggerEvents(transport(8, {discontinuityGeneration: 1}), 100)).toEqual([]);
+  expect(runtime.generatedTriggerEvents(transport(8.5, {discontinuityGeneration: 1, playing: false}), 100)).toEqual([]);
+});
+
+test('hosted beat triggers wait for the first analyzed beat instead of firing extrapolated pre-roll beats', () => {
+  const runtime = new LiveScheduleRuntime();
+  const grid = new BeatGrid([2, 2.5, 3.2], 120);
+  const sample = (seconds: number) => transport(0, {
+    ...grid.sample(seconds), transportSeconds: seconds,
+    transportSecondsAtBeat: beat => grid.transportSecondsAtBeat(beat),
+  });
+  runtime.configureTimeSampler({controls: CONTROLS, sourceDurationSeconds: 8, beatTriggers: true});
+  expect(runtime.generatedTriggerEvents(sample(0), 100)).toEqual([]);
+  expect(runtime.generatedTriggerEvents(sample(1.9), 100)).toEqual([]);
+  expect(runtime.generatedTriggerEvents(sample(2.1), 0)).toEqual([
+    {type: 'beat-trigger', transportSeconds: 2},
+  ]);
+  expect(runtime.generatedTriggerEvents(sample(3.3), 0)).toEqual([
+    {type: 'beat-trigger', transportSeconds: 2.5},
+    {type: 'beat-trigger', transportSeconds: 3.2},
+  ]);
+});
+
+test('changing trigger routes and seeking re-arm beat scanning without replaying old boundaries', () => {
+  const runtime = new LiveScheduleRuntime();
+  const config = {controls: CONTROLS, sourceDurationSeconds: 8, sourceKey: 'clip-a'};
+  runtime.configureTimeSampler({...config, triggerKey: 'audio'});
+  runtime.generatedTriggerEvents(transport(.2), 0);
+  runtime.configureTimeSampler({...config, triggerKey: 'beat', beatTriggers: true});
+  expect(runtime.generatedTriggerEvents(transport(3.2), 100)).toEqual([]);
+  expect(runtime.generatedTriggerEvents(transport(4.1), 100)).toEqual([
+    {type: 'beat-trigger', transportSeconds: 2},
+  ]);
+  expect(runtime.generatedTriggerEvents(transport(.2, {discontinuityGeneration: 1}), 100)).toEqual([]);
+  expect(runtime.generatedTriggerEvents(transport(1.1, {discontinuityGeneration: 1}), 0)).toEqual([
+    {type: 'beat-trigger', transportSeconds: .5},
+  ]);
+  runtime.configureTimeSampler({...config, sourceKey: 'clip-b', triggerKey: 'beat', beatTriggers: true});
+  expect(runtime.generatedTriggerEvents(transport(6.2, {discontinuityGeneration: 1}), 100)).toEqual([]);
+});
+
+test.each([0.5, 1, 2])('beat events retain analyzed song times at %sx playback under sparse presentation', (rate) => {
+  const runtime = new LiveScheduleRuntime();
+  const grid = new BeatGrid([2, 2.5, 3.2, 3.6, 4.4], 120);
+  runtime.configureTimeSampler({controls: CONTROLS, sourceDurationSeconds: 8, beatTriggers: true});
+  const events = [];
+  // Sample on a wall clock: changing rate changes sampling density, while
+  // the accepted cue timestamps must remain on the nonuniform song grid.
+  for (let wall = 0; wall <= 5 / rate + .21; wall += .2) {
+    const seconds = wall * rate;
+    events.push(...runtime.generatedTriggerEvents(transport(0, {
+      ...grid.sample(seconds), transportSeconds: seconds,
+      performanceTimeSeconds: wall, presentationTimeSeconds: wall,
+      transportSecondsAtBeat: beat => grid.transportSecondsAtBeat(beat),
+    }), 100));
+  }
+  expect(events.filter(event => event.transportSeconds! <= 4.4)).toEqual(
+    [2, 2.5, 3.2, 3.6, 4.4].map(transportSeconds => ({type: 'beat-trigger', transportSeconds})),
+  );
+});
 
 test('Time Sampler starts its on-air action on the cut frame without a delayed rewind', () => {
   const runtime = new LiveScheduleRuntime<string>();

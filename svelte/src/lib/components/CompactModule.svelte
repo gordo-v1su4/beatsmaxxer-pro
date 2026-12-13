@@ -26,7 +26,6 @@
   // size, so it moved somewhere both surfaces import from — the values are
   // unchanged, and a new variant now lands on both at once.
   import { COMPACT_CONTROLS, primaryTolerance } from '$lib/mobile/moduleControlSpecs';
-  import MidiTimeline from '$lib/components/MidiTimeline.svelte';
   import { moduleTriggerSource, setModuleTriggerSource } from '$lib/stores/midiTrigger';
   import { moduleMidiContract } from '$lib/modules/midiContracts';
   import { clipStatus as clipStatusStore } from '$lib/stores/clipStatus';
@@ -71,6 +70,11 @@
   const collapsed = $derived($moduleCollapsed[mod.id] === true);
 
   const spec = $derived(COMPACT_CONTROLS[mod.id]);
+  // Desktop rack access to Mirror rotation; the separate phone playground
+  // keeps its existing control specification and layout.
+  const compactSliders = $derived(spec
+    ? mod.id === 'mirror' ? [...spec.sliders, { param: 'spin', label: 'SPIN' }] : spec.sliders
+    : []);
   const midiContract = $derived(moduleMidiContract(mod.id));
   const midiBehavior = $derived(
     midiContract.timingClass === 'none' ? undefined : midiContract.timingClass
@@ -174,21 +178,6 @@
         onDensityChange={(value) => updateParam(mod.id, 'density', Math.round(value))}
       />
     {/if}
-    {#if !collapsed && $midiUiOpen}
-      <div class="module-midi-strip">
-        {#if midiLayer && midiBehavior}
-          <MidiTimeline
-            color={mod.accentColor}
-            {midiLayer}
-            moduleId={mod.id}
-            behavior={midiBehavior}
-            source={$moduleTriggerSource[mod.id] ?? 'audio'}
-            density={params.density ?? 100}
-            compact
-          />
-        {/if}
-      </div>
-    {/if}
     <div class="module-preview">
     <WebGpuCanvas id={slotCanvasId} moduleId={mod.id} {color} class="absolute inset-0 w-full h-full" />
     {#if $screenFxModules}<ScreenOverlay variant="module" />{/if}
@@ -249,7 +238,7 @@
         {/if}
       </div>
       <div style="display:flex;flex-direction:column;gap:3px">
-        {#each spec.sliders as sl (sl.param)}
+        {#each compactSliders as sl (sl.param)}
           <div style="display:flex;align-items:center;gap:4px">
             <span
               style="width:44px;flex-shrink:0;font-size:7px;font-weight:500;color:#3a4050;font-family:var(--font-ui);letter-spacing:0.08em;white-space:nowrap"
@@ -292,7 +281,7 @@
     </div>
   {/if}
     </div>
-    <ModuleModulation moduleId={mod.id} {params} />
+    <ModuleModulation moduleId={mod.id} {params} color={mod.accentColor} />
     <MixSection
       {params}
       color={mod.accentColor}

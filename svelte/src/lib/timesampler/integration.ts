@@ -23,6 +23,8 @@ export interface TimeSamplerControlParams {
 }
 
 export interface LiveTimeSamplerInput {
+  /** Exclusive beat-grid events, independent of onset detection and MIDI parts. */
+  beatTriggers?: boolean;
   /** Use PGM's actual rearmed FFT crossing instead of the separate bass-onset detector. */
   liveFftTriggers?: boolean;
   controls: TimeSamplerControlParams;
@@ -268,6 +270,7 @@ function isTriggerEvent(event: TransportEvent): event is TransportEvent &
   return (
     event.type === "manual-trigger" ||
     event.type === "midi-trigger" ||
+    event.type === "beat-trigger" ||
     event.type === "onset-trigger"
   );
 }
@@ -281,6 +284,7 @@ export class LiveScheduleRuntime<T = string> {
   private pgmInput: PgmScheduleInput<T> | null = null;
   private frame: LiveScheduleFrame<T> | null = null;
   private lastTriggerScanSeconds: number | null = null;
+  private lastTriggerScanBeat: number | null = null;
   private lastTriggerGeneration: number | null = null;
   private pgmGeneration: number | null = null;
   private pgmNextBoundary: number | null = null;
@@ -352,14 +356,26 @@ export class LiveScheduleRuntime<T = string> {
     const previousSeconds = discontinuity
       ? null
       : this.lastTriggerScanSeconds;
+    const previousBeat = previousSeconds === null ? null : this.lastTriggerScanBeat;
 
     this.lastTriggerGeneration = transport.discontinuityGeneration;
     this.lastTriggerScanSeconds = transport.transportSeconds;
+    this.lastTriggerScanBeat = transport.beatPosition;
 
     if (!transport.playing || input.bypassed || previousSeconds === null || input.liveFftTriggers) {
       return [];
     }
 
+    if (input.beatTriggers) {
+      if (previousBeat === null || transport.beatPosition < previousBeat) return [];
+      const events: TimeSamplerTriggerEvent[] = [];
+      for (let beat = Math.max(0, Math.floor(previousBeat) + 1); beat <= transport.beatPosition; beat++) {
+        const seconds = transport.transportSecondsAtBeat?.(beat)
+          ?? transport.transportSeconds - (transport.beatPosition - beat) * transport.beatIntervalSeconds;
+        events.push({type: 'beat-trigger', transportSeconds: seconds});
+      }
+      return events;
+    }
     const notes = input.midiNotes ?? [];
     if (notes.length > 0) {
       const noteTime = nextMidiNoteTime(
@@ -399,7 +415,9 @@ export class LiveScheduleRuntime<T = string> {
         this.configureTimeSampler({...this.timeSamplerInput, actionKey});
       }
     }
-    const triggers: TimeSamplerTriggerEvent[] = this.timeSamplerInput.liveFftTriggers
+    const triggers: TimeSamplerTriggerEvent[] = this.timeSamplerInput.beatTriggers
+      ? orderedTransportEvents.filter(event => event.type === 'manual-trigger' || event.type === 'beat-trigger') as TimeSamplerTriggerEvent[]
+      : this.timeSamplerInput.liveFftTriggers
       ? orderedTransportEvents.filter(event => event.type === 'manual-trigger') as TimeSamplerTriggerEvent[]
       : orderedTransportEvents.filter(isTriggerEvent);
     if (this.timeSamplerInput.liveFftTriggers && !this.timeSamplerInput.bypassed &&

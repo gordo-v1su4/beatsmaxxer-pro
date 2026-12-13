@@ -5,6 +5,7 @@ export type TimeSamplerAccentMode = "OFF" | "LUM" | "RGB";
 export type TimeSamplerTriggerKind =
   | "manual-trigger"
   | "midi-trigger"
+  | "beat-trigger"
   | "onset-trigger";
 
 export interface TimeSamplerTransportSample {

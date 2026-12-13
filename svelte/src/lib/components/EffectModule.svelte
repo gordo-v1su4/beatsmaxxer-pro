@@ -16,7 +16,6 @@
   import ScreenOverlay from '$lib/components/rack/ScreenOverlay.svelte';
   import { screenFxModules } from '$lib/stores/screenFx';
   import MixSection from '$lib/components/rack/MixSection.svelte';
-  import MidiTimeline from '$lib/components/MidiTimeline.svelte';
   import { moduleTriggerSource, setModuleTriggerSource } from '$lib/stores/midiTrigger';
   import { transportDisplay } from '$lib/stores/transportDisplay';
   import {
@@ -171,21 +170,6 @@
         onDensityChange={(v) => updateParam(mod.id, 'density', Math.round(v))}
       />
     {/if}
-    {#if !collapsed && $midiUiOpen}
-      <div class="module-midi-strip">
-        {#if midiLayer && midiBehavior}
-          <MidiTimeline
-            color={mod.accentColor}
-            {midiLayer}
-            moduleId={mod.id}
-            behavior={midiBehavior}
-            source={$moduleTriggerSource[mod.id] ?? 'audio'}
-            density={params.density ?? 100}
-            compact
-          />
-        {/if}
-      </div>
-    {/if}
     <div class="module-preview">
       <WebGpuCanvas id={slotCanvasId} moduleId={mod.id} {color} class="absolute inset-0 w-full h-full" />
       {#if $screenFxModules}<ScreenOverlay variant="module" />{/if}
@@ -201,7 +185,7 @@
         onUpdate={(p, v) => updateParam(mod.id, p, Math.round(v))}
       />
     </div>
-    <ModuleModulation moduleId={mod.id} {params} />
+    <ModuleModulation moduleId={mod.id} {params} color={mod.accentColor} />
     <MixSection
       {params}
       color={mod.accentColor}

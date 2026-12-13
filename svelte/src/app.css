@@ -404,6 +404,21 @@ input[type='range']::-moz-range-thumb {
 	flex-direction: column;
 }
 
+/* Share header, media, controls, MOD and MIX tracks across each Perform row.
+   Shorter controls gain space above MOD without a fixed height or phone padding. */
+@media (min-width: 961px) {
+  .rack-workspace:not(.timing-workspace) .rack-row {
+    grid-template-rows: repeat(5, auto);
+  }
+  .rack-workspace:not(.timing-workspace) .rack-slot,
+  .rack-workspace:not(.timing-workspace) .rack-module {
+    display: grid;
+    grid-row: span 5;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: subgrid;
+  }
+}
+
 .mix-strip {
 	flex-shrink: 0;
 	/* Effect control stacks vary by module. Consume any spare slot height above
@@ -540,13 +555,6 @@ input[type='range']::-moz-range-thumb {
 .module-midi-lane-empty {
 	background: #08090a;
 	border-bottom: 1px solid #0d0e0f;
-}
-
-.module-midi-strip {
-	--module-midi-lane-height: 16px;
-	height: var(--module-midi-lane-height);
-	flex-shrink: 0;
-	background: #08090a;
 }
 
 .rack-module.is-collapsed .module-media-stack {

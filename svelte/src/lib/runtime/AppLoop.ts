@@ -63,6 +63,7 @@ import {
   firingNotes,
   lastTriggerTime,
   moduleTriggerSource,
+  type ModuleTriggerSource,
 } from '$lib/stores/midiTrigger';
 import { grooveSegment } from '$lib/runtime/groove';
 import { feel as pgmFeel } from '$lib/stores/pgm';
@@ -70,11 +71,12 @@ import type { MidiLayer } from '$lib/stores/rack';
 import { activeChannel } from '$lib/stores/midiChannels';
 import { gpuUniformsForModule } from '$lib/modules/controlContracts';
 import { supportsModuleMidi } from '$lib/modules/midiContracts';
-import { modulateModuleParams, sampleModulationEnvelope, effectiveModuleParams } from '$lib/modules/modulation';
+import { AudioModulationFollower, modulateModuleParams, sampleModulationEnvelope, effectiveModuleParams } from '$lib/modules/modulation';
 import { timingInput } from '$lib/stores/timingSignals';
 import {
   advanceManualFire,
   mergeTriggerAge,
+  shaderTriggerAge,
   type ManualFireState
 } from '$lib/runtime/manualFire';
 import {
@@ -122,7 +124,7 @@ function firingTimesFor(moduleId: string, layer: MidiLayer | null, density: numb
 }
 
 export function midiNotesForTriggerSource(
-  source: 'audio' | 'midi',
+  source: ModuleTriggerSource,
   layer: MidiLayer | null,
   density: number
 ) {
@@ -168,8 +170,14 @@ export function midiTriggerAges(frame: TimelineFrame, forModulation = false): Re
   return ages;
 }
 
-function moduleMusicalTriggers(frame: TimelineFrame) {
+export function moduleMusicalTriggers(frame: TimelineFrame) {
   const triggers = midiTriggerAges(frame);
+  for (const [id, source] of Object.entries(get(moduleTriggerSource))) {
+    if (source === 'beat' && supportsModuleMidi(id)) {
+      triggers[id] = frame.beatPosition < 0 ? {age: 1e6, strength: 0}
+        : {age: frame.beatPosition - Math.floor(frame.beatPosition), strength: 1};
+    }
+  }
   if (get(timingSettings).performCutSource !== 'live-fft') return triggers;
   const event = audioEngine.getLiveScheduleFrame()?.fftTrigger;
   for (const [id, source] of Object.entries(get(moduleTriggerSource))) {
@@ -182,7 +190,7 @@ function moduleMusicalTriggers(frame: TimelineFrame) {
 
 function speedRampMusicalAction() {
   const source = get(moduleTriggerSource).speedramp ?? 'audio';
-  const musical = source === 'midi' ? !!get(midiLayers).speedramp : get(timingSettings).performCutSource === 'live-fft';
+  const musical = source === 'beat' || (source === 'midi' ? !!get(midiLayers).speedramp : get(timingSettings).performCutSource === 'live-fft');
   return musical ? performEffectCompletion.action('speedramp') : undefined;
 }
 
@@ -646,6 +654,7 @@ function configureTimeSampler(frame: TimelineFrame) {
     // A file attached to the TIMESAMPLER card is the first authority. Loading
     // it selects MIDI; removing it returns this source to audio/onsets.
     const cardSource = get(moduleTriggerSource).timesampler ?? 'audio';
+    if (cardSource === 'beat') return null;
     const cardLayer = get(midiLayers).timesampler ?? null;
     const density = (tsParams.density ?? 100) / 100;
     if (cardLayer) {
@@ -690,8 +699,9 @@ function configureTimeSampler(frame: TimelineFrame) {
   const samplerSource=timeSamplerSlot?get(videoLayers)[timeSamplerSlot]:null;
   const tsDuration = samplerSource?performTimeSamplerFrames.sourceDuration(samplerSource)||videoPool.getDuration(timeSamplerSlot!)||120:120;
   audioEngine.configureTimeSampler({
+    beatTriggers: get(moduleTriggerSource).timesampler === 'beat',
     liveFftTriggers: get(playbackWorkspace) === 'perform' && get(timingSettings).performCutSource === 'live-fft'
-      && get(moduleTriggerSource).timesampler !== 'midi',
+      && (get(moduleTriggerSource).timesampler ?? 'audio') === 'audio',
     finishRepeats: get(playbackWorkspace) === 'perform',
     actionKey: get(playbackWorkspace) === 'perform' ? timeSamplerActionKeyForPgm(pgm) : undefined,
     actionKeyForPgm: get(playbackWorkspace) === 'perform'
@@ -711,7 +721,7 @@ function configureTimeSampler(frame: TimelineFrame) {
     sourceKey: timeSamplerSlot
       ? `${timeSamplerSlot}:${samplerSource?performTimeSamplerFrames.sourceIdentity(samplerSource):''}`
       : 'timesampler-off-rack',
-    triggerKey: tsMidi?.triggerKey ?? (get(timingSettings).performCutSource === 'live-fft' ? 'live-fft' : 'audio'),
+    triggerKey: get(moduleTriggerSource).timesampler === 'beat' ? 'beat' : tsMidi?.triggerKey ?? (get(timingSettings).performCutSource === 'live-fft' ? 'live-fft' : 'audio'),
     controls: {
       mode: tsParams.mode,
       size: tsParams.size,
@@ -730,6 +740,7 @@ function configureTimeSampler(frame: TimelineFrame) {
 
 export function startAppLoop() {
   if (running) return;
+  const audioModulation = new Map<string, AudioModulationFollower>();
   primeSceneRecallRuntime(mediaRuntime);
   webGpuEngine.setOwnedVideoFrames(slot=>performTimeSamplerFrames.textureFor(slot,get(videoLayers)[slot]??null));
   videoPool.setCandidateClockResolver((slot, duration, frame, source) => {
@@ -819,13 +830,24 @@ export function startAppLoop() {
     const modulationMidi = midiTriggerAges(frame, true);
     const input=get(timingInput);
     const features=input?.generation===audioEngine.getUploadedTrackLoadGeneration()?input.features:{};
-    const visualParams=Object.fromEntries(moduleIds.map(id=>[id,modulateModuleParams(id,params[id]??{}, {
+    const modulationSignals = {
       amplitude:frame.playing?state.amplitude:0,bass:frame.playing?state.bassAmp:0,high:frame.playing?state.highAmp:0,
-      midi:frame.playing?Math.max(0,(modulationMidi[id]?.strength??0)*Math.exp(-Math.max(0,modulationMidi[id]?.age??1e6)*5)):0,
+      midi: 0,
       vocals:sampleModulationEnvelope(features.vocals?.envelope,frame.positionSeconds),
       synth:sampleModulationEnvelope(features.synth?.envelope,frame.positionSeconds),
       bassStem:sampleModulationEnvelope(features.bass?.envelope,frame.positionSeconds)
-    })]));
+    };
+    const modulationClock = { time: frame.contextTimeSeconds, generation: frame.generation, playing: frame.playing };
+    const visualParams=Object.fromEntries(moduleIds.map(id=>{
+      let follower = audioModulation.get(id);
+      if (!follower) {
+        follower = id === 'mirror' ? new AudioModulationFollower(.12, .35) : new AudioModulationFollower();
+        audioModulation.set(id, follower);
+      }
+      return [id,modulateModuleParams(id,params[id]??{}, {
+      ...follower.sample(modulationSignals, modulationClock, params[id]?.mod_response ?? 100),
+      midi:modulationMidi[id] ? (frame.playing?Math.max(0,modulationMidi[id].strength*Math.exp(-Math.max(0,modulationMidi[id].age)*5)):0) : null
+    })];}));
     if(params!==lastModulationParams||Math.abs(frame.positionSeconds-lastModulationPublish)>.1){
       effectiveModuleParams.set(visualParams);lastModulationPublish=frame.positionSeconds;lastModulationParams=params;
     }
@@ -854,11 +876,11 @@ export function startAppLoop() {
       const triggerAge = performEffectCompletion.triggerAge(id, frame.beatPosition,
         rawAge >= 0 ? frame.beatPosition - rawAge : null, params[id] ?? {},
         fireAges[id] != null && fireAges[id] >= 0 && fireAges[id] <= (midiAges[id] ?? Infinity) ? 1 : musical[id]?.strength ?? 1);
-      // Prism without a written/FFT part follows each beat. The completion
+      // Punch/Prism without a written/FFT part follow each beat. The completion
       // owner still gates cuts, but its initial action must not latch the
       // shader silent after the first split. Armed parts retain their ages,
       // including the silent pre-note sentinel and completed-note hold.
-      triggerAges[id] = id === 'prism' && !musical[id] ? -1 : triggerAge;
+      triggerAges[id] = shaderTriggerAge(id, triggerAge, midiAges[id], fireAges[id]);
       webGpuEngine.setModuleParams(id, {
         ...paramsForGpu(id, visualParams[id] ?? params[id] ?? {}),
         triggerAge: triggerAges[id], triggerStrength: performEffectCompletion.strength(id)
@@ -882,7 +904,7 @@ export function startAppLoop() {
           : mergeTriggerAge(midiAges[livePgm], fireAges[livePgm]);
       const triggerAge = triggerAges[livePgm] ?? performEffectCompletion.triggerAge(livePgm,
         frame.beatPosition, rawAge >= 0 ? frame.beatPosition - rawAge : null, params[livePgm] ?? {}, musical[livePgm]?.strength ?? 1);
-      triggerAges[livePgm] = livePgm === 'prism' && !musical[livePgm] ? -1 : triggerAge;
+      triggerAges[livePgm] = shaderTriggerAge(livePgm, triggerAge, midiAges[livePgm], fireAges[livePgm]);
       webGpuEngine.setModuleParams(livePgm, {
         ...paramsForGpu(livePgm, visualParams[livePgm] ?? params[livePgm] ?? {}),
         triggerAge: triggerAges[livePgm], triggerStrength: performEffectCompletion.strength(livePgm)

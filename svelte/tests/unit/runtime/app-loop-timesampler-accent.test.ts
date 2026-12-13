@@ -5,6 +5,7 @@ import { EffectCompletion } from '$lib/runtime/effectCompletion';
 import {
   midiNotesForTriggerSource,
   midiTriggerAges,
+  moduleMusicalTriggers,
   timeSamplerAccentUniforms,
   timeSamplerVideoTarget,
 } from '$lib/runtime/AppLoop';
@@ -16,6 +17,19 @@ import { moduleTriggerSource } from '$lib/stores/midiTrigger';
 import { midiUiOpen } from '$lib/stores/rackUi';
 import { analysisBeatGrid } from '$lib/stores/triggerLane';
 import { get } from 'svelte/store';
+
+test('module BEATS follows the transport grid independently of attached MIDI and audio onsets',()=>{
+  const sources=get(moduleTriggerSource),layers=get(midiLayers);
+  try {
+    moduleTriggerSource.set({tapdelay:'beat'});
+    midiLayers.set({tapdelay:{name:'dense',duration:8,notes:[{time:.12,note:60,velocity:127}]}});
+    const first=moduleMusicalTriggers({beatPosition:4.25,positionSeconds:2.125} as TimelineFrame).tapdelay;
+    const next=moduleMusicalTriggers({beatPosition:5.1,positionSeconds:2.55} as TimelineFrame).tapdelay;
+    expect(first).toEqual({age:.25,strength:1});
+    expect(next.age).toBeCloseTo(.1);
+    expect(moduleMusicalTriggers({beatPosition:-.2} as TimelineFrame).tapdelay).toEqual({age:1e6,strength:0});
+  } finally {moduleTriggerSource.set(sources);midiLayers.set(layers);}
+});
 
 function frame(positionSeconds: number, playing = true) {
   return { positionSeconds, playing } as TimelineFrame;

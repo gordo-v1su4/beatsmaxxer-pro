@@ -433,7 +433,7 @@
           // round six. Leaving them where the last type left them is how the
           // selector stops meaning anything.
           { l: 'IRIS', set: { type: 0, edge: 55, warmth: 34, drift: 30, blades: 25, squeeze: 0 } },
-          { l: 'ANAMO', set: { type: 1, edge: 60, warmth: 18, drift: 35, blades: 100, squeeze: 85 } },
+          { l: 'ANA', set: { type: 1, edge: 60, warmth: 18, drift: 35, blades: 100, squeeze: 85 } },
           { l: 'SPIKE', set: { type: 2, edge: 45, warmth: 26, drift: 45, blades: 0, squeeze: 0 } },
           { l: 'RINGS', set: { type: 3, edge: 50, warmth: 42, drift: 30, blades: 50, squeeze: 0 } },
           { l: 'EDGE', set: { type: 4, edge: 45, warmth: 72, drift: 30, blades: 50, squeeze: 0 } },
@@ -584,9 +584,19 @@
   </div>
 {:else}
   <div style="display:flex;flex-direction:column;flex:1;padding:6px 7px;gap:6px">
+    {#if moduleId === 'vhs'}
+      <Section label="LOOK" {color}>
+        <div style="display:flex;gap:2px;flex-wrap:wrap">
+          {#each [{ l: 'CLASSIC', v: 0 }, { l: 'CRT', v: 1 }, { l: 'TAPE', v: 2 }] as look (look.v)}
+            <RackBtn label={look.l} active={Math.round(params.look ?? 0) === look.v} {color}
+              width={48} onclick={() => onUpdate('look', look.v)} />
+          {/each}
+        </div>
+      </Section>
+    {/if}
     <Section label="FX" {color} noBorder>
       <div style="display:flex;flex-direction:column;gap:4px">
-        {#each Object.keys(params).filter((k) => k !== 'mix' && k !== 'in_' && k !== 'out') as key (key)}
+        {#each Object.keys(params).filter((k) => k !== 'mix' && k !== 'in_' && k !== 'out' && !(moduleId === 'vhs' && k === 'look')) as key (key)}
           <div style="display:flex;align-items:center;gap:4px">
             <span style="width:36px;flex-shrink:0;font-size:7px;font-weight:500;color:#3a4050;font-family:var(--font-ui);letter-spacing:0.08em;text-transform:uppercase">{key.slice(0, 4)}</span>
             <div style="flex:1">

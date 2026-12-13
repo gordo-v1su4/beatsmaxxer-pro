@@ -6,6 +6,7 @@ import {
   WGSL_SAMPLING,
   WGSL_UNIFORMS_AND_BINDINGS
 } from './wgslLib';
+import { WGSL_KINETOGRAPH_LOOKS } from './kinetographLooks.wgsl';
 
 const WGSL_MODULE_BODY = /* wgsl */ `fn idleFade(y: f32) -> f32 {
   return 0.22 + 0.78 * smoothstep(0.50, 0.18, abs(y - 0.5));
@@ -1599,6 +1600,10 @@ fn vhsNoise(v: vec2f) -> f32 {
     + color bleed), p2 = noise (grain + scanlines + vignette + flicker),
     p3 = beat glitch (block/line rips spiking on every beat). */
 fn effectVhs(col: vec3f, uv0: vec2f) -> vec3f {
+  // Explicit IDs: 0 keeps the original VHS/CAM treatment and old workflows.
+  let look = floor(u.aux1 + 0.5);
+  if (look == 1.0) { return effectKinetographCrt(uv0); }
+  if (look == 2.0) { return effectKinetographTape(uv0); }
   let t = u.beat * 0.5;
   // p3 is the beat amount. It used to be p3 * (0.15 + 0.85 * pulse), whose
   // 0.15 floor survived at every setting — so the glitch never actually
@@ -1792,7 +1797,7 @@ fn effectLens(col: vec3f, uv0: vec2f) -> vec3f {
 `;
 
 /** Unified param-driven FX shader — beat-synced, no fake wall-clock rhythm. */
-export const MODULE_FX_WGSL = /* wgsl */ `${WGSL_FULLSCREEN_VERTEX}${WGSL_UNIFORMS_AND_BINDINGS}${WGSL_RHYTHM}${WGSL_NOISE}${WGSL_MIRROR}${WGSL_MODULE_BODY}${WGSL_SAMPLING}${WGSL_EFFECTS}`;
+export const MODULE_FX_WGSL = /* wgsl */ `${WGSL_FULLSCREEN_VERTEX}${WGSL_UNIFORMS_AND_BINDINGS}${WGSL_RHYTHM}${WGSL_NOISE}${WGSL_MIRROR}${WGSL_MODULE_BODY}${WGSL_SAMPLING}${WGSL_KINETOGRAPH_LOOKS}${WGSL_EFFECTS}`;
 
 export const SHADER_EFFECT_MODE: Record<string, number> = {
   transition: 1,

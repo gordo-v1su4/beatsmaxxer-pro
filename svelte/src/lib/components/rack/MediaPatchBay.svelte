@@ -135,10 +135,12 @@
       <span class="media-patch-muted" title={midiReason}>NO MIDI</span>
     {/if}
     {#if reserveMidiChrome && midiSupported}
-      <button type="button" style={patchBtn(midiActive && !!midiLayer)} disabled={!midiLayer}
-        aria-label="Trigger source: {midiActive ? 'MIDI' : 'audio'}. Switch to {midiActive ? 'audio' : 'MIDI'}"
-        title="Trigger source: {midiActive ? 'MIDI notes' : 'audio onsets'}. Click to switch."
-        onclick={() => onTriggerSourceChange?.(midiActive ? 'audio' : 'midi')}>{midiActive ? 'MIDI' : 'AUD'}</button>
+      <select style={patchBtn(triggerSource !== 'audio')} aria-label={`${moduleId} header trigger source`}
+        value={triggerSource} onchange={e=>onTriggerSourceChange?.(e.currentTarget.value as ModuleTriggerSource)}>
+        <option value="beat">BEATS</option>
+        <option value="midi" disabled={!midiLayer}>MIDI</option>
+        <option value="audio">ONSETS</option>
+      </select>
       <div class="media-patch-dens" style="opacity:{midiLayer && midiActive ? 1 : 0.35}">
         <HSlider value={density} onChange={(v) => onDensityChange?.(v)} {color}
           ariaLabel="MIDI note density" controlId="{moduleId}-density" />
