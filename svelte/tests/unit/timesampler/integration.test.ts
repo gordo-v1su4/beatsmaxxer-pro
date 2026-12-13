@@ -229,6 +229,21 @@ test('live FFT cuts only on rearmed crossings, preserving completion and manual 
   expect(sample(8.2,.8,1).selected).toBe('b');
 });
 
+test('live FFT can retrigger FX during the one beat minimum between automatic cuts',()=>{
+  const runtime=new LiveScheduleRuntime<string>();
+  const config={active:'a',sources:['a','b'],queued:null,autoRandom:false,linear:true,
+    intervalBeats:1,feel:0 as const,liveFft:{threshold:.5,everyTriggers:1 as const}};
+  runtime.configurePgm(config);
+  const sample=(beat:number,level:number)=>runtime.advance(transport(beat),[],level).pgm;
+  sample(0,.1);
+  expect(sample(.2,.8).selected).toBe('b');
+  runtime.configurePgm({...config,active:'b'});
+  sample(.3,.1);
+  expect(sample(.4,.9)).toMatchObject({selected:null,fftTrigger:{time:.2,strength:.9}});
+  sample(1.1,.1);
+  expect(sample(1.2,.8).selected).toBe('a');
+});
+
 test('live FFT Every2 counts crossings before the completion gate and resets on seek',()=>{
   const runtime=new LiveScheduleRuntime<string>();
   runtime.configurePgm({active:'a',sources:['a','b'],queued:null,autoRandom:false,linear:true,

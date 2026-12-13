@@ -146,7 +146,7 @@ test('musical inputs use original event timing while beat-grid mode retains its 
   try{
     viewMode.set('perform');feel.set(2);
     timingSettings.update(s=>({...s,performCutSource:'midi'}));
-    expect(mocks.schedule).toHaveBeenLastCalledWith(expect.objectContaining({feel:0,midiNotes:[]}));
+    expect(mocks.schedule).toHaveBeenLastCalledWith(expect.objectContaining({feel:0,midiNotes:[],intervalBeats:1}));
     timingSettings.update(s=>({...s,performCutSource:'beat'}));
     expect(mocks.schedule).toHaveBeenLastCalledWith(expect.objectContaining({feel:2,midiNotes:undefined}));
   }finally{feel.set(previousFeel);timingSettings.set(previous);}
@@ -157,7 +157,7 @@ test('Perform live FFT config is separate from pre-analyzed cues and disabled in
   try{
     viewMode.set('perform');
     timingSettings.update(s=>({...s,performCutSource:'live-fft',performLiveFftThreshold:.6,performCutEveryTriggers:2}));
-    expect(mocks.schedule).toHaveBeenLastCalledWith(expect.objectContaining({midiNotes:undefined,liveFft:{threshold:.6,everyTriggers:2}}));
+    expect(mocks.schedule).toHaveBeenLastCalledWith(expect.objectContaining({midiNotes:undefined,liveFft:{threshold:.6,everyTriggers:2},intervalBeats:1}));
     viewMode.set('timing');
     expect(mocks.schedule).toHaveBeenLastCalledWith(expect.objectContaining({liveFft:undefined}));
   }finally{timingSettings.set(previous);}

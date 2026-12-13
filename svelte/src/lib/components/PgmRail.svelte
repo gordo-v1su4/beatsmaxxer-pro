@@ -46,7 +46,7 @@
   const editShots = $derived($activeEdit ? new Map($activeEdit.shots.map(shot => [shot.slot, shot])) : null);
   const cutHint = $derived(
     triggerDriven ? 'PGM FOLLOWS TIMING TRIGGERS'
-      : eventDrivenPerform ? 'CUTS AFTER EFFECT FINISHES'
+      : eventDrivenPerform ? '1 BT MIN · FINISH FX'
       : $playbackWorkspace === 'perform' && !$timingSettings.performEveryStep ? `${quantizeLabel} · FINISH FX`
       : $playbackWorkspace === 'perform' && $timingSettings.performSkipPercent ? `${quantizeLabel} · ${100 - $timingSettings.performSkipPercent}% CHANGE`
       : `CUTS ON NEXT ${quantizeLabel}`
@@ -296,7 +296,7 @@
                   aria-label={every === 1 ? 'Every trigger' : 'Every other trigger (2)'}
                   aria-pressed={($timingSettings.performCutEveryTriggers ?? 1) === every}
                   disabled={$arrangementMode === 'play'}
-                  title="Counts eligible musical accents from the start of the song. Cuts wait for the current effect to finish."
+                  title="Counts eligible accents from song start. Automatic cuts wait at least one beat and let the current effect finish."
                   onclick={() => timingSettings.update(s => ({ ...s, performCutEveryTriggers: every === 2 ? 2 : 1 }))}
                 >EVERY {every}</button>
               {/each}

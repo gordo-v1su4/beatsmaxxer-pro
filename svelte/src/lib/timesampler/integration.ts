@@ -560,7 +560,7 @@ export class LiveScheduleRuntime<T = string> {
       configurationChanged
     ) {
       this.pgmCadenceOrigin = 0;
-      this.pgmNextBoundary = input.midiNotes ? transport.beatPosition : nextQuantizedBeat(
+      this.pgmNextBoundary = input.midiNotes || input.liveFft ? transport.beatPosition : nextQuantizedBeat(
         transport.beatPosition,
         input.intervalBeats,
         input.feel,
@@ -614,9 +614,10 @@ export class LiveScheduleRuntime<T = string> {
         }
       }
       if (crossing) this.fftTrigger = { time: transport.transportSeconds, strength: Math.max(0, Math.min(1, liveFftLevel)) };
-      if (crossing && !queuePending && !consumedQueued &&
+      if (crossing && transport.beatPosition + 1e-9 >= this.pgmNextBoundary! && !queuePending && !consumedQueued &&
           (!input.canAutoAdvance || input.canAutoAdvance(transport.beatPosition, transport.discontinuityGeneration, transport.transportSeconds))) {
         selected = this.nextAutoPgmSource(input, input.active);
+        if (selected !== null) this.pgmNextBoundary = transport.beatPosition + Math.max(1, input.intervalBeats);
       }
       return { selected, consumedQueued, fftTrigger: this.fftTrigger, midiCueSeconds: selected !== null && !consumedQueued ? transport.transportSeconds : undefined,
         nextBoundaryBeat: null, queuedBoundaryBeat: queuePending ? this.pgmQueueBoundary : null };
@@ -639,7 +640,6 @@ export class LiveScheduleRuntime<T = string> {
           selected = this.nextAutoPgmSource(input, input.active);
           if (selected !== null) {
             midiCueSeconds = note;
-            const noteBeat = transport.beatPosition - (transport.transportSeconds - note) / transport.beatIntervalSeconds;
             this.pgmNextBoundary = input.canAutoAdvance ? noteBeat
               : noteBeat + grooveSegment(noteBeat, input.intervalBeats, input.feel).length;
           }

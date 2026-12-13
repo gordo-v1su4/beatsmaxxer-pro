@@ -36,11 +36,11 @@
       </label>
     {/if}
   {:else}
-    <label>CUT EVERY <select aria-label="Automatic cut trigger interval" value={$timingSettings.performCutEveryTriggers??1} onchange={e=>timingSettings.update(s=>({...s,performCutEveryTriggers:Number(e.currentTarget.value)===2?2:1}))}>
+    <label title="Count eligible accents. Cuts are at least one beat apart. Effects can still respond to every note.">CUT EVERY <select aria-label="Automatic cut trigger interval" value={$timingSettings.performCutEveryTriggers??1} onchange={e=>timingSettings.update(s=>({...s,performCutEveryTriggers:Number(e.currentTarget.value)===2?2:1}))}>
       <option value={1}>Every trigger</option><option value={2}>Every other trigger (2)</option>
     </select></label>
   {/if}
-  <div class="status" class:missing={$performCutStatus.missing} role="status">{$performCutStatus.missing??`${$performCutStatus.label}${$performCutStatus.count?' · '+$performCutStatus.count+' CUES':''}`}</div>
+  <div class="status" class:missing={$performCutStatus.missing} role="status">{$performCutStatus.missing??`${$performCutStatus.label}${$performCutStatus.count?' · '+$performCutStatus.count+' CUES':''}${$timingSettings.performCutSource==='beat'?'':' · 1 BT MIN'}`}</div>
   {#if $timingSettings.performCutSource==='live-fft'}
     <label>FFT THRESHOLD <input aria-label="Live FFT threshold" type="number" min="0.01" max="1" step="0.05" value={$timingSettings.performLiveFftThreshold??.7} onchange={e=>timingSettings.update(s=>({...s,performLiveFftThreshold:Math.max(.01,Math.min(1,Number(e.currentTarget.value)||.7))}))}/></label>
     <div class="status">Strongest live band · rearm below 90% · holds still apply</div>

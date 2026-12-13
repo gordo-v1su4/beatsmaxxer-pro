@@ -34,6 +34,17 @@ test('analysis peaks retain their performed offbeat timestamp and obey the minim
   const cues=compilePerformCutCues([{name:'mix',events:[{time:1,strength:.1},{time:1.21,strength:1},{time:1.9,strength:.8}]}],.48,[]);
   expect(cues).toEqual([{time:1.21},{time:1.9}]);
 });
+test('one beat separates automatic cuts across tempo changes without snapping accents',()=>{
+  const channels=[{name:'keys',events:[
+    {time:.1,strength:.1},{time:.4,strength:1},{time:.94,strength:.5},
+    {time:1.6,strength:1},{time:2,strength:1},{time:2.4,strength:1}
+  ]}];
+  const clock={grid:[0,.8,1.6,2,2.4,2.8],bpm:125};
+  expect(compilePerformCutCues(channels,clock,[]).map(c=>c.time)).toEqual([.4,1.6,2,2.4]);
+  expect(compilePerformCutCues(channels,clock,[2]).map(c=>c.time)).toEqual([.4,1.6,2.4]);
+  expect(compilePerformCutCues(channels,{grid:[],bpm:75},[]).map(c=>c.time)).toEqual([.4,1.6,2.4]);
+});
+
 test('density and strength remove weak accents without creating substitute beat cuts',()=>{
   const channels=[{name:'vocals',events:[{time:1,strength:.1},{time:2,strength:.4},{time:3,strength:.9}]}];
   expect(compilePerformCutCues(channels,.48,[],50,.5)).toEqual([{time:3}]);

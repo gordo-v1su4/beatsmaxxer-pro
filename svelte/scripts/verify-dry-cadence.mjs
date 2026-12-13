@@ -19,6 +19,7 @@ async function prepareDryRun({ start, end, label }) {
   const { webGpuEngine: gpu } = await lib('/src/lib/rendering/webgpu/WebGpuEngine.ts');
   const { performTimeSamplerFrames: frames } = await lib('/src/lib/runtime/PerformTimeSamplerFrames.ts');
   const { liveScheduleRuntime: schedule } = await lib('/src/lib/timesampler/integration.ts');
+  const { beatAt, analysisBeatGrid } = await lib('/src/lib/stores/triggerLane.ts');
   const { timingInput } = await lib('/src/lib/stores/timingSignals.ts');
   const { timingSettings } = await lib('/src/lib/stores/timing.ts');
   const { midiChannels, pgmMidiChannelIds } = await lib('/src/lib/stores/midiChannels.ts');
@@ -78,6 +79,10 @@ async function prepareDryRun({ start, end, label }) {
   const selected = read(pgmMidiChannelIds);
   const channels = read(midiChannels).filter(c => selected.includes(c.id));
   const onsets = channels.flatMap(c => c.onsets).filter(t => t >= start && t < end).sort((a,b) => a-b);
+  const grid = read(analysisBeatGrid);
+  const beat = time => beatAt(time, grid, audio.getAnalysisBpm());
+  const boundaries = sections.filter((s,i) => i && s.clipGroupId !== sections[i-1].clipGroupId &&
+    s.timeStartS >= start && s.timeStartS < end).map(s => s.timeStartS);
   const atlas = window.traceAtlas(frames.entries.values());
   const queue = gpu.getDevice().queue;
   const counters = () => frames.diagnostics.assets.map(a => ({
@@ -171,6 +176,7 @@ async function prepareDryRun({ start, end, label }) {
     viewport: [innerWidth, innerHeight, devicePixelRatio], song: manifest.song.sha256, midi: manifest.midi.sha256,
     clips: manifest.clips.map(c => c.sha256), sections: sections.map(s => ({ bank: s.clipGroupId, at: s.timeStartS })),
     channels: channels.map(c => c.name.toLowerCase()).sort(), onsets, bpm: audio.getState().bpm,
+    grid, accents: onsets.map(beat), boundaries: boundaries.map(beat),
     workspace: read(playbackWorkspace), linear: read(pgm.linearOrder), feel: read(pgm.feel), interval: read(pgm.intervalBeats),
     automatic: read(autoClips), preload: settings.preloadHeight, fps: settings.outputFps, source: settings.performCutSource ?? 'midi'
   };
@@ -181,7 +187,7 @@ export function summarizeDryTrace(setup, trace) {
   // progress at seek is observed but the first deadline is the next tick.
   const firstTick = Math.ceil(start * fps), count = Math.ceil(end * fps) - firstTick;
   const rows = trace.result.filter(r => r.time >= start - 1e-6 && r.time < end);
-  const result = rows.filter(r => r.time >= firstTick / fps - 1e-6)
+  const result = rows.filter(r => r.time >= firstTick / fps - 1e-8 && r.time < (firstTick + count) / fps - 1e-8)
     .map(r => ({ ...r, time: r.time - firstTick / fps }));
   const updates = trace.updates.filter(r => r.time >= start - 1e-6 && r.time < end);
   const cadence = scoreCadence({ result, updates }, undefined, count / fps);
@@ -190,6 +196,7 @@ export function summarizeDryTrace(setup, trace) {
     const draw = trace.result.find(r => r.wall >= c.wall);
     return { cue:c.cue, module:c.module, slot:draw?.slot, asset:draw?.asset,
       midi:setup.onsets.some(t => Math.abs(c.cue - t) < 1e-6),
+      beat:setup.accents[setup.onsets.findIndex(t => Math.abs(c.cue - t) < 1e-6)],
       shown:draw?.module === c.module, selectionMs:(c.time - c.cue)*1000,
       drawMs:draw ? (draw.time - c.cue)*1000 : null };
   });
@@ -201,6 +208,11 @@ export function summarizeDryTrace(setup, trace) {
     !Number.isFinite(r.pts) || r.pts !== r.selected || r.pts !== r.texturePts || r.renderSubmits < 1).length;
   const first = updates[0], last = updates.at(-1);
   const rate = updates.length > 1 ? (last.time - first.time)*1000/(last.enter - first.enter) : 0;
+  // Count the authored verse/chorus picture change too, even when no
+  // note fired on the boundary. Retain main's actual faster cadence.
+  const beats = [...cues.map(c => c.beat), ...setup.boundaries].sort((a,b) => a-b);
+  const gaps = beats.slice(1).map((beat,i) => beat - beats[i]).sort((a,b) => a-b);
+  const minBeats = gaps[0], medianBeats = (gaps[Math.floor((gaps.length-1)/2)] + gaps[Math.floor(gaps.length/2)])/2;
   const badCues = cues.filter(c => !c.midi || !c.shown).length;
   const lateCues = cues.filter(c => c.drawMs > 1000/fps).length;
   const audioMatched = trace.audio.length === 4 && trace.audio.every(w => w.rms > 1e-5 && w.correlation > .7);
@@ -209,7 +221,7 @@ export function summarizeDryTrace(setup, trace) {
     banks.length === 2 && banks[0].bank === 'demo-verse' && banks[1].bank === 'demo-chorus' &&
     cues.length > 0 && !badCues && !lateCues && first?.time < start + 1/fps && last?.time > end - 1/fps &&
     audioMatched && trace.clock === 'decoded-buffer' && Math.abs(rate - 1) < .03;
-  return { passed, banks, observed:[first?.time,last?.time], rate, draws:rows.length, cadence,
+  return { passed, banks, minBeats, medianBeats, observed:[first?.time,last?.time], rate, draws:rows.length, cadence,
     // Exclude any extra callbacks while the driver observes the end condition.
     stable, wrongSource, uploads:trace.uploads, totalSubmissions:last?.submissions ?? rows.at(-1)?.submits, audioMatched,
     audio:trace.audio, cues, badCues, lateCues };
@@ -302,17 +314,19 @@ export async function verifyDryCadence({ beforePerformance, afterPerformance } =
   const hooks = { beforePerformance, afterPerformance };
   const main = await captureWindow('main', urls[0].href, dir, hooks);
   const candidate = await captureWindow('candidate', urls[1].href, dir, hooks);
-  const mismatches = ['song','midi','clips','sections','channels','onsets','bpm','vendor','architecture','viewport','budgetGiB']
+  const mismatches = ['song','midi','clips','sections','channels','onsets','bpm','grid','accents','boundaries','canvas','vendor','architecture','viewport','budgetGiB']
     .filter(key => JSON.stringify(main.setup[key]) !== JSON.stringify(candidate.setup[key]));
   const report = {
     start, end, fps, main, candidate, mismatches,
     comparison:main.passes.map((pass, index) => comparePasses(pass, candidate.passes[index])),
     replay:{ main:comparePasses(...main.passes), candidate:comparePasses(...candidate.passes) },
-    pass:!mismatches.length && [main,candidate].every(run => !run.errors.length && run.passes.every(p => p.passed)),
+    pass:!mismatches.length && candidate.setup.boundaries.length === 1 &&
+      candidate.passes.every(p => p.minBeats >= 1 - 1e-7) &&
+      [main,candidate].every(run => !run.errors.length && run.passes.every(p => p.passed)),
     scope:'Browser submissions and copied program timestamps. Repeated timestamps are unclassified. Audio windows compare the analyser with the decoded song. Display scanout and speaker output are outside this measurement.'
   };
   await Bun.write(resolve(dir, 'summary.json'), JSON.stringify(report, null, 2));
-  console.log('Dry cadence', report.pass ? 'PASS' : 'CHECK', JSON.stringify({ mismatches, comparison:report.comparison }));
+  console.log('Dry cadence', report.pass ? 'PASS' : 'CHECK', JSON.stringify({ mismatches, minBeats:candidate.passes.map(p => p.minBeats), replay:report.replay }));
   if (!report.pass) process.exitCode = 1;
   return { dir, ...report };
 }
