@@ -3,6 +3,13 @@ import { EffectCompletion, effectCompletionBeats } from '$lib/runtime/effectComp
 import { BeatGrid } from '$lib/transport/BeatGrid';
 
 describe('Perform action completion', () => {
+  test('Every step can interrupt a long effect but still holds two output frames',()=>{
+    const state=new EffectCompletion();
+    state.sync('grain',0,0,{mix:100},'source',1,{positionSeconds:0,playbackRate:1});
+    expect(state.complete('grain',1,.48)).toBe(false);
+    expect(state.complete('grain',.1,.04,true)).toBe(false);
+    expect(state.complete('grain',1,.48,true)).toBe(true);
+  });
   test('tempo-map changes cannot compress the minimum shot into a single frame', () => {
     const grid=new BeatGrid([0,1,1.1,1.2],60),state=new EffectCompletion();
     state.sync('transition',grid.sample(.99).beatPosition,0,{mix:0},'clip',0,

@@ -4,12 +4,17 @@ import { cutStepAllowedInLoop } from '$lib/arrangement/sequencerLoopGate';
 import { secondsToCutStep, stepSeconds } from '$lib/arrangement/timelineScale';
 import { activeTakeCutAt } from '$lib/arrangement/playbackCut';
 import { arrangementMode, arrangementOverridden, recordOverdub } from '$lib/arrangement/transportMode';
-import { get } from 'svelte/store';
+import { derived, get } from 'svelte/store';
+import { compileMusic } from '$lib/modules/musicDrive';
+import { outputMusic } from '$lib/stores/outputMusic';
+import { songBands } from '$lib/audio/songBands';
+import { analysisOnsets } from '$lib/stores/triggerLane';
 import { editing } from '$lib/studio/session';
 import { playbackWorkspace } from '$lib/stores/rackUi';
 import { timingRuntime } from '$lib/runtime/timing/TimingRuntime';
 import { performTimeSamplerFrames, type SamplerFrameSource } from './PerformTimeSamplerFrames';
 import {performRampClocks} from './PerformRampClocks';
+import {pulseLanes} from './timing/pulse';
 import { timingSettings, timingCacheCapacity } from '$lib/stores/timing';
 import { audioEngine } from '$lib/audio';
 import { webGpuEngine } from '$lib/rendering/webgpu/WebGpuEngine';
@@ -69,7 +74,7 @@ import {
 import { grooveSegment } from '$lib/runtime/groove';
 import { feel as pgmFeel } from '$lib/stores/pgm';
 import type { MidiLayer } from '$lib/stores/rack';
-import { activeChannel } from '$lib/stores/midiChannels';
+import { activeChannel, midiChannels } from '$lib/stores/midiChannels';
 import { gpuUniformsForModule } from '$lib/modules/controlContracts';
 import { supportsModuleMidi } from '$lib/modules/midiContracts';
 import { AudioModulationFollower, modulateModuleParams, sampleModulationEnvelope, effectiveModuleParams } from '$lib/modules/modulation';
@@ -99,6 +104,7 @@ let lastModulationParams: unknown = null;
 let takeSerialSeen = -1;
 let rafId = 0;
 let unsubscribeTimeline: (() => void) | null = null;
+let unsubscribeMusic: (()=>void)|undefined;
 let unsubscribeTimeSamplerConfig: (() => void) | null = null;
 
 const SYNC_MODULES = new Set(['timesampler', 'speedramp']);
@@ -564,69 +570,52 @@ function syncControlledVideos(
   frame: TimelineFrame
 ) {
   const live = audioEngine.getLiveScheduleFrame();
-  const timeSamplerSlot = assignments.find(({ moduleId }) => moduleId === 'timesampler')?.slotId;
-  const settings=get(timingSettings),ramped=new Set<string>();
+  const settings=get(timingSettings);
+  const layers=get(videoLayers);
+  const pulse=settings.performRemapping&&settings.performPulse&&performRampClocks.preparePulse(
+    layers,audioEngine.getAnalysisBpm(),settings.performPulseChance??40);
+  const sources:SamplerFrameSource[]=Object.values(layers).filter((s):s is NonNullable<typeof s>=>!!s);
+  const replay=get(arrangementMode)==='play';
+  for(const section of get(arrangement)) {
+    const scene=automaticSectionScene(section,replay,get(autoClips));
+    for(const source of Object.values(scene?.slots??{}))if(source)sources.push(source);
+  }
+  performTimeSamplerFrames.update(webGpuEngine.getDevice(),sources,settings.preloadHeight,settings.budgetGiB*2**30);
   if(settings.performRemapping)performRampClocks.begin();else performRampClocks.reset();
-  {
-    const sources:SamplerFrameSource[]=Object.values(get(videoLayers)).filter((s):s is NonNullable<typeof s>=>!!s);
-    const replay=get(arrangementMode)==='play';
-    for(const section of get(arrangement)) {
-      const scene=automaticSectionScene(section,replay,get(autoClips));
-      for(const source of Object.values(scene?.slots??{}))if(source)sources.push(source);
-    }
-    performTimeSamplerFrames.update(webGpuEngine.getDevice(),sources,settings.preloadHeight,
-      settings.budgetGiB*2**30);
-    for(const {slotId,moduleId} of assignments) {
-      const source=get(videoLayers)[slotId]??null,ramp=settings.performRamps?.[slotId];
-      const duration=source?performTimeSamplerFrames.sourceDuration(source):0;
-      const clock=settings.performRemapping&&ramp?.enabled&&source&&duration>0
-        ?performRampClocks.sample(slotId,source.file??source.url,duration,frame,ramp.ramp):null;
-      if(clock)ramped.add(slotId);
-      if(clock&&moduleId==='speedramp')lastSpeedRampAux={aux1:clock.rate,aux2:clock.phase};
-      performTimeSamplerFrames.select(slotId,source,clock?.sourceSeconds??frame.positionSeconds,(clock?.rate??1)*frame.playbackRate);
-      videoPool.get(slotId)?.pause();
-    }
-  }
-  if(settings.performRemapping)performRampClocks.publish(frame);
-  if (timeSamplerSlot && live?.timeSampler && !ramped.has(timeSamplerSlot)) {
-    const ts = live.timeSampler;
-    const seconds=timeSamplerVideoTarget(frame,ts.sourceTimestampSeconds);
-    const resident=performTimeSamplerFrames.select(timeSamplerSlot,get(videoLayers)[timeSamplerSlot]??null,seconds,ts.targetPlaybackRate);
-    if(resident) {
-      const video=videoPool.get(timeSamplerSlot);
-      if(video&&!video.paused)video.pause();
-    }
-  }
 
-  const speedRampSlot = assignments.find(({ moduleId }) => moduleId === 'speedramp')?.slotId;
-  if (speedRampSlot && !ramped.has(speedRampSlot)) {
-    const sr = params.speedramp ?? {};
-    const mapped = advanceSpeedRampSource(
-      speedRampSourceState,
-      frame,
-      sr,
-      get(bypassed).speedramp === true,
-      speedRampMusicalAction()
-    );
-    speedRampSourceState = mapped.state;
-    const rate = mapped.rate;
-    performTimeSamplerFrames.select(speedRampSlot,get(videoLayers)[speedRampSlot]??null,mapped.targetSeconds,rate*frame.playbackRate);
-    // hand the shader the rate it cannot derive (bezier solve lives in JS), plus
-    // the cycle phase, so streaking/chroma track the real speed
-    const cycleBeats = SPEEDRAMP_CYCLE_BEATS[
-      Math.min(6, Math.floor(((sr.len ?? 36) / 100) * 7))
-    ]!;
-    // Cycle phase on the rack groove rather than a plain modulo. Under swing the
-    // two halves of a pair are different lengths, and grooveSegment reports
-    // progress across whichever half we are in -- so the ramp stretches with the
-    // groove instead of running straight through it.
-    lastSpeedRampAux = {
-      aux1: rate,
-      aux2: grooveSegment(frame.beatPosition, cycleBeats, get(pgmFeel)).progress
-    };
-  } else {
-    speedRampSourceState = null;
+  // Resolve ownership before copying a frame. A sampler or speed ramp used
+  // to copy both the unmodified position and the final mapped position.
+  let sampledSpeedRamp=false;
+  for(const {slotId,moduleId} of assignments) {
+    const source=layers[slotId]??null,ramp=settings.performRamps?.[slotId];
+    const duration=source?performTimeSamplerFrames.sourceDuration(source):0;
+    const clock=pulse?performRampClocks.samplePulse(slotId,duration,frame)
+      :settings.performRemapping&&!settings.performPulse&&ramp?.enabled&&source&&duration>0
+        ?performRampClocks.sample(slotId,source.file??source.url,duration,frame,ramp.ramp):null;
+    let seconds=frame.positionSeconds,rate=frame.playbackRate;
+    if(clock){
+      seconds=clock.sourceSeconds;
+      rate*=clock.rate;
+      if(moduleId==='speedramp')lastSpeedRampAux={aux1:clock.rate,aux2:clock.phase};
+    }else if(moduleId==='timesampler'&&live?.timeSampler){
+      seconds=timeSamplerVideoTarget(frame,live.timeSampler.sourceTimestampSeconds);
+      rate=live.timeSampler.targetPlaybackRate;
+    }else if(moduleId==='speedramp'){
+      const sr=params.speedramp??{};
+      const mapped=advanceSpeedRampSource(speedRampSourceState,frame,sr,get(bypassed).speedramp===true,speedRampMusicalAction());
+      speedRampSourceState=mapped.state;
+      sampledSpeedRamp=true;
+      seconds=mapped.targetSeconds;
+      rate*=mapped.rate;
+      const cycle=SPEEDRAMP_CYCLE_BEATS[Math.min(6,Math.floor(((sr.len??36)/100)*7))]!;
+      lastSpeedRampAux={aux1:mapped.rate,aux2:grooveSegment(frame.beatPosition,cycle,get(pgmFeel)).progress};
+    }
+    performTimeSamplerFrames.select(slotId,source,seconds,rate);
+    const video=videoPool.get(slotId);
+    if(video&&!video.paused)video.pause();
   }
+  if(!sampledSpeedRamp)speedRampSourceState=null;
+  if(settings.performRemapping)performRampClocks.publish(frame);
 }
 
 function timeSamplerActionKeyForPgm(source: unknown) {
@@ -742,6 +731,18 @@ function configureTimeSampler(frame: TimelineFrame) {
 export function startAppLoop() {
   if (running) return;
   const audioModulation = new Map<string, AudioModulationFollower>();
+  unsubscribeMusic?.();
+  unsubscribeMusic=derived([timingInput,midiChannels,songBands,analysisOnsets,analysisBeatGrid],([input,channels,bands,onsets,grid])=>{
+    const data=input&&input.generation===audioEngine.getUploadedTrackLoadGeneration()?input:null;
+    const midi=channels.length?channels.map(c=>({name:c.name,events:c.notes?.length
+      ?c.notes.map(n=>({time:n.time,strength:n.velocity/127}))
+      :c.onsets.map(time=>({time,strength:1}))})):data?.midi;
+    const bank=compileMusic({features:data?.features,midi,bands:data?.features.mix?.bands??bands,onsets});
+    return {bank,lanes:pulseLanes(midi,bank,grid)};
+  }).subscribe(({bank,lanes})=>{
+    outputMusic.set(bank);
+    performRampClocks.setLanes(lanes);
+  });
   primeSceneRecallRuntime(mediaRuntime);
   webGpuEngine.setOwnedVideoFrames(slot=>performTimeSamplerFrames.textureFor(slot,get(videoLayers)[slot]??null));
   videoPool.setCandidateClockResolver((slot, duration, frame, source) => {
@@ -964,6 +965,7 @@ export function startAppLoop() {
 }
 
 export function stopAppLoop() {
+  unsubscribeMusic?.();unsubscribeMusic=undefined;
   void mediaRuntime.clearUpcomingScene();
   running = false;
   videoPool.setCandidateClockResolver(null);

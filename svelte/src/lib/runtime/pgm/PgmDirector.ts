@@ -152,9 +152,11 @@ class PgmDirector {
       midiNotes: canAdvance && get(playbackWorkspace) === 'perform' ? this.accentCues : undefined,
       intervalBeats: get(playbackWorkspace)==='perform'&&source!=='beat' ? .001 : get(intervalBeats),
       queueIntervalBeats: PGM_LAUNCH_QUANTIZE_BEATS,
+      skipPercent: get(playbackWorkspace)==='perform'&&source==='beat'&&settings.performEveryStep
+        ? settings.performSkipPercent??0 : 0,
       feel: get(playbackWorkspace)==='perform'&&source!=='beat'?0:get(feel),
       canAutoAdvance: get(playbackWorkspace)==='perform'
-        ? (beat, _generation, seconds) => performEffectCompletion.complete(get(pgmSource), beat, seconds) : undefined
+        ? (beat, _generation, seconds) => performEffectCompletion.complete(get(pgmSource), beat, seconds, source==='beat'&&settings.performEveryStep===true) : undefined
     });
   }
 

@@ -1,11 +1,11 @@
 import {ALL_FORMATS,BlobSource,Input,UrlSource,VideoSample,VideoSampleSink} from 'mediabunny';
-import type {Insert} from '$lib/modules/outputRack';
+import type {DrivenInsert} from '$lib/modules/musicDrive';
 import {ExportSurface} from '$lib/studio/exportSurface';
 import type {sample} from '$lib/studio/score';
 import type {NativeExportVideo} from './finalizeRecording';
 
 export interface NativeSourceFrame {source:File|string;seconds:number;name?:string;duration?:number;fps?:number;prepared?:boolean;
-  beat?:number;stages?:Insert[];
+  stages?:DrivenInsert[];
   composition?:{scene:ReturnType<typeof sample>;second?:NativeSourceFrame;history?:NativeSourceFrame}}
 export interface NativeTimelineAsset {id:string;name:string;width:number;height:number;fps:number;duration:number;start:number;prepared?:boolean}
 export interface NativeTimelineFrame {at:number;source:string;seconds:number;duration:number}
@@ -76,7 +76,7 @@ export class NativeTimingVideo implements NativeExportVideo {
         this.studio??=await ExportSurface.create(this.width,this.height);
         if(second)b=await this.decode(second);
         if(history)old=await this.decode(history);
-        return this.studio.draw(timestamp,duration,scene,sample,b,old,source.stages,source.beat);
+        return this.studio.draw(timestamp,duration,scene,sample,b,old,source.stages);
       }finally{sample.close();b?.close();old?.close();}
     }
     if(sample.displayWidth===this.width&&sample.displayHeight===this.height){

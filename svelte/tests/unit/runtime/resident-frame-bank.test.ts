@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {timingView} from '$lib/runtime/timing/contracts';
 
 const media = vi.hoisted(() => ({
   dispose: vi.fn(), close: vi.fn(), frameClose: vi.fn(),
@@ -101,6 +102,45 @@ describe('resident production bank', () => {
       expect(peak).toBe(1);
     } finally {finish();await Promise.all([one,two]);first.dispose();second.dispose();}
     expect(depth).toBe(0);
+  });
+  it('stages both sides and history on the draw encoder with no intermediate submit',async()=>{
+    const d=device(),bank=new ResidentFrameBank(d.gpu,new ResidentMemoryBudget(100000));
+    await bank.load('https://example.test/seam.mp4');
+    try{
+      const encoder=d.gpu.createCommandEncoder();
+      const before=d.raw.queue.submit.mock.calls.length;
+      const frames=['top-0','top-1','studio-history'].map((slot,i)=>({
+        ...bank.frameAt(i/96,slot,'on-draw')!,width:16,height:9,effect:'ramp' as const,requestedSeconds:i/96
+      }));
+      expect(d.copy).not.toHaveBeenCalled();
+      for(const f of [...frames,frames[0]])expect(timingView(f,encoder)).toBe(f.view);
+      expect(timingView(null,encoder)).toBeUndefined();
+      expect(d.copy).toHaveBeenCalledTimes(3);
+      [0,16,32].forEach((x,i)=>expect(d.copy.mock.calls[i][0]).toMatchObject({origin:[x,0,0]}));
+      expect(d.raw.queue.submit.mock.calls.length).toBe(before);
+    }finally{bank.dispose();}
+  });
+
+  it('copies only the latest selected region on draw, once per slot even when PGM shares the preview',async()=>{
+    const d=device(),bank=new ResidentFrameBank(d.gpu,new ResidentMemoryBudget(100000));
+    await bank.load('https://example.test/deferred.mp4');
+    try{
+      const encoder=d.gpu.createCommandEncoder();
+      const before=d.raw.queue.submit.mock.calls.length;
+      bank.frameAt(0,'top-0','on-draw'); // skipped display refresh
+      const latest=bank.frameAt(2/96,'top-0','on-draw')!;
+      expect(d.copy).not.toHaveBeenCalled();
+      latest.encodeCopy!(encoder);
+      latest.encodeCopy!(encoder);
+      expect(d.copy).toHaveBeenCalledOnce();
+      expect(d.copy.mock.calls[0][0]).toMatchObject({origin:[32,0,0]});
+      expect(bank.frameAt(2/96,'top-0','on-draw')?.encodeCopy).toBeUndefined();
+      bank.frameAt(1/96,'top-0','on-draw');
+      expect(bank.frameAt(2/96,'top-0','on-draw')?.encodeCopy).toBeUndefined();
+      bank.frameAt(1/96,'top-0','on-draw')!.encodeCopy!(encoder);
+      expect(d.copy).toHaveBeenCalledTimes(2);
+      expect(d.raw.queue.submit.mock.calls.length).toBe(before);
+    }finally{bank.dispose();}
   });
   it('serves twelve independent slot times from one shared bank', async () => {
     const d = device(), bank = new ResidentFrameBank(d.gpu,new ResidentMemoryBudget(100000));

@@ -1,5 +1,7 @@
 import {get} from 'svelte/store';
-import {activeInserts,outputRack} from '$lib/modules/outputRack';
+import {outputRack} from '$lib/modules/outputRack';
+import {drivenInserts,shotPulse} from '$lib/modules/musicDrive';
+import {liveMusic} from '$lib/stores/outputMusic';
 import {score,fxBypass,editing} from '$lib/studio/session';
 import {sample} from '$lib/studio/score';
 import {RACK_SLOT_IDS} from '$lib/modules/rackSlots';
@@ -22,7 +24,7 @@ export async function prepareNativeTimingTake(start:number,end:number,bpm:number
   const edit=editing()?get(score):null;
   if(!edit&&get(playbackWorkspace)!=='timing')return null;
   const size=resolveTimingExportSize(output);
-  const rack=get(outputRack);
+  const rack=get(outputRack), music=liveMusic;
   const grid=new BeatGrid(get(analysisBeatGrid),bpm/Math.max(.01,rate));
   if(edit){
     const sources=get(videoLayers),states=get(timingStatus),bypass=get(fxBypass);
@@ -34,10 +36,13 @@ export async function prepareNativeTimingTake(start:number,end:number,bpm:number
     };
     const video=new NativeTimingVideo(async t=>{
       signal.throwIfAborted();
-      const scene=sample(edit,Math.min(end-1e-6,start+t*rate));
+      const positionSeconds=Math.min(end-1e-6,start+t*rate);
+      const clock={positionSeconds,...grid.sample(positionSeconds)};
+      const scene=sample(edit,positionSeconds);
+      scene.pulse=shotPulse(music,clock,scene.main.look);
       if(bypass)scene.main={...scene.main,look:'Clean',mix:0};
-      return {...source(scene.a.slot,scene.seconds),stages:activeInserts(rack,scene.main.slot),
-        beat:grid.sample(start+t*rate).beatPosition,composition:{scene,
+      return {...source(scene.a.slot,scene.seconds),stages:drivenInserts(rack,scene.main.slot,music,clock),
+        composition:{scene,
         second:scene.b?source(scene.b.slot,scene.second):undefined,
         history:['Motion echo','Time panels'].includes(scene.main.look)?source(scene.a.slot,scene.history):undefined}};
     },signal,size);
@@ -70,7 +75,7 @@ export async function prepareNativeTimingTake(start:number,end:number,bpm:number
     const frame:TimelineFrame={...grid.sample(position),frameId:++index,audioFrameId:index,contextTimeSeconds:timestamp,
       positionSeconds:position,transportSeconds:position,playbackRate:rate,playing:true,generation,reason:'seek',
       bpm,fixedStepSeconds:1/60,fixedStepIndex:Math.floor(fixed),fixedStepPhase:fixed-Math.floor(fixed),deterministicSeed:0,events:[]};
-    return {...session.sample(frame,slot),stages:activeInserts(rack,RACK_SLOT_IDS.findIndex(s=>s===slot)),beat:frame.beatPosition};
+    return {...session.sample(frame,slot),stages:drivenInserts(rack,RACK_SLOT_IDS.findIndex(s=>s===slot),music,frame)};
   },signal,size);
   try{await video.prepare();return {video,release:()=>{video.dispose();session.release();}};}
   catch(error){video.dispose();session.release();throw error;}

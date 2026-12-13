@@ -114,7 +114,7 @@ export function startTransportPoll() {
     transportBpm.set(frame.bpm);
     transportBpmLocked.set(s.bpmLocked);
     transportPlaying.set(frame.playing);
-    syncAnalysisTriggers(s.analysisOnsetGeneration);
+    syncAnalysisTriggers(s.analysisOnsetGeneration,s.analysisStatus==='local');
 
     const loop = get(arrangementLoopRegion);
     const loopSeek = loopSeekTargetSeconds(loop, frame.playing, frame.positionSeconds);

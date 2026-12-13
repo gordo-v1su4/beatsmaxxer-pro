@@ -1,4 +1,7 @@
-import { editing, renderAt, revision } from '$lib/studio/session';
+import { editing, renderAt, revision, program as editProgram } from '$lib/studio/session';
+import {shotPulse,outputAttack} from '$lib/modules/musicDrive';
+import {liveRack} from '$lib/modules/outputRack';
+import {liveMusic,musicRevision} from '$lib/stores/outputMusic';
 import { RACK_SLOT_IDS, slotIndexForId } from '$lib/modules/rackSlots';
 import { get } from 'svelte/store';
 import { videoLayers, currentRackModuleForSlot, currentRackSlotForModule } from '$lib/stores/rack';
@@ -31,6 +34,8 @@ import type { UpcomingSceneClip } from '$lib/runtime/media/PreparedSceneClips';
 import type { TimingSettings } from '$lib/stores/timing';
 import { timingOriginalSceneClips } from './sceneOriginals';
 import { slotPreparation, scenePreparation, type PreparationProgress, preparedSlowMotionFile, prepareSlowMotionFile, originalSlowMotionFile, resumeInterpolationJob, rampUsesRealtime, clearRealtimeFailure } from './preparation';
+
+type FrameView = Pick<TimingTexture,'view'|'pts'|'encodeCopy'>;
 
 const preparedEffect=(config:ClipTiming)=>config.effect==='off'?config.lastEffect??'ramp':config.effect;
 
@@ -430,37 +435,58 @@ export class TimingRuntime {
   }
 
   private editRevision=-1;
+  private nextEditSwitch=Infinity;
+  private lastEditFrame:TimelineFrame|null=null;
   private sampleEdit(frame:TimelineFrame,settings:TimingSettings) {
     const out=Math.floor(frame.positionSeconds*settings.outputFps+1e-6);
-    if(!this.offlineExport&&out===this.lastOutput&&this.editRevision===revision&&frame.generation===this.lastTransportGeneration&&settings===this.lastSettings)return;
+    const sameTick=!this.offlineExport && out===this.lastOutput && this.editRevision===revision+musicRevision
+      && frame.generation===this.lastTransportGeneration && settings===this.lastSettings;
+    if(sameTick && frame.positionSeconds<this.nextEditSwitch&&
+      !(frame.playing&&editProgram&&outputAttack(liveRack,editProgram.main.slot,liveMusic,
+        this.lastEditFrame,frame,editProgram.main)))return;
     const scene=renderAt(frame.positionSeconds);
     if(!scene||!this.device)return;
-    this.editRevision=revision;
+    this.editRevision=revision+musicRevision;
+    scene.pulse=shotPulse(liveMusic,frame,scene.main.look);
+    this.nextEditSwitch=scene.nextSwitch;
+    this.lastEditFrame=frame;
     this.lastOutput=out;this.lastTransportGeneration=frame.generation;this.lastSettings=settings;
-    // Each slot gets a distinct output view. Submit changed atlas copies once per output frame.
-    const batch=this.device.createCommandEncoder();
+    // Independent views for both sides of the edit and temporal effects.
+    // WebGpuEngine stages only the views required by a scheduled draw.
     const primary=RACK_SLOT_IDS[scene.a.slot],secondary=scene.b&&RACK_SLOT_IDS[scene.b.slot];
     this.selected.delete('studio-history');
     for(const [slot,entry] of this.banks){
+      // Between ticks only refresh the shot(s) on air. All other previews
+      // retain their existing textures until the next regular frame.
+      if(sameTick && slot!==primary && slot!==secondary)continue;
       const {bank}=entry;
       if(!bank.stats.ready||entry.factor===null)continue;
       const seconds=slot===primary?scene.seconds:slot===secondary?scene.second:frame.positionSeconds%bank.duration;
       const staged=bank instanceof ResidentFrameBank;
       if(staged)videoPool.get(slot)?.pause();
-      const pic=staged?bank.frameAt(seconds,slot,batch):bank.frameAt(seconds,slot,frame,slot===primary?scene.rate:1);
+      const pic:FrameView|null=staged?bank.frameAt(seconds,slot,'on-draw'):bank.frameAt(seconds,slot,frame,slot===primary?scene.rate:slot===secondary?scene.incomingRate:1);
       if(!pic)continue;
-      const texture:TimingTexture={view:pic.view,pts:pic.pts,requestedSeconds:seconds,width:bank.width,
+      const texture:TimingTexture={view:pic.view,encodeCopy:pic.encodeCopy,pts:pic.pts,requestedSeconds:seconds,width:bank.width,
         height:bank.height,effect:'ramp',samplePath:staged?'resident-frame-bank':'cached-video-texture'};
       this.selected.set(slot,texture);
       if(staged&&slot===primary&&['Motion echo','Time panels'].includes(scene.main.look)){
-        const old=bank.frameAt(scene.history,'studio-history',batch);
-        if(old)this.selected.set('studio-history',{...texture,view:old.view,pts:old.pts,requestedSeconds:scene.history});
+        const old=bank.frameAt(scene.history,'studio-history','on-draw');
+        if(old)this.selected.set('studio-history',{...texture,view:old.view,encodeCopy:old.encodeCopy,pts:old.pts,requestedSeconds:scene.history});
       }
     }
-    this.device.queue.submit([batch.finish()]);
     const target=RACK_SLOT_IDS[scene.main.slot];
     const module=currentRackModuleForSlot(target);
-    if(module&&this.selected.has(target)&&get(pgmSource)!==module)commitPgmCut(module);
+    const display=this.selected.get(target);
+    if(module&&display&&get(pgmSource)!==module)commitPgmCut(module);
+    // Update the transport from the texture actually presented, once per output
+    // frame. No additional sampling or readback from the GPU is needed.
+    if(display&&!this.offlineExport){
+      const duration=this.banks.get(target)!.bank.duration;
+      const rate=scene.mix===1&&scene.b?scene.incomingRate:scene.rate;
+      timingLive.set({[target]:{sourceSeconds:display.pts,pts:display.pts,rate,
+        sourceDurationSeconds:duration,phase:duration>0?display.pts/duration:0,
+        state:'continuous',time:frame.positionSeconds,beat:frame.beatPosition}});
+    }
   }
 
   private sampleFrame(frame:TimelineFrame) {
@@ -567,10 +593,10 @@ export class TimingRuntime {
       const passThrough=config.effect==='off';
       const clock=passThrough?{sourceTimelineSeconds:plan.schedule.initialSource+frame.positionSeconds,sourceSeconds:((plan.schedule.initialSource+frame.positionSeconds)%entry.bank.duration+entry.bank.duration)%entry.bank.duration,rate:1,phase:0}:config.effect==='timesampler'?sampler!.sample(frame,config.sampler,signal,trigger,plan.schedule,entry.bank.duration):oldClock??sampleTimingSchedule(plan.schedule,frame.positionSeconds);
       if (updateOutput || !this.selected.has(slot) || entry.bank instanceof StreamingFrameSource) {
-        const resident = entry.bank instanceof StreamingFrameSource
+        const resident:FrameView|null = entry.bank instanceof StreamingFrameSource
           ? entry.bank.frameAt(clock.sourceSeconds,slot,frame,clock.rate)
-          : entry.bank.frameAt(clock.sourceSeconds,slot);
-        if (resident) this.selected.set(slot,{view:resident.view,pts:resident.pts,requestedSeconds:clock.sourceSeconds,width:entry.bank.width,height:entry.bank.height,effect:config.effect,
+          : entry.bank.frameAt(clock.sourceSeconds,slot,'on-draw');
+        if (resident) this.selected.set(slot,{view:resident.view,encodeCopy:resident.encodeCopy,pts:resident.pts,requestedSeconds:clock.sourceSeconds,width:entry.bank.width,height:entry.bank.height,effect:config.effect,
           samplePath:entry.bank instanceof StreamingFrameSource?'cached-video-texture':'resident-frame-bank',
           sampler:'samplerJump' in clock&&(config.sampler.behavior==='continuous'||clock.state==='burst')?{controls:clock.samplerControls,accentTime:clock.samplerAccentTime,jump:clock.samplerJump,slice:clock.samplerSlice,slices:clock.samplerSlices}:undefined});
       }

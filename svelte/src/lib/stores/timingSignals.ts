@@ -1,4 +1,5 @@
 import { get, writable } from 'svelte/store';
+import type {BandHits} from '$lib/audio/bandHits';
 import { audioEngine } from '$lib/audio';
 import { parseMidi } from '$lib/audio/MidiParser';
 import { analysisBeatGrid, analysisOnsets } from './triggerLane';
@@ -12,7 +13,7 @@ import { detectRepeatedNotes, detectPhraseTails, type StemEnvelope } from '$lib/
 type Feature = 'onsets'|'activity'|'loudness';
 export interface TimingInput {
   generation:number; name:string; sourceSha256?:string; bpm:number; beats:number[]; duration:number;
-  midi:TimingChannel[]; features:Record<string,Record<Feature,TimingEvent[]>&{envelope?:StemEnvelope}>;
+  midi:TimingChannel[]; features:Record<string,Record<Feature,TimingEvent[]>&{envelope?:StemEnvelope;bands?:BandHits}>;
 }
 export const timingInput=writable<TimingInput|null>(null);
 export const timingSignalStatus=writable<{label:string;missing?:string;channels:string[]}>({label:'BEAT GRID',channels:[]});
@@ -41,10 +42,13 @@ export async function loadTimingBundle(analysis:unknown,midi:unknown,song:File){
     const rawEnvelope=f.envelope as StemEnvelope|undefined;
     const envelope=rawEnvelope&&rawEnvelope.intervalSeconds>0&&Array.isArray(rawEnvelope.values)&&rawEnvelope.values.every(Number.isFinite)
       ?{intervalSeconds:rawEnvelope.intervalSeconds,values:[...rawEnvelope.values]}:undefined;
-    features[name]={onsets:events(f.onsets),activity:events(f.activity),loudness:events(f.loudness),envelope};
+    const b=f.bands as Partial<BandHits>|undefined;
+    const bands=b&&Array.isArray(b.low)&&Array.isArray(b.mid)&&Array.isArray(b.high)
+      ?{low:events(b.low),mid:events(b.mid),high:events(b.high)}:undefined;
+    features[name]={onsets:events(f.onsets),activity:events(f.activity),loudness:events(f.loudness),envelope,bands};
   }
   const channels:TimingChannel[]=(m?.stems??[]).map((s:any)=>({name:String(s.name),notes:(s.notes??[]).filter((n:any)=>Number.isFinite(n.time)&&Number.isInteger(n.note)&&n.note>=0&&n.note<=127&&n.velocity>0&&n.velocity<=127).map((n:any)=>({time:n.time,note:n.note,velocity:n.velocity})),events:events(s.notes?.map((n:any)=>({time:n.time,strength:n.velocity/127 * midiEnvelopeEnergy(a.features?.[s.name]?.envelope,n.time)})))}));
-  await audioEngine.loadAudioFile(song,{hostedAnalysis:false});
+  await audioEngine.loadAudioFile(song,{hostedAnalysis:false,preparedRhythm:true,preparedBands:!!features.mix?.bands});
   audioEngine.applyPreparedRhythm({bpm:a.bpm,beats:a.beats,duration:a.duration,onsets:features.mix?.onsets.map(e=>e.time)??[]});
   if(a.structure){
     const structure=normalizeStructureAnalysis(a.structure);

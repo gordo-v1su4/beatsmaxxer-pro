@@ -14,7 +14,7 @@
   import TopBtn from '$lib/components/rack/TopBtn.svelte';
   import TopMenu from '$lib/components/rack/TopMenu.svelte';
   import DesktopUpdater from '$lib/components/DesktopUpdater.svelte';
-  import { resetEdit, autoEditOpen, score } from '$lib/studio/session';
+  import { resetEdit, autoEditOpen, score, override } from '$lib/studio/session';
   import WorkflowHelp from '$lib/components/WorkflowHelp.svelte';
   import { workflowHelpOpen, openWorkflowHelp } from '$lib/stores/workflowHelp';
   import { autoRandom, linearOrder, setClipOrder, type ClipOrder } from '$lib/stores/pgm';
@@ -89,7 +89,8 @@
   // Public ready-made demos use the curated bundle, never dev-only QA paths.
   let selectsAvailable=$state(false);
   const WORKFLOWS = [
-    {id:'redline-selects',label:'REDLINE · 12 SHOTS / AUTO EDIT',title:'Continuous shots with a solo dance, 4× RIFE and editable scene changes'},
+    {id:'redline-selects',label:'REDLINE · 12 SHOTS / AUTO EDIT',title:'Continuous shots, 4× interpolation and editable scene changes'},
+    {id:'redline-pulse',label:'REDLINE · 12 SHOTS / LIVE PULSE',title:'Frame Lab timing in Perform · dotted 1 BT · 0% skip · MIDI speed ramps and Live Stage'},
     { id: 'redline-originals', label: 'REDLINE · COMPLETE PERFORM DEMO', title: 'Song, ten clips, finished arrangement and two reusable clip banks' },
     { id: 'redline-timing', label: 'REDLINE · COMPLETE TIMING DEMO', title: 'The complete arrangement with musical Timing settings; Ramp clips prepare automatically' },
     { id: 'song-clips', label: 'TEST SONG + CLIPS', title: 'Load the test song and fill every rack slot with test clips' },
@@ -151,6 +152,7 @@
     openMenu = null;
     try {
       if (id==='redline-selects') await loadCompleteDemo('timing',undefined,true);
+      else if (id==='redline-pulse') await loadCompleteDemo('perform',undefined,'pulse');
       else if (id === 'demo-arrangement') {resetEdit();loadDemoArrangement();}
       else if (id === 'redline-timing' || id === 'redline-originals') await loadCompleteDemo(id === 'redline-timing' ? 'timing' : 'perform');
       else {
@@ -268,10 +270,12 @@
     setTimeout(() => (tapFlash = false), 100);
   }
 
+  const playbackBlocked = $derived(workflowBusy !== null || $timingPreparationBlocked || $performPreparationBlocked || $songAudioPending);
+
   async function togglePlay() {
     if (td.playing) {
       audioEngine.stop('operator');
-    } else {
+    } else if (!playbackBlocked) {
       await audioEngine.start();
     }
   }
@@ -344,7 +348,7 @@
 
     <div class="divider"></div>
 
-    <button type="button" onclick={togglePlay} class="transport-btn" data-playing={td.playing} disabled={!td.playing&&($timingPreparationBlocked||$performPreparationBlocked||$songAudioPending)} title={$songAudioPending?'Preparing song audio':($timingPreparationBlocked||$performPreparationBlocked)?"Finish preparing clips before playback":undefined}>
+    <button type="button" onclick={togglePlay} class="transport-btn" data-playing={td.playing} disabled={!td.playing && playbackBlocked} title={workflowBusy?'Loading workflow':$songAudioPending?'Preparing song audio':($timingPreparationBlocked||$performPreparationBlocked)?"Finish preparing clips before playback":undefined}>
       {#if td.playing}<Square size={9} />{:else}<Play size={9} />{/if}
       {td.playing ? 'STOP' : 'PLAY'}
     </button>
@@ -557,7 +561,7 @@
       >
         <div class="menu-section-label">LOAD</div>
         {#each WORKFLOWS as workflow (workflow.id)}
-          {#if workflow.id==='redline-selects'?selectsAvailable:workflow.id.startsWith('redline-') || testMediaAvailable}
+          {#if (workflow.id==='redline-selects'||workflow.id==='redline-pulse')?selectsAvailable:workflow.id.startsWith('redline-') || testMediaAvailable}
           <TopBtn
             label={workflow.label}
             title={workflow.title}
@@ -610,7 +614,9 @@
         }}/>
       {/each}
     </div>
-    {#if $score}
+    {#if $score&&$override&&$autoEditOpen}
+      <button class="transport-btn" title="Leave the temporary clip preview and resume the edit here" onclick={()=>override.set(null)}>RESUME EDIT</button>
+    {:else if $score}
       <button class="transport-btn" aria-pressed={$autoEditOpen} disabled={td.playing} title="Choose the Timing edit or the live rack as the Program source" onclick={()=>{
         autoEditOpen.set(!$autoEditOpen);playbackWorkspace.set($autoEditOpen||$viewMode==='timing'?'timing':'perform');
       }}>{$autoEditOpen?'EDIT ON':'LIVE RACK'}</button>

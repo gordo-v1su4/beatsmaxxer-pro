@@ -1,44 +1,116 @@
 # Desktop web editing and playback
 
-Perform, Timing and Arrange keep the original rack interface. The phone interface and the desktop wrapper have separate requirements.
+The web app keeps the original Perform rack, Timing and Arrange views. Mobile and the native wrapper are separate.
 
-## First playback
+## First play
 
-A song and multiple videos can be dropped together into an empty session. With no MIDI, a fresh Perform import uses beat-driven cuts at a four-beat interval. Existing sessions retain their editing choices. Song analysis runs through the configured path and the original readiness checks apply. MIDI can still supply musical triggers.
+A fresh session accepts a song and several videos together. With no MIDI, Perform starts from the beat grid and changes clips every four beats. Existing workflows keep their choices. Song analysis uses the configured path first. A local worker can extract low, mid and high frequency attacks and estimate a steady grid when there is no prepared rhythm. Sparse material and changing tempo can fall back to live tracking. For a song with tempo changes, a measured beat map is preferable.
 
-For a section-based sequence open Timing and select **Auto Edit**. Choose a direction and review the draft before applying it. The editor uses the song clock for cuts, speed curves, beat accents and transitions. The scene selector changes a section’s source pool. A locked section or shot survives a reroll. **Edit On** keeps the sequence as the program when the Perform controls are visible. **Live Rack** switches back to the ordinary performance path. Switching the source requires a stopped transport.
+- **Timing** builds and adjusts a shot sequence. Auto Edit offers seven directions. A section chooses its scene pool. Reroll preserves locked shots and sections. Focus Edit gives the sequence more room by reducing the rack to thumbnails.
+- **Perform** can monitor the edited picture with **Edit On** or cut between independent decks with **Live Rack**. Stop before switching the playback source. The green transition module is still a live effect.
+- **Arrange** displays the same musical position and edit, with source pads for twelve shots. Its waveform and the Timing waveform share the peak data. Click the ruler or waveform to seek, use the section headers to jump, and zoom around the playhead or pointer.
+- **Output FX** runs after the shot, transition and motion. The left rail takes up to six ordered inserts. Live Stage, Flash Frame and Tour Print each add three editable inserts. Choose Auto for musical defaults or map an insert to an individual band, stem, MIDI part or beat. Only Auto substitutes a fallback when a part is missing. Bypass compares the chain against the dry output.
 
-**Output FX** in the existing left rail processes the program after shot motion, looks and transitions. Add up to six inserts in order, including repeat instances. Each can target all sources or one slot. The number enables the stage. Open its name to change the preset, source, amount, effect parameter, beat response, mix or order. The chain bypass lets the operator compare the edit dry. A workflow stores the inserts and the edit. Older workflows start with an empty chain.
+## Two local Redline workflows
 
-## Local Redline fixture
+Both use the same song, measured beats, sections, vocal/synth/bass MIDI and twelve continuous 1280×720 sources at 96 fps. The app checks each file against the manifest. Drum onsets are specific to the song hash. The original media and local QA reports stay outside Git.
 
-The Workflow menu includes **REDLINE · 12 SHOTS / AUTO EDIT** when the local selects are present. The media remains outside Git. The local arrangement uses the published beats and sections, ten continuous trims and two solo selects. The red wardrobe leads through the first hook. The black wardrobe takes over at 69.625729 seconds. The later red-lit exterior still belongs to the black wardrobe. The other workflow choices remain available.
+| Workflow choice | Starting picture and timing |
+| --- | --- |
+| **12 Shots / Auto Edit** | An editable music video. The red wardrobe leads. The black wardrobe takes over at 69.625729 seconds. Scene selection follows the wardrobe, including when the light changes color. |
+| **12 Shots / Live Pulse** | A live rotation through all twelve slots starting at S0. Dotted 1 BT, linear order, 0% Skip, Music Pulse at 40%, and the Live Stage output rack. The scene edit remains available with Edit On. |
 
-- **Dance · 4 bars** starts at 40.812762 s. It maps seconds 8–12 of the basement take onto sixteen beats using the prepared frames.
-- **Cut**, **Intercut** and **Dissolve** audition eight bars around a scene change. Intercut previews the next scene on beat subdivisions, then stays with it at the downbeat. A four-beat outgoing shot uses two complete glimpses. A sub-frame difference between the measured grid and nominal BPM cannot create an extra cut at the start of that shot.
-- This fixture requests twelve 96 fps banks at 540p with a 16 GiB budget. The measured resident banks took about 10.82 GiB on the test GPU. Regular imports keep the configured resolution, budget and interpolation settings.
+**Scene changes** offer a hard cut, Intercut or Jump cut. Intercut previews the incoming scene with short cuts and commits on the downbeat. Jump cut uses a stepped change within the outgoing angle. The eight-bar loop auditions the same boundary for each choice. Legacy dissolve settings load as hard cuts. The optional luma and whip transitions have a spatial edge.
 
-## Playback verification
+**Cuts & Timing** has a timing preset menu for any loaded song and clips. Live Pulse reproduces the demo's dotted grid with 40% ramps. Swing uses 25% Skip and 30% ramps. Straight 2 BT and 4 BT use 25% and 15% ramps. These choices set linear order and enable Music Pulse. They preserve loaded media, the scene edit, saved individual curves and output inserts. For the same effects as the demo, choose Live Stage in Output FX. Select Live Rack to use the automatic live rotation. Edit On restores the edited sequence.
 
-From `svelte/`, run `bun scripts/verify-frame-lab.mjs` with `FRAME_LAB_ROOT` pointing at a local Frame Lab checkout and `DEV_URL` pointing at the Vite app. The script imports the external FrameScore class read-only. It uses a fresh Chrome context and requires the local prepared media.
+**Cut input** sets the trigger. Beat grid with Follow grid uses a minimum interval of one quarter note. Straight steps fall on whole beats. Swing alternates 1⅓ and ⅔ beats. Dotted steps are 1½ beats apart. Skip holds the current source on an evenly spaced percentage of steps. Manual picks take priority at the next bar. At 0% Skip all eligible steps change clips. Finish FX allows the current action to complete before cutting. MIDI and audio trigger sources keep their own density and strength controls.
 
-The probe seeks to 60 s, allows 500 ms to settle and measures 15.4 seconds per pass, dry, then Facet + Starlight + Rush, then bypassed. For each observed program frame, compare the bound source slot and presentation timestamp with the edit sampled at the song time. Because the edit includes nonlinear speed curves, FrameScore receives signed source-time error against a zero target and one generation per expected source change. Counts include the intercut previews. Missing 24 fps song ticks are counted separately from wrong sources and missed cuts.
+**Time Remapping** sets source time independently of cuts. Music Pulse assigns MIDI lanes in rack order and falls back through stem, frequency, mix and beat events. Each deck gets a deterministic selection of eligible hits and keeps advancing off air. A ramp lasts two beats, from ½× through 2× back to ½×. Normal speed resumes between ramps. Clip Curves restores individual hand-set curves. The Dotted Pulse direction in Timing uses the same motion integral and also respects scene boundaries and shot locks.
 
-Queue completion samples are browser notifications every eighth program frame. Frame gaps are observations on requestAnimationFrame. Neither measures physical display latency or audio-to-photon synchronization. The test does not run the full Frame Lab application. The insert pass reuses one command encoder, cached input bindings, stage uniforms and up to two intermediate textures. The dry renderer skips it.
+**Memory** is a preload choice. The two local workflows use 540p banks by default with a 16 GiB cap. The resident banks used 9,903,513,600 bytes in the test. For full 720p testing the app used a 20 GiB cap and 17,598,873,600 bytes. The capacity refers to the clip banks, excluding canvases, driver allocations and other desktop apps. Reduce preload size on a smaller GPU. A cold change in preload size rebuilds the banks. No decoding or new external video uploads were required in the measured Perform runs.
 
-Performance follow-up should check repeated live changes, hot toggles and lower-memory hardware. Compare program intervals, cut deadlines, source accuracy, queue completions and uploads on the same song window. Preserve the resident readiness gate and avoid enabling additional analysis on the playback thread.
+## Reproducing the checks
 
-### Local measurement
+Run the two local web apps on the GPU desktop and keep the Chrome test window in the foreground. The Frame Lab checkout needs the rack changes and the matching song grid. Its headed driver takes the absolute path to the Beatsmaxxer `svelte` folder and the local benchmark URL. The Beatsmaxxer checkout needs the prepared clips under `svelte/.artifacts/music-video/prepared/` and a configured demo catalog.
 
-On this Chrome / Blackwell system the first run exposed a 0.396 ms cut at the four-beat seam. The regression fixture uses those exact beat times. Before the fix three inserts skipped six 24 fps ticks in one pass. After fixing the incomplete glimpse the following single run observed 370 frames, zero skipped ticks, zero wrong slots, zero rejections, zero new video uploads and all 11 planned source changes in each mode.
+Set `DEV_URL` to the local Beatsmaxxer URL, `FRAME_LAB_ROOT` to the local Frame Lab checkout and `FRAME_LAB_URL` to its benchmark page, including `/benchmark`. From the project root run `bun run verify:frame-lab` to open both apps in sequence. The default exercises all three grooves for 30 seconds each in both apps. `RACK_SECONDS=120` selects the two-minute dotted run. Keep both windows visible while each app plays. The combined result, reference trace names, detailed observations and editor screenshots are archived under `svelte/.artifacts/music-video/qa/paired/<timestamp>/`. Open `report.html` in that folder to inspect each cut and the expected and actual deck. A run fails if either app fails, the saved references are stale, the source hashes differ or any scheduled change is missed.
 
-| Program | Within 41.7 ms | Cut p95 | PTS error p95 | Queue notification p95 |
-| --- | ---: | ---: | ---: | ---: |
-| Dry | 10/11 | 46.3 ms | 9.91 ms | 4.2 ms |
-| Three inserts | 10/11 | 43.4 ms | 9.78 ms | 4.0 ms |
-| Bypass | 9/11 | 53.5 ms | 9.87 ms | 4.0 ms |
+The individual drivers are useful for diagnosis.
 
-All twelve banks were ready. This window exercises a subset of sources. One run does not establish sustained performance or a causal speedup. A full rack benchmark must track coverage of every clip separately.
+1. In Frame Lab, set `RACK_GROOVES=1` and run `bun scripts/verify-rack.mjs <absolute-svelte-folder> <local-benchmark-url>`. This records 30 seconds for each groove. Use `RACK_CASE=12-remap-beat-dotted` and `RACK_SECONDS=120` for the long run.
+2. In Beatsmaxxer’s `svelte` folder, set `DEV_URL` to the Vite URL, `FRAME_LAB_ROOT` to the local Frame Lab checkout and `FRAME_LAB_COMPARE=1`. Run `bun scripts/verify-perform-grooves.mjs`. For the long run set `TEST_GROOVE=DOT` and `RACK_SECONDS=120`. The driver uses the visible Workflow menu. With `MANUAL_SETUP=1` it builds the setup using the regular Perform controls. Clear these overrides for other checks.
+3. Run `bun scripts/verify-live-pulse.mjs` for Skip, bar-quantized manual picks, save/load and the round trip through Timing. Run `bun scripts/verify-frame-lab.mjs` for the edited seam. Run `bun scripts/verify-auto-edit.mjs` for editing, undo, the library and the Arrange monitor. Set `CHECK_EXPORTS=1` to include actual browser exports.
+4. For local analysis without a hosted service use `bun scripts/verify-local-grid.mjs` and `bun scripts/verify-standalone-song.mjs` with a local-only Vite instance. The latter uses the song and clip pickers. It verifies music-driven shader uniforms, playback and an automatically built edit without loading a prepared analysis bundle.
+
+### What is measured
+
+Frame Lab and the editor run separately. Frame Lab uses its pulse workload and records a schedule for each deck. The editor runs its full rack, preview canvases and real output shaders. The comparison reads the Frame Lab files after playback, checks the audio and all clip hashes, then scores each selected source timestamp and speed. Every output and drawn preview is also checked against the atlas texture and origin passed to the WebGPU queue. The hit check uses the measured stem and MIDI times and samples the first submitted effect level at or after each hit. It counts lateness, silence and hits overtaken by the next one separately. No benchmark file or scoring library is needed during normal app playback.
+
+A 24 fps tick has 41.67 ms. A cut or an enabled output effect receiving a musical hit may require another program draw inside the same tick. The score counts those draws separately and still checks every regular tick. Cut latency is measured through browser queue submission using the song clock. Queue completion callbacks sample GPU work every eighth program frame. Physical scanout, input-to-photon delay and speaker synchronization require external instrumentation. Windows refresh cadence varied between runs. Keep timing, throughput and frame accuracy separate.
+
+### Local measurements on 2026-12-13
+
+Foreground Chrome 158 with NVIDIA Blackwell hardware. Three 30-second runs per application used the same 12 sources, 1 BT, 0% Skip and the same seeded 40% MIDI ramps. Each app delivered 2,160 regular ticks and all 165 changes within one output frame. The three starting selections are excluded from the switch count.
+
+| Groove | Changes | Frame Lab draws | Editor draws | Editor cut p95 | Editor worst | Editor source error p95 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Straight | 62 | 756 | 860 | 17.93 ms | 19.31 ms | 9.88 ms |
+| Swing | 62 | 757 | 865 | 17.98 ms | 19.70 ms | 9.86 ms |
+| Dotted | 41 | 744 | 864 | 16.26 ms | 17.86 ms | 9.86 ms |
+
+The editor submitted 2,589 command buffers for 2,589 output draws. Frame Lab’s scorer accepted all 31,068 deck selections. All 25,920 preview draws and 2,589 program draws had the correct source frame. All 798 musical hits reached the corresponding insert, with a maximum of 20.21 ms. No frames were uploaded during these passages. The largest source error stayed within one 96 fps frame.
+
+### First play and shader compilation
+
+Earlier straight runs each missed one tick in the first second. On the first paired run the editor delivered 719 of 720 despite every cut and every musical hit landing on time. The browser callback gap was 57.8 ms at song time 0.592 s. The score keeps that as a failure.
+
+The first vocal hit on this track was at 0.508844 s. A Chrome trace showed 48.4 ms in a WebGPU command-buffer flush on the GPU thread at the first active insert. It remained at the same point when the first cut moved to two beats and when the preload changed to 540p. Bypassing Output FX removed the long flush.
+
+The editor now prepares the shared insert pipeline asynchronously during the normal module warmup. Images and uniform buffers remain lazy. The same trace at 540p and 720p showed no WebGPU task over 5.5 ms during startup playback. Maximum frame callback gaps were 25 ms and 30 ms respectively. The app driver also checks that the pipeline exists before the first Play. On the next paired run, the longest callback gap in the first straight passage was 21.9 ms. Its sampled queue completion p95 was 29.0 ms. Keep the first playback in the sample. A repeat alone can conceal compilation cost.
+
+### Two-minute dotted run
+
+Before the shader warmup change, the independent Frame Lab run delivered 2,980 draws and 166 changes. Its worst cut took 18.97 ms. On the same 120 seconds, Perform delivered all 2,880 ticks and 166 changes across the twelve 720p decks. Cut p95 was 17.90 ms, with 19.94 ms worst. There were 42,984 deck observations, 34,560 preview draws and 3,582 program draws. No stale copies, unexpected slots, incorrect speeds, extra uploads or missing ticks were recorded. Source error peaked at 10.4166 ms against a 10.4167 ms source frame. Browser work p95 was 1.1 ms. The sampled queue completion callback p95 was 8.4 ms.
+
+The original playback without hit-driven redraws passed the cut and source checks yet 94 of its musical responses took over 41.67 ms. One vocal hit was overtaken. Replaying with a program draw on routed musical attacks produced the following results. The two original saved traces were scored against the same 1,201 hit times. Bypassed inserts, zero amounts and unselected sources do not request extra draws. The additional program work does not redraw the twelve previews.
+
+| Music source | Insert | Hits | Over a frame | Silent or overtaken | p95 | Worst |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Drum stem | Ripple | 421 | 0 | 0 | 17.70 ms | 19.43 ms |
+| Vocal stem | Light Sweep | 411 | 0 | 0 | 17.65 ms | 19.35 ms |
+| Synth MIDI | Pixel Stretch | 369 | 0 | 0 | 17.73 ms | 19.89 ms |
+
+Local evidence lives in `svelte/.artifacts/music-video/qa/`. To compare earlier and current responses from that folder use `bun ../../../scripts/score-output-attacks.mjs before-attacks/perform-DOT-120.json pre-warm-120/perform-DOT-120.json 120` and repeat with `pre-warm-120/perform-DOT-120.json` as both inputs.
+
+The final two-minute repeat in a separate cold browser delivered 2,977 draws in Frame Lab and 3,560 in Beatsmaxxer. All 2,880 ticks and 166 changes were present in the editor. The worst cut reached the queue in 19.61 ms. All 1,201 musical responses reached their inserts in at most 20.34 ms. The comparison checked 42,720 source selections, including inactive decks. The final p95 for browser work was 1.3 ms. The sampled GPU completion callback p95 was 28.4 ms. The longest animation callback gap was 24.6 ms. No extra upload or stale frame was observed.
+
+### Import without stems
+
+In a fresh browser session the Song and Clips pickers imported the local 182.88-second recording and four 96 fps sources. The local analysis and play path took 1.95 s including selection of Live Stage. The worker estimated 124.94 BPM and 381 beats against a 125 BPM recording. Low, mid and high bands drove the three inserts. Applying Swing and then Live Pulse retained those routes and the song, and the replay showed all four clips from the resident banks. Auto Edit then created 56 cuts across twelve sections. No analysis upload was observed.
+
+### Timing and export
+
+The eight-bar audition spans the first red-to-black change at 69.625729 s. A live seek and play from 60 s exercised the same boundary with four rack settings. The Frame Lab scorer checked the first program selection after each planned change against the scene edit and verified the selected source frame. A separate check followed actual texture copy commands for each side of the edit and any history source.
+
+| Rack | Draws | Checked views | On time | Selection p95 | Source error p95 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Dry | 392 | 411 | 11 / 11 | 19.66 ms | 9.87 ms |
+| Live Stage | 447 | 469 | 11 / 11 | 18.62 ms | 9.79 ms |
+| Six inserts | 480 | 504 | 11 / 11 | 11.04 ms | 10.02 ms |
+| Chain bypass | 387 | 406 | 11 / 11 | 19.75 ms | 9.98 ms |
+
+Across the four 540p runs there were 1,706 GPU submissions for 1,706 program draws, down from two submissions per draw. Every checked view matched. No regular ticks were missing and no new external uploads occurred. The Timing figures measure selection at the song position. The Perform figures above include command encoding through submission. They cannot be compared directly.
+
+The saved browser exports for Intercut dry, Intercut with musical inserts, and Jump cut each contain 369 frames of 1280×720 H.264 video at 24 fps. Their AAC bitstreams have identical SHA-256 hashes. The test media and browser exports are local artifacts.
+
+### When tuning latency
+
+- Check the first playback in a new window as well as a replay. Verify the input, preload and device match. A single first-use miss can hide behind a good p95.
+- Keep the lowest preload that resolves the output on the target display. Compare resident bytes against actual headroom. A large cache trades memory for fewer stalls during fast changes.
+- Keep output effects in the existing encoder. Check GPU completion and callback gaps with six inserts. Compare the actual image with the chain bypassed.
+- Keep feature extraction and source preparation outside playback. A future segmentation or depth experiment needs its own foreground comparison, including the first enabled frame and the bypass control.
+- Measure speaker-to-display delay with external instrumentation before adding a global offset. The browser scores here measure command submission.
 
 ## Worktree audit at branch creation
 

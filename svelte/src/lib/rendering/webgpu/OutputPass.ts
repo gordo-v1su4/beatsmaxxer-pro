@@ -1,10 +1,11 @@
-import { outputIds, type Insert } from '$lib/modules/outputRack';
+import { outputIds } from '$lib/modules/outputRack';
+import type { DrivenInsert } from '$lib/modules/musicDrive';
 import { WGSL_FULLSCREEN_VERTEX } from './shaders/wgslLib';
 
 // One pipeline shared by all inserts. Sample the completed previous pass, never
 // the texture being written or the temporal feedback used by a source module.
 const WGSL=WGSL_FULLSCREEN_VERTEX+`
-struct Settings { mode:f32, amount:f32, scale:f32, wet:f32, pulse:f32, sync:f32, width:f32, height:f32 }
+struct Settings { mode:f32, amount:f32, scale:f32, wet:f32, phase:f32, strength:f32, width:f32, height:f32 }
 @group(0) @binding(0) var image:texture_2d<f32>;
 @group(0) @binding(1) var linearSampler:sampler;
 @group(0) @binding(2) var<uniform> fx:Settings;
@@ -18,7 +19,7 @@ fn lum(c:vec3f)->f32{return dot(c,vec3f(.2126,.7152,.0722));}
   let dry=readAt(uv);
   let size=vec2f(fx.width,fx.height);
   let p=uv-.5;
-  let a=fx.amount*mix(1.,.12+.88*fx.pulse,fx.sync);
+  let a=fx.amount*fx.strength;
   let r=fx.scale;
   var col=dry;
   switch u32(fx.mode) {
@@ -81,7 +82,7 @@ fn lum(c:vec3f)->f32{return dot(c,vec3f(.2126,.7152,.0722));}
       let pigment=mix(vec3f(.055,.039,.094),mix(vec3f(1.,.41,.17),vec3f(1.,.94,.77),tone),paper);
       col=mix(dry,pigment,a);
     }
-    default: {
+    case 5u: {
       let d=vec2f((.0012+.009*r)*size.y)/size;
       let dx=lum(readAt(uv+vec2f(d.x,0.)))-lum(readAt(uv-vec2f(d.x,0.)));
       let dy=lum(readAt(uv+vec2f(0.,d.y)))-lum(readAt(uv-vec2f(0.,d.y)));
@@ -89,10 +90,67 @@ fn lum(c:vec3f)->f32{return dot(c,vec3f(.2126,.7152,.0722));}
       let neon=mix(vec3f(.12,.96,1.),vec3f(1.,.13,.47),smoothstep(-.14,.14,dx+dy));
       col=dry*(1.-.88*a)+neon*line*a*1.55;
     }
+    case 6u: {
+      // A moving wavefront refracts the picture. Use aspect-correct surface
+      // normals and separate the three wavelengths only at steep ridges.
+      let aspect=vec2f(size.x/size.y,1.);
+      let pos=p*aspect;
+      let radius=length(pos);
+      // One expanding shock front per detected attack. No free-running oscillator.
+      let front=radius-(.18+1.06*fx.phase);
+      let phase=front*mix(62.,28.,r);
+      let surface=sin(phase)+.29*sin(2.*phase+.32);
+      let slope=cos(phase)+.58*cos(2.*phase+.32);
+      let envelope=smoothstep(.09,.23,radius)*exp(-front*front*mix(112.,40.,r));
+      let water=pos/max(radius,.0001)*envelope*a;
+      let bend=water*(.012+.026*r)*surface/aspect;
+      let q=uv+bend;
+      let glint=pow(max(0.,dot(water,vec2f(.46,-.89))*slope),4.);
+      col=vec3f(readAt(q+bend*.18).r,readAt(q).g,readAt(q-bend*.18).b);
+      col=col*(1.+.10*envelope*a*slope)+vec3f(.48,.82,1.)*min(.7,glint*.14);
+    }
+    case 7u: {
+      // The leading edge crosses the subject when the selected part hits.
+      let angle=(r-.5)*6.2831853;
+      let axis=vec2f(cos(angle),sin(angle));
+      let extent=dot(abs(axis),vec2f(.5));
+      let cycle=fx.phase*.57-.08;
+      let across=dot(p,axis)-cycle*2.*(extent+.38);
+      let core=exp(-across*across*390.);
+      let halo=exp(-across*across*33.);
+      let tint=mix(vec3f(1.,.54,.22),vec3f(.48,.8,1.),smoothstep(-.11,.11,across));
+      let glimmer=(.28+lum(dry))*(.93*core+.77*halo);
+      col=1.-(1.-dry)*exp(-tint*glimmer*a);
+    }
+    case 8u: {
+      // Stretch a single source column across each shard. Lock the shard
+      // boundaries to the frame, not a random number regenerated each tick.
+      let count=mix(100.,12.,r);
+      let y=uv.y*count;
+      let row=floor(y);
+      let hash=fract(52.982*fract(row*.06711056+.172));
+      let side=select(-1.,1.,hash>.5);
+      let stop=.035+.34*abs(2.*hash-1.);
+      let x=p.x*side;
+      let tail=smoothstep(stop,stop+.048,x);
+      let amount=tail*smoothstep(.02,.65,a)*(.54+.46*hash);
+      let anchor=vec2f(.5+side*stop,(row+.5)/count);
+      let streak=readAt(anchor);
+      let edge=1.-smoothstep(0.,.12,fract(y));
+      let bloom=vec3f(.25,.45,.6)*edge*(.2+lum(streak));
+      col=mix(dry,streak+bloom,amount);
+    }
+    default: {}
   }
   return vec4f(mix(dry,clamp(col,vec3f(0.),vec3f(1.)),fx.wet),1.);
 }
 `;
+
+function insertPipeline(device:GPUDevice,format:GPUTextureFormat):GPURenderPipelineDescriptor{
+  const module=device.createShaderModule({label:'Program inserts',code:WGSL});
+  return {label:'Program inserts',layout:'auto',vertex:{module,entryPoint:'vertexMain'},
+    fragment:{module,entryPoint:'finish',targets:[{format}]}};
+}
 
 export class OutputPass {
   private pipeline:GPURenderPipeline;
@@ -102,21 +160,25 @@ export class OutputPass {
   private views:GPUTextureView[]=[];
   private bindings:{source:GPUTextureView;group:GPUBindGroup}[]=[];
   private params=new Float32Array(8);
-  constructor(readonly device:GPUDevice,private format:GPUTextureFormat){
-    const module=device.createShaderModule({label:'Program inserts',code:WGSL});
-    this.pipeline=device.createRenderPipeline({layout:'auto',vertex:{module,entryPoint:'vertexMain'},
-      fragment:{module,entryPoint:'finish',targets:[{format}]}});
+  // Compile during the shared FX warmup. Leave scratch images and uniforms
+  // unallocated until an insert is audible and its output size is known.
+  static async prepare(device:GPUDevice,format:GPUTextureFormat){
+    const pipeline=await device.createRenderPipelineAsync(insertPipeline(device,format));
+    return new OutputPass(device,format,pipeline);
+  }
+  constructor(readonly device:GPUDevice,private format:GPUTextureFormat,pipeline?:GPURenderPipeline){
+    this.pipeline=pipeline??device.createRenderPipeline(insertPipeline(device,format));
     this.sampler=device.createSampler({magFilter:'linear',minFilter:'linear'});
   }
-  draw(encoder:GPUCommandEncoder,source:GPUTextureView,width:number,height:number,stages:Insert[],beat:number,output?:GPUTextureView){
+  draw(encoder:GPUCommandEncoder,source:GPUTextureView,width:number,height:number,stages:DrivenInsert[],output?:GPUTextureView){
     if(this.targets.length&&(this.targets[0].width!==width||this.targets[0].height!==height))this.releaseImages();
-    const pulse=Math.exp(-5*(beat-Math.floor(beat)));
+    // Live and offline callers supply identical song-relative envelopes.
     for(let i=0;i<stages.length;i++){
       const fx=stages[i];
       const data=this.uniforms[i]??=this.device.createBuffer({size:32,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
       const p=this.params;
       p[0]=outputIds.indexOf(fx.id);p[1]=fx.amount/100;p[2]=fx.scale/100;p[3]=fx.mix/100;
-      p[4]=pulse;p[5]=fx.beat/100;p[6]=width;p[7]=height;
+      p[4]=fx.phase;p[5]=fx.strength;p[6]=width;p[7]=height;
       this.device.queue.writeBuffer(data,0,p);
       const slot=i%2;
       let view=i===stages.length-1?output:undefined;

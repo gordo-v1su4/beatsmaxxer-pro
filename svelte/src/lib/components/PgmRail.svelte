@@ -134,7 +134,7 @@
       </div>
 
       <span class="font-mono text-[7px] tracking-wide text-[#33383f]">
-        {triggerDriven?'PGM FOLLOWS TIMING TRIGGERS':eventDrivenPerform?'CUTS AFTER EFFECT FINISHES':`CUTS ON NEXT ${quantizeLabel}`}
+        {triggerDriven?'PGM FOLLOWS TIMING TRIGGERS':eventDrivenPerform?'CUTS AFTER EFFECT FINISHES':$playbackWorkspace==='perform'&&!$timingSettings.performEveryStep?`${quantizeLabel} · FINISH FX`:$playbackWorkspace==='perform'&&$timingSettings.performSkipPercent?`${quantizeLabel} · ${100-$timingSettings.performSkipPercent}% CHANGE`:`CUTS ON NEXT ${quantizeLabel}`}
       </span>
 
       <div class="mt-0.5 flex flex-col gap-1">

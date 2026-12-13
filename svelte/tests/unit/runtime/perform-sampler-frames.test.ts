@@ -24,9 +24,20 @@ describe('Perform sampler original-frame ownership',()=>{
     expect(cache.textureFor('bottom-0',source)).toBe(b);
     expect(a.pts).not.toBe(b.pts);
     expect(a.rate).toBe(.5);expect(b.rate).toBe(2);
-    expect(harness.banks[0].frameAt).toHaveBeenCalledWith(1,'top-0');
-    expect(harness.banks[0].frameAt).toHaveBeenCalledWith(3,'bottom-0');
+    expect(harness.banks[0].frameAt).toHaveBeenCalledWith(1,'top-0','on-draw');
+    expect(harness.banks[0].frameAt).toHaveBeenCalledWith(3,'bottom-0','on-draw');
     expect(cache.select('top-0',source,1)?.frameId).toBe(a.frameId);
+    cache.dispose();
+  });
+  it('passes the selected atlas copy to the renderer without submitting it eagerly',()=>{
+    const cache=new PerformTimeSamplerFrames();
+    cache.update(device,[source],720,1000);
+    const bank=harness.banks[0],encodeCopy=vi.fn();
+    bank.frameAt.mockReturnValue({view:bank.view,pts:1,encodeCopy});
+    cache.select('top-0',source,1);
+    const current=cache.textureFor('top-0',source);
+    expect(current?.encodeCopy).toBe(encodeCopy);
+    expect(encodeCopy).not.toHaveBeenCalled();
     cache.dispose();
   });
   it('retries failed banks explicitly without replacing healthy shared banks',async()=>{

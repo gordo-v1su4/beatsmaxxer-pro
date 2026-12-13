@@ -7,8 +7,8 @@ import { serializeArrangement, parseArrangementFile, loadArrangementFile, arrang
 import { arrangementMode } from '$lib/arrangement/transportMode';
 import { captureScene, recallScene } from '$lib/arrangement/sectionScenes';
 import { applySectionBank, autoClips } from '$lib/stores/arrangement';
-import { autoRandom, linearOrder, intervalBeats, feel, setClipOrder } from '$lib/stores/pgm';
-import { rackTop, rackBottom, videoLayers, moduleParams, bypassed } from '$lib/stores/rack';
+import { autoRandom, linearOrder, intervalBeats, feel, setClipOrder, pgmSource, commitPgmCut } from '$lib/stores/pgm';
+import { rackTop, rackBottom, videoLayers, moduleParams, bypassed, currentRackSlotForModule, currentRackModuleForSlot, rackSlotIndex } from '$lib/stores/rack';
 import { moduleTriggerSource } from '$lib/stores/midiTrigger';
 import { timingSettings } from '$lib/stores/timing';
 import { playbackWorkspace, viewMode } from '$lib/stores/rackUi';
@@ -32,12 +32,14 @@ export function serializeWorkflow() {
   if (!song.trackName || song.duration <= 0) throw new Error('Load a song before saving a workflow.');
   const doc = JSON.parse(serializeArrangement(song.trackName, song.duration));
   const scene = captureScene(get(videoLayers));
+  const slot=get(playbackWorkspace)==='perform'?currentRackSlotForModule(get(pgmSource)):null;
   let clipOrder = 'hold';
   if (get(autoRandom)) clipOrder = 'random';
   else if (get(linearOrder)) clipOrder = 'linear';
   doc.workflow = {
     version: 1, edit:get(score)??undefined, autoEdit:get(autoEditOpen), output:get(outputRack), workspace: get(playbackWorkspace), signals: captureWorkflowSignals(),
-    perform: { clipOrder, intervalBeats: get(intervalBeats), feel: get(feel), autoClips: get(autoClips) },
+    perform: { clipOrder, intervalBeats: get(intervalBeats), feel: get(feel), autoClips: get(autoClips),
+      slot:slot&&scene.slots[slot]?slot:undefined },
     demoId: loadedDemo?.generation === audioEngine.getUploadedTrackLoadGeneration() ? loadedDemo.id : undefined,
     live: { bank: { top: get(rackTop), bottom: get(rackBottom) }, timing: get(timingSettings),
       params: get(moduleParams), triggerSources: get(moduleTriggerSource), bypassed: get(bypassed),
@@ -52,12 +54,13 @@ export function parseWorkflow(raw: string) {
   if (!settings || settings.version !== 1 || !['perform', 'timing'].includes(settings.workspace)
     || (settings.demoId !== undefined && settings.demoId !== PUBLISHED_DEMO_ID)
     || settings.live?.timing?.version !== 1) throw new Error('Unsupported workflow file. Use Load Arrangement for an arrangement-only file.');
-  if(settings.edit!==undefined)validateEdit(settings.edit);
+  if(settings.edit!==undefined)settings.edit=validateEdit(settings.edit);
   parseOutput(settings.output);
   const signals=parseWorkflowSignals(settings.signals);
   const perform = settings.perform;
   if (perform !== undefined && (!perform || !['hold', 'linear', 'random'].includes(perform.clipOrder)
     || ![1, 2, 4, 8, 16, 32].includes(perform.intervalBeats) || ![0, 1, 2].includes(perform.feel)
+    || (perform.slot!==undefined&&(typeof perform.slot!=='string'||rackSlotIndex(perform.slot)===null))
     || typeof perform.autoClips !== 'boolean')) throw new Error('Invalid workflow performance settings.');
   const bypass = settings.live.bypassed;
   if (bypass !== undefined && (!bypass || typeof bypass !== 'object' || Array.isArray(bypass)
@@ -106,6 +109,12 @@ export async function loadWorkflowFile(raw: string) {
   resetEdit(resolved.settings.edit??null);
   if(resolved.settings.autoEdit===false)autoEditOpen.set(false);
   outputRack.set(parseOutput(resolved.settings.output));
+  const slot=resolved.settings.perform?.slot;
+  if(resolved.settings.workspace==='perform'&&slot){
+    const module=currentRackModuleForSlot(slot);
+    const clip=snapshot.scene.slots[slot];
+    if(module&&clip&&get(videoLayers)[slot]?.name===clip.name&&!get(bypassed)[module])commitPgmCut(module);
+  }
   const missing=[...new Set([...resolved.missing,...recalled.failed])];
   if (missing.length) arrangementSaveStatus.set(`Workflow loaded · relink missing clips: ${missing.join(', ')}`);
   const timingNeedsEvents = resolved.settings.workspace === 'timing' && !['pgm', 'beat', 'continuous'].includes(snapshot.timing.trigger.source);

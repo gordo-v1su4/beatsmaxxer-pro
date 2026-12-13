@@ -32,6 +32,7 @@ export class ResidentMemoryBudget {
 
 export interface ResidentFrame {
   texture: GPUTexture;
+  encodeCopy?: (encoder:GPUCommandEncoder)=>void;
   view: GPUTextureView;
   pts: number;
   duration: number;
@@ -211,7 +212,7 @@ export class ResidentFrameBank {
     }
   }
 
-  frameAt(seconds: number,consumer='default',batch?:GPUCommandEncoder): ResidentFrame | null {
+  frameAt(seconds: number,consumer='default',batch?:GPUCommandEncoder|'on-draw'): ResidentFrame | null {
     if (!this.ready || this.stopped || !Number.isFinite(seconds)) return null;
     const remainder = seconds % this.duration;
     const wrapped = (remainder < 0 ? remainder + this.duration : remainder) + this.frames[0].pts;
@@ -223,13 +224,22 @@ export class ResidentFrameBank {
       if(!output)throw new Error(`Frame bank supports ${RACK_SLOT_COUNT} independent rack slots.`);
       this.consumers.set(consumer,output);
     }
-    if(output.frameIndex!==index){
+    const target=output;
+    const result:ResidentFrame={texture:target.texture,view:target.view,pts:frame.pts,duration:frame.duration};
+    if(target.frameIndex===index)return result;
+    const encode=(encoder:GPUCommandEncoder)=>{
+      // A preview and PGM can sample the same slot within one submit.
+      if(target.frameIndex===index||!this.ready||this.stopped)return;
+      encoder.copyTextureToTexture({texture:frame.texture,origin:frame.origin},{texture:target.texture},[this.width,this.height]);
+      target.frameIndex=index;
+    };
+    if(batch==='on-draw')result.encodeCopy=encode;
+    else{
       const encoder=batch??this.device.createCommandEncoder();
-      encoder.copyTextureToTexture({texture:frame.texture,origin:frame.origin},{texture:output.texture},[this.width,this.height]);
+      encode(encoder);
       if(!batch)this.device.queue.submit([encoder.finish()]);
-      output.frameIndex=index;
     }
-    return {texture:output.texture,view:output.view,pts:frame.pts,duration:frame.duration};
+    return result;
   }
 
   private releaseFrames() {

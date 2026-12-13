@@ -34,12 +34,13 @@ export const analysisBeatGrid = writable<readonly number[]>([]);
 let lastOnsetGeneration = -1;
 
 /** Called from the transport poll — cheap unless the generation moved. */
-export function syncAnalysisTriggers(onsetGeneration: number) {
+export function syncAnalysisTriggers(onsetGeneration: number, local=false) {
   if (onsetGeneration === lastOnsetGeneration) return;
   lastOnsetGeneration = onsetGeneration;
   const rawGrid = audioEngine.getBeatGrid();
-  const anchored = anchorBeatGridToSongStart(rawGrid);
-  const offset = beatGridSongOffset(rawGrid);
+  // Local beats already use source time. Keep any genuine pickup intact.
+  const anchored = local ? rawGrid : anchorBeatGridToSongStart(rawGrid);
+  const offset = local ? 0 : beatGridSongOffset(rawGrid);
   analysisBeatGrid.set(anchored);
   analysisOnsets.set(
     audioEngine.getAnalysisOnsets().map((t) => Math.max(0, t - offset)),

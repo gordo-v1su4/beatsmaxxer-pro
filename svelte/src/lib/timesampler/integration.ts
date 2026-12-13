@@ -63,6 +63,8 @@ export interface PgmScheduleInput<T> {
   liveFft?: { threshold: number; everyTriggers: 1 | 2 };
   /** Selected Perform musical accents (MIDI or analysis). Absent uses the beat grid. */
   midiNotes?: readonly { time: number }[];
+  /** Percentage of grid steps held. Queued picks and MIDI triggers are independent. */
+  skipPercent?: number;
   /** Cadence for RAND / LINEAR auto-advance. */
   intervalBeats: number;
   /**
@@ -649,7 +651,13 @@ export class LiveScheduleRuntime<T = string> {
     ) {
       // A hand cut owns the program while it is queued or just landed; the
       // cadence only advances its clock.
-      if (!queuePending && !consumedQueued &&
+      // Distribute holds across the grid without advancing the clip cursor.
+      // Derive the step from the quantized boundary so seeking and replay
+      // retain the pattern. Swing's 4/3 step rounds back to the odd index.
+      const skip = input.skipPercent ?? 0;
+      const step = Math.round((this.pgmNextBoundary-this.pgmCadenceOrigin)/(input.intervalBeats*(input.feel===2?1.5:1)));
+      const hit = !skip || Math.round(step*skip/100) === Math.round((step-1)*skip/100);
+      if (hit && !queuePending && !consumedQueued &&
           (!input.canAutoAdvance || input.canAutoAdvance(this.pgmNextBoundary, transport.discontinuityGeneration, transport.transportSecondsAtBeat(this.pgmNextBoundary)))) {
         selected = this.nextAutoPgmSource(input, selected ?? input.active) ?? selected;
       }

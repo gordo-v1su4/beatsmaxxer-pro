@@ -126,7 +126,7 @@ export async function startArrangementExport(options: ExportOptions): Promise<vo
   const range=resolveExportRange(options.range,display.duration,previousLoop);
   if(!range)return fail(options.range==='loop'?'Set a LOOP range first.':'Load a song first.');
   if(editing()){
-    if(options.resolveTimeline)return fail('Resolve cannot represent Auto Edit blends. Export an MP4 instead.');
+    if(options.resolveTimeline)return fail('Auto Edit uses shot timing and GPU effects that require MP4 export.');
     const song=audioEngine.getExportSong();
     if(!song)return fail('Load a song before exporting the edit.');
     cancelRequested=false;

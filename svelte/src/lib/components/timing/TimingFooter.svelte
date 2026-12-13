@@ -57,7 +57,10 @@
   <section class="perform-cut-panel" aria-label="Perform cuts and timing">
     <header>CUTS &amp; TIMING <button aria-label="Close Cuts and Timing" onclick={()=>cutsOpen=false}>×</button></header>
     <PerformCutControls/>
-    <p>{$timingSettings.performCutSource === 'beat' ? 'The rail sets the beat interval.' : 'Automatic cuts wait for the current effect to finish.'} Manual picks launch on the next bar.</p>
+    <p>{#if $timingSettings.performCutSource==='beat'}
+      Choose the interval and groove in the PGM rail.
+      {$timingSettings.performEveryStep?'Skip holds the current clip. At 0% every step cuts, even during an effect.':'The current effect finishes before the next cut.'}
+    {:else}Automatic cuts wait for the current effect to finish.{/if} Manual picks launch on the next bar.</p>
   </section>
 {/if}
 <style>

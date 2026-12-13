@@ -1,5 +1,5 @@
 import { writable, get } from 'svelte/store';
-import { sample, type Edit, type Cue } from './score';
+import { sample, travel, type Edit, type Cue } from './score';
 
 import { playbackWorkspace } from '$lib/stores/rackUi';
 export const autoEditOpen=writable(false);
@@ -8,6 +8,7 @@ export const draft=writable<Edit|null>(null);
 export const override=writable<Cue|null>(null);
 export const fxBypass=writable(false);
 export const selectedSlot=writable(0);
+export const focusedCue=writable(0);
 export const canUndo=writable(false);
 const history:Edit[]=[];
 let active:Edit|null=null, live:Cue|null=null, muted=false;
@@ -18,7 +19,7 @@ score.subscribe(x=>{active=x;invalidate();});
 override.subscribe(x=>{live=x;invalidate();});
 fxBypass.subscribe(x=>{muted=x;invalidate();});
 let enabled=false, inTiming=false;
-autoEditOpen.subscribe(open=>{enabled=open;invalidate();});
+autoEditOpen.subscribe(open=>{enabled=open;if(!open)override.set(null);invalidate();});
 playbackWorkspace.subscribe(workspace=>{inTiming=workspace==='timing';invalidate();});
 export function editing(){return active!==null&&enabled&&inTiming;}
 let audition:Edit|null=null;
@@ -28,9 +29,18 @@ export function renderAt(t:number){
   if(program&&muted)program={...program,main:{...program.main,look:'Clean',mix:0}};
   return program;
 }
+/** A temporary live take never overwrites the stored shot or its edit history. */
+export function auditionSlot(slot:number,at:number,cue?:Cue) {
+  if(!active||audition||!active.shots.some(s=>s.slot===slot))return;
+  selectedSlot.set(slot);
+  if(!cue&&live?.slot===slot){override.set(null);return;}
+  const source=cue??sample(active,at).main;
+  const offset=live?.slot===slot?live.offset+travel(live.motion,at-live.at,active.beat,live):0;
+  override.set({...source,slot,at,offset,ramps:undefined,transition:'Cut',motion:'Normal',look:'Clean'});
+}
 export function resetEdit(edit:Edit|null=null){
   history.length=0;canUndo.set(false);override.set(null);draft.set(null);fxBypass.set(false);
-  selectedSlot.set(0);score.set(edit);
+  focusedCue.set(0);selectedSlot.set(edit?.cues[0]?.slot??0);score.set(edit);
   autoEditOpen.set(!!edit);
 }
 export function commitEdit(edit:Edit){

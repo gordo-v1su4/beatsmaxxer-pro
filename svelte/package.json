@@ -36,6 +36,7 @@
 		"verify:sequencer-cut": "bun scripts/verify-sequencer-cut-runner.ts",
 		"verify:sequencer-loop": "bun scripts/verify-sequencer-loop-runner.ts",
 		"verify:perform-loop-cadence": "bun scripts/verify-perform-loop-cadence-runner.ts",
+		"verify:frame-lab": "bun scripts/verify-frame-lab-pair.mjs",
 		"verify:timing-cadence": "bun scripts/verify-timing-cadence-runner.ts",
 		"verify:trigger-commit": "bun scripts/verify-trigger-commit-runner.ts",
 		"verify:arrangement-rec": "bun scripts/verify-arrangement-rec-runner.ts",

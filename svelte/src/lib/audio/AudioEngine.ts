@@ -16,6 +16,7 @@ import type {
   TimeSamplerConfig,
   TransportSample,
 } from "$lib/engine/contracts";
+import {analyzeBands,clearBands} from '$lib/audio/songBands';
 import {summarizeWaveform,waveform} from '$lib/studio/wave';
 import { fetchEssentiaRhythmAnalysis } from "$lib/audio/essentia";
 import { timingPreparationBlocked } from "$lib/runtime/timing/readiness";
@@ -83,12 +84,15 @@ export function isRhythmAnalysisReady(
   analysisStatus: AudioEngineState["analysisStatus"]
 ): boolean {
   if (!usingUploadedTrack) return true;
-  return analysisStatus === "ready" || analysisStatus === "fallback" || analysisStatus === "error";
+  return analysisStatus === "ready" || analysisStatus === "local" || analysisStatus === "fallback" || analysisStatus === "error";
 }
 
 export interface AudioFileLoadOptions {
   /** Enable only after an explicit, per-upload disclosure and user choice. */
   hostedAnalysis?: boolean;
+  preparedBands?: boolean;
+  /** A matching analysis bundle owns the grid, even if its FFT lanes are missing. */
+  preparedRhythm?: boolean;
 }
 
 export type MediaTimelineEvent =
@@ -419,17 +423,15 @@ export class AudioEngine implements IAudioEngine {
     this.prepareUploadedTrack(file.name, options.hostedAnalysis === true);
     resetArrangement();
     this.uploadedTrackLoadGeneration += 1;
-    const loadedGeneration=this.uploadedTrackLoadGeneration;
-    await this.prepareDecodedSong(file);
-    if(this.uploadedTrackLoadGeneration!==loadedGeneration)return;
+    this.analysisRequestId += 1;
+    const requestId = this.analysisRequestId;
+    await this.prepareDecodedSong(file,options);
+    if(requestId!==this.analysisRequestId)return;
 
     if (options.hostedAnalysis !== true) {
-      this.analysisRequestId += 1;
       arrangementStructureStatus.set("idle");
       return;
     }
-
-    const requestId = ++this.analysisRequestId;
 
     try {
       const analysis = await fetchEssentiaRhythmAnalysis(file);
@@ -568,14 +570,36 @@ export class AudioEngine implements IAudioEngine {
     }
   }
 
-  private async prepareDecodedSong(source:Blob|string){
-    const context=this.ctx,media=this.mediaElement;
+  private async prepareDecodedSong(source:Blob|string,options:AudioFileLoadOptions={}){
+    const context=this.ctx,media=this.mediaElement,requestId=this.analysisRequestId;
     if(!context||!media||get(isMobileShell))return;
     songAudioPending.set(true);
     try{
       const bytes=typeof source==='string'?await (await fetch(source)).arrayBuffer():await source.arrayBuffer();
       const decoded=await context.decodeAudioData(bytes);
-      if(this.mediaElement===media){this.decodedSong=decoded;if(decoded.length>0)summarizeWaveform(decoded);}
+      if(this.mediaElement===media){
+        this.decodedSong=decoded;
+        if(decoded.length>0){
+          summarizeWaveform(decoded);
+          if(!options.preparedBands){
+            analyzeBands(decoded,options.hostedAnalysis||options.preparedRhythm?undefined:grid=>{
+              // The worker may finish after Play, a manual change, or a restore.
+              // Never move the playhead or replace a prepared song map.
+              if(this.mediaElement!==media || requestId!==this.analysisRequestId || this._playing ||
+                 this._bpmLocked || this._tempo!==1 || this.beatGrid.length || this._analysisStatus!=='fallback')return;
+              this._analysisStatus='local';
+              this._analysisDuration=grid.duration;
+              this._analysisError=null;
+              this._analysisBpm=this._bpm=grid.bpm;
+              this.beatGrid=grid.beats;
+              this.setAnalysisOnsets(grid.onsets);
+              this.transportClock.setBeatGrid(this.beatGrid,grid.bpm,this.getTransportTime());
+              audioTimeline.setBeatGrid(this.beatGrid,grid.bpm);
+              fitBlankArrangementToSong(grid.duration,grid.bpm);
+            });
+          }
+        }
+      }
     }catch{
       // Unsupported audio retains the established media-element route.
       if(this.mediaElement===media)this.decodedSong=null;
@@ -641,6 +665,7 @@ export class AudioEngine implements IAudioEngine {
     this._keyShift = 0;
     this._pitchSemitones = 0;
     this.beatGrid = [];
+    this.setAnalysisOnsets([]);
     this.applyTempoRate(1);
     this.transportClock.setBeatGrid([], this._bpm, 0);
     audioTimeline.setBeatGrid([], this._bpm, this._bpm / this._tempo);
@@ -658,7 +683,7 @@ export class AudioEngine implements IAudioEngine {
   }
 
   private disposeMediaElement() {
-    this.decodedSong=null;waveform.set([]);songAudioPending.set(false);
+    this.decodedSong=null;waveform.set([]);clearBands();songAudioPending.set(false);
     this.invalidatePlaybackStart();
     this.mediaTimelineAbort?.abort();
     this.mediaTimelineAbort = null;
@@ -931,7 +956,7 @@ export class AudioEngine implements IAudioEngine {
     return this.analysisOnsets;
   }
 
-  /** Hosted beat times in transport seconds. Empty on the realtime fallback. */
+  /** Source beat times in transport seconds. Empty on the realtime fallback. */
   getBeatGrid(): readonly number[] {
     return this.beatGrid;
   }
@@ -1350,10 +1375,11 @@ export class AudioEngine implements IAudioEngine {
   }
 
   /** Apply locally supplied rhythm only after the caller verifies its matching song. */
-  applyPreparedRhythm(analysis: {bpm:number;beats:number[];onsets:number[];duration:number;keyIndex?:number}) {
+  applyPreparedRhythm(analysis: {bpm:number;beats:number[];onsets:number[];duration:number;keyIndex?:number;local?:boolean}) {
     if(!Number.isFinite(analysis.bpm)||analysis.bpm<=0||!Number.isFinite(analysis.duration)||analysis.duration<=0||analysis.beats.length<2||analysis.beats.some((b,i)=>!Number.isFinite(b)||b<0||(i>0&&b<=analysis.beats[i-1])))throw new Error('Invalid prepared song grid');
     if(analysis.keyIndex!==undefined&&(!Number.isInteger(analysis.keyIndex)||analysis.keyIndex<0||analysis.keyIndex>11))throw new Error('Invalid prepared song key');
     this.applyRhythmAnalysis({...analysis,keyIndex:analysis.keyIndex??0,confidence:0});
+    if(analysis.local){this._analysisStatus='local';this._analysisConfidence=null;}
   }
 
   private applyRhythmAnalysis(

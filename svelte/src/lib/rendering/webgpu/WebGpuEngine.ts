@@ -1,5 +1,7 @@
 import { OutputPass } from './OutputPass';
-import { activeInserts, liveRack, outputRevision } from '$lib/modules/outputRack';
+import { liveRack, outputRevision } from '$lib/modules/outputRack';
+import { drivenInserts, outputAttack } from '$lib/modules/musicDrive';
+import { liveMusic, musicRevision } from '$lib/stores/outputMusic';
 import { program, revision } from '$lib/studio/session';
 import { StudioCompositor } from '$lib/studio/compositor';
 import { RACK_SLOT_IDS } from '$lib/modules/rackSlots';
@@ -25,7 +27,7 @@ import { BlitBindGroupCache } from './BindGroupCache';
 import { isTauriRuntime } from '$lib/platform/runtime';
 import { PREVIEW_TARGET_FPS } from '$lib/platform/desktopPerformance';
 import { latencyMarkNow, recordLatencySince } from '$lib/qa/performance';
-import type { TimingTextureProvider } from '$lib/runtime/timing/contracts';
+import { timingView, type TimingTextureProvider } from '$lib/runtime/timing/contracts';
 import type { OwnedVideoFrameProvider } from './OwnedVideoFrame';
 
 export interface ModuleRenderParams {
@@ -112,6 +114,7 @@ export interface CanvasBinding {
 
 interface BindingScheduleState {
   lastOutputFrame: string;
+  lastProgramFrame: TimelineFrame|null;
   lastRenderContextTimeSeconds: number;
   nextRenderContextTimeSeconds: number;
   lastChangeKey: string;
@@ -364,8 +367,18 @@ export class WebGpuEngine {
       },
       primitive: { topology: 'triangle-list' }
     });
-    await this.ensureModulePipelines(this.device);
-    return true;
+    const device=this.device,generation=this.deviceGeneration;
+    // A silent opening can leave the output shader cold until the first
+    // vocal or drum hit. Build it alongside the catalog before enabling Play.
+    const inserts=OutputPass.prepare(device,this.format).then(pass=>{
+      if(this.device!==device||generation!==this.deviceGeneration||this.inserts)pass.dispose();
+      else this.inserts=pass;
+    }).catch(error=>{
+      if(this.device===device&&generation===this.deviceGeneration)
+        console.warn('[webgpu] insert warmup failed, retrying on first use',error);
+    });
+    await Promise.all([this.ensureModulePipelines(device),inserts]);
+    return this.device===device&&generation===this.deviceGeneration;
   }
 
   /**
@@ -817,8 +830,8 @@ export class WebGpuEngine {
     }
     return [
       this.timingVersion,
-      binding.bindingId==='pgm'?outputRevision:0,
-      binding.bindingId==='pgm'&&program ? revision+':'+program.index+':'+program.mix : '',
+      binding.bindingId==='pgm'?outputRevision+musicRevision:0,
+      binding.bindingId==='pgm'&&program ? revision+':'+program.index+':'+program.progress : '',
       this.timingTextures?.(sourceId)?.pts ?? 'empty',
       JSON.stringify(this.timingTextures?.(sourceId)?.sampler?.controls ?? null),
       moduleId,
@@ -886,7 +899,11 @@ export class WebGpuEngine {
     // processing clock can jitter relative to it, so a separate deadline can
     // otherwise render the same source sample twice and skip the next one.
     if (frame.playing && (this.ownedVideoFrames || this.timingTextures)) {
-      return state.lastOutputFrame === this.outputFrameKey(frame) ? 'cadence' : 'none';
+      if(id==='pgm'&&program?.transition==='Jump cut'&&stateKey!==state.lastStateKey)return 'none';
+      if(state.lastOutputFrame!==this.outputFrameKey(frame))return 'none';
+      if(id==='pgm'&&outputAttack(liveRack,program?.main.slot??RACK_SLOT_IDS.findIndex(s=>s===this.pgmLiveSourceId),
+          liveMusic,state.lastProgramFrame,frame,program?.main))return 'none';
+      return 'cadence';
     }
     const contextTimeSeconds = frame.contextTimeSeconds ?? frame.positionSeconds ?? 0;
     if (contextTimeSeconds + Number.EPSILON < state.nextRenderContextTimeSeconds) return 'cadence';
@@ -920,6 +937,7 @@ export class WebGpuEngine {
     }
     const state: BindingScheduleState = {
       lastOutputFrame: this.outputFrameKey(frame),
+      lastProgramFrame:id==='pgm'?frame:null,
       lastRenderContextTimeSeconds: contextTimeSeconds,
       nextRenderContextTimeSeconds,
       lastChangeKey: changeKey,
@@ -987,6 +1005,7 @@ export class WebGpuEngine {
     const shaderKey = def?.shaderKey ?? moduleId;
     const effectMode = SHADER_EFFECT_MODE[shaderKey] ?? 0;
     const ownedFrame=this.ownedVideoFrames?.(sourceId)??null;
+    ownedFrame?.encodeCopy?.(encoder);
     // An installed resident provider owns this path, including missing frames.
     // Never hide an incomplete bank behind streaming decoder playback.
     const video = this.ownedVideoFrames && !ownedFrame ? null : videoPool.get(sourceId);
@@ -1317,11 +1336,13 @@ export class WebGpuEngine {
       return source;
     }
     const slot=program?.main.slot??RACK_SLOT_IDS.findIndex(s=>s===sourceId);
-    const chain=activeInserts(liveRack,slot);
+    const frame=this.frameCtx.timeline;
+    if(!frame)return source;
+    const chain=drivenInserts(liveRack,slot,liveMusic,frame);
     if(!chain.length)return source;
     this.inserts??=new OutputPass(this.device,this.format);
     const {width,height}=binding.canvas;
-    return this.inserts.draw(encoder,source,width,height,chain,this.frameCtx.timeline?.beatPosition??0);
+    return this.inserts.draw(encoder,source,width,height,chain);
   }
 
   private encodeTimingBinding(encoder: GPUCommandEncoder, binding: CanvasBinding, sourceId: string) {
@@ -1330,10 +1351,10 @@ export class WebGpuEngine {
     // Until a clip's frame bank has decoded (one clip at a time, seconds each),
     // show its plain video frame rather than an empty tile.
     const fallbackView = disabled||selected ? null : this.timingFallbackView(sourceId);
-    let view = selected?.view ?? fallbackView;
+    let view = timingView(selected,encoder) ?? fallbackView;
     if(binding.bindingId==='pgm'&&this.device&&program&&this.timingTextures){
-      const src=this.timingTextures(RACK_SLOT_IDS[program.a.slot])?.view;
-      const dst=program.b?this.timingTextures(RACK_SLOT_IDS[program.b.slot])?.view:undefined;
+      const src=timingView(this.timingTextures(RACK_SLOT_IDS[program.a.slot]),encoder);
+      const dst=program.b?timingView(this.timingTextures(RACK_SLOT_IDS[program.b.slot]),encoder):undefined;
       if(src){
         const {width,height}=binding.canvas;
         if(this.studio?.device!==this.device){
@@ -1346,7 +1367,7 @@ export class WebGpuEngine {
           this.studioView=this.studioOutput.createView();
         }
         view=this.studioView!;
-        this.studio.draw(encoder,view,program,src,dst,this.timingTextures('studio-history')?.view);
+        this.studio.draw(encoder,view,program,src,dst,timingView(this.timingTextures('studio-history'),encoder));
       }
     }
     const frame = this.frameCtx.timeline;

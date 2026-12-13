@@ -12,12 +12,14 @@
   import { parseAccentColor } from '$lib/modules/registry';
   import { cutImmediate } from '$lib/stores/pgm';
   import { selectRackSource } from '$lib/runtime/pgm/selection';
+  import { autoEditOpen, draft, override, score } from '$lib/studio/session';
   import { slotPreparation, retrySlotPreparation } from '$lib/runtime/timing/preparation';
   let { slot, moduleId, onAir = false, onVideoUpload, onVideosUpload, onClearVideo }: { slot: string; moduleId: string; onAir?: boolean; onVideoUpload?: (file:File)=>void; onVideosUpload?: (files:File[])=>void; onClearVideo?: ()=>void } = $props();
   const config = $derived(effectiveClipTiming($timingSettings,slot));
   const status = $derived($timingStatus[slot]);
   const number = $derived(slotIndexForId(slot)??0);
   const color = $derived(timingEffectAccent(config.effect));
+  const auditioning = $derived($autoEditOpen && !!$score && $arrangementMode === 'live');
   const participating=$derived(timingSlotEnabled($timingSettings,slot));
   const selected = $derived($selectedTimingSlot === slot);
   const preparation=$derived($slotPreparation[slot]);
@@ -30,7 +32,13 @@
   <div class="timing-card-header module-live-header" data-on-air={onAir} class:is-selected={onAir} style:--module-accent={color}>
     <button class="module-title" onclick={select} aria-label="Edit timing for source {number}" title={`S${number} · ${config.effect==='ramp'?'Speedramp':config.effect==='stutter'?'Stutter':config.effect==='timesampler'?'Timesampler':'Timing off'}${onAir?' · ON AIR':''}`} aria-pressed={$selectedTimingSlot===slot}><span class="source-number">S{number}</span><span class="effect-name">{config.effect==='ramp'?'SPEEDRAMP':config.effect==='stutter'?'STUTTER':config.effect==='timesampler'?'TIMESAMPLER':'PASS'}</span>{#if onAir}<span class="on-air-dot" aria-label="On air">●</span>{/if}</button>
     {#if config.effect==='ramp'}<button class="interpolation-toggle" disabled={$arrangementMode!=='live'||$timingSettings.gpuInterpolation===false} aria-label={`GPU interpolation for source ${number}`} aria-pressed={$timingSettings.gpuInterpolation!==false && $timingSettings.deckInterpolation?.[slot]!==false} title={$timingSettings.gpuInterpolation===false?'Enable INTERPOLATION in the TIMING header first.':'Turn GPU frame interpolation on or off for this Speedramp. Realtime uses the original clip.'} onclick={()=>timingSettings.update(s=>({...s,deckInterpolation:{...s.deckInterpolation,[slot]:s.deckInterpolation?.[slot]===false}}))}>GPU {$timingSettings.deckInterpolation?.[slot]===false||$timingSettings.gpuInterpolation===false?'OFF':'ON'}</button>{/if}
+    {#if auditioning}
+      <button class="timing-bypass timing-solo" aria-label={`Solo Timing source ${number}`} aria-pressed={$override?.slot === number}
+        disabled={!!$draft || status?.state !== 'ready'} title={$override?.slot === number ? 'Resume the edit' : 'Audition this shot until you resume the edit'}
+        onclick={select}>S</button>
+    {:else}
     <button class="timing-bypass timing-solo" aria-label={`Solo Timing source ${number}`} aria-pressed={$timingSettings.soloSlot===slot} title="Solo this video. Other videos are excluded until solo is released." onclick={()=>{toggleTimingSolo(slot);cutImmediate(moduleId);}}>S</button><button class="timing-bypass timing-mute" aria-label={`Mute Timing source ${number}`} aria-pressed={config.enabled===false} title="Mute this video and exclude it from automatic cuts. Its curve is kept." onclick={()=>toggleTimingEnabled(slot)}>M</button>
+    {/if}
   </div>
   <MediaPatchBay showMidiUi={false} {color} moduleId={slot} videoLayer={$videoLayers[slot]??null} clipStatus={status?.state==='ready'?'ready':status?.state==='error'?'error':$videoLayers[slot]?'loading':'idle'} clipError={status?.message} onSetVideo={(file)=>{if(file)onVideoUpload?.(file);else onClearVideo?.();}} onSetVideos={onVideosUpload}/>
   <div class="timing-preview">

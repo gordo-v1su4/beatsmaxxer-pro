@@ -847,6 +847,28 @@ input[type='range']::-moz-range-thumb {
   .timing-workspace .stutter-grid svg { height:calc(100% - 30px); }
 }
 
+/* Keep every loaded source mounted. Focus Edit is an optional single strip,
+   so switching layouts does not interrupt decoding or release a frame bank. */
+@media (min-width: 961px) {
+  .timing-workspace .rack-main:has(.auto-edit) {
+    grid-template-rows: max-content max-content max-content minmax(max-content, 1fr);
+  }
+  .timing-workspace .rack-main:has(.focus-edit) {
+    grid-template-rows: max-content max-content minmax(max-content, 1fr);
+  }
+  .timing-workspace .rack-main:has(.focus-edit) :is(.source-rail, nav.sections, .media-patch-bay, .interpolation-toggle, .effect-name) {
+    display: none;
+  }
+  .timing-workspace .rack-main:has(.focus-edit) .source-rows { flex-direction: row; }
+  .timing-workspace .rack-main:has(.focus-edit) .rack-row {
+    width: 50%;
+    min-width: 0;
+    border-top: 0 !important;
+  }
+  .timing-workspace .rack-main:has(.focus-edit) .source-number { font-size: 11px; }
+  .timing-workspace .rack-main:has(.focus-edit) .preview-badge { max-width: 100%; overflow: hidden; }
+}
+
 /* Compact Timing reduces whole cards together; headers stay above pictures. */
 @media (min-width: 961px) {
   .timing-workspace.timing-compact .rack-row { width:68%; justify-self:center; }

@@ -15,6 +15,12 @@ describe('analysis trigger sync', () => {
     analysisOnsets.set([]);
   });
 
+  test('preserves local pickup and source-time accent positions', () => {
+    syncAnalysisTriggers(2,true);
+    expect(get(analysisBeatGrid)).toEqual([1,1.5,2,2.5]);
+    expect(get(analysisOnsets)).toEqual([1.2,2.4]);
+  });
+
   test('anchors beat grid and onsets to song time 0', () => {
     syncAnalysisTriggers(1);
     expect(get(analysisBeatGrid)[0]).toBeCloseTo(0, 8);

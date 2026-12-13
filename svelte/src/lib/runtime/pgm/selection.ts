@@ -1,4 +1,6 @@
 import { get } from 'svelte/store';
+import { auditionSlot, editing } from '$lib/studio/session';
+import { slotIndexForId } from '$lib/modules/rackSlots';
 import { currentRackSlotForModule, videoLayers, bypassed } from '$lib/stores/rack';
 import { pgmSource, queuedPgmSource, clearPgmQueue, cutImmediate, markManualCut, selectPgmSource } from '$lib/stores/pgm';
 import { playbackWorkspace, viewMode } from '$lib/stores/rackUi';
@@ -39,6 +41,12 @@ export function selectRackSource(id: string): void {
   }
   // A loading viewport can still be edited; it must not replace ready output.
   if (!pgmSourceAvailable(id)) return;
+  if(timing&&editing()&&get(arrangementMode)==='live'){
+    const index=slotIndexForId(slot);
+    clearPgmQueue();
+    if(index!==null)auditionSlot(index,get(transportDisplay).time);
+    return;
+  }
   if (id === get(pgmSource)) { clearPgmQueue(); return; }
   if (!get(transportDisplay).playing) {
     clearPgmQueue();

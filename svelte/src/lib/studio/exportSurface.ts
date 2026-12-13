@@ -5,7 +5,7 @@ import type { sample } from './score';
 
 // Export reads native decoded frames, independent of the preview atlas resolution.
 import {OutputPass} from '$lib/rendering/webgpu/OutputPass';
-import type {Insert} from '$lib/modules/outputRack';
+import type {DrivenInsert} from '$lib/modules/musicDrive';
 export class ExportSurface{
   private inserts?:OutputPass;
   private composed?:GPUTexture;
@@ -41,7 +41,7 @@ export class ExportSurface{
       return texture.createView();
     }finally{frame.close();}
   }
-  draw(time:number,duration:number,scene:ReturnType<typeof sample>|undefined,a:VideoSample,b?:VideoSample,old?:VideoSample,stages:Insert[]=[],beat=0){
+  draw(time:number,duration:number,scene:ReturnType<typeof sample>|undefined,a:VideoSample,b?:VideoSample,old?:VideoSample,stages:DrivenInsert[]=[]){
     const encoder=this.device.createCommandEncoder();
     const {width,height}=this.canvas;
     const final=this.ctx.getCurrentTexture().createView();
@@ -54,7 +54,7 @@ export class ExportSurface{
     }
     if(stages.length){
       this.inserts??=new OutputPass(this.device,getPreferredCanvasFormat());
-      this.inserts.draw(encoder,source,width,height,stages,beat,final);
+      this.inserts.draw(encoder,source,width,height,stages,final);
     }
     this.device.queue.submit([encoder.finish()]);
     return new VideoSample(this.canvas,{timestamp:time,duration});

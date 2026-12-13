@@ -573,6 +573,24 @@ describe("live TimeSampler integration", () => {
 describe("central deterministic PGM schedule", () => {
   const sources = ["a", "b", "c", "d"] as const;
 
+  test.each([0,1,2] as const)('distributes held steps without changing groove %i or skipping a manual cut',feel=>{
+    const runtime=new LiveScheduleRuntime<string>();
+    const config={active:'a',sources,queued:null,autoRandom:false,linear:true,intervalBeats:1,feel,queueIntervalBeats:4};
+    const boundary=(n:number)=>feel===2?n*1.5:feel===1&&n%2?n+1/3:n;
+    runtime.configurePgm({...config,skipPercent:50});
+    runtime.advance(transport(0),[]);
+    for(let n=1;n<=8;n++){
+      expect(runtime.advance(transport(boundary(n)),[]).pgm.selected).toBe(n%2?null:'b');
+    }
+    runtime.configurePgm({...config,skipPercent:0});
+    expect(runtime.advance(transport(boundary(9)),[]).pgm.selected).toBe('b');
+    runtime.configurePgm({...config,skipPercent:100,queued:'d'});
+    const queued=runtime.advance(transport(boundary(9)+.01),[]).pgm.queuedBoundaryBeat!;
+    expect(runtime.advance(transport(queued),[]).pgm).toMatchObject({selected:'d',consumedQueued:true});
+    runtime.configurePgm({...config,skipPercent:100});
+    expect(runtime.advance(transport(queued+8),[]).pgm.selected).toBeNull();
+  });
+
   test('every-other accents reach the real scheduler without replaying busy or skipped events', () => {
     const runtime = new LiveScheduleRuntime<string>();
     const midiNotes=compilePerformCutCues([{name:'mix',events:[.25,.75,1.25,1.75,2.25].map(time=>({time,strength:1}))}],.001,[],100,0,2);

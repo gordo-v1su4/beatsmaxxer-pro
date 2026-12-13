@@ -28,6 +28,7 @@
     "verify:issue25-gpu:log": "bash scripts/parse-issue25-gpu-log.sh",
     "verify:issue25-gpu:report": "bash scripts/verify-issue25-gpu-report.sh",
     "verify:perform-loop-cadence": "cd svelte && bun run verify:perform-loop-cadence",
+    "verify:frame-lab": "cd svelte && bun run verify:frame-lab",
     "verify:timing-cadence": "cd svelte && bun run verify:timing-cadence",
     "capture:visual-proof": "cd svelte && bun run capture:visual-proof",
     "verify:visual-proof": "cd svelte && bun run verify:visual-proof",

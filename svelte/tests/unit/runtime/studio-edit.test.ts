@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {compose,directions,looks,makeParts,presets,redlineShots,sample,travel,validateEdit,type Edit,type Transition} from '$lib/studio/score';
+import {compose,paintCue,transitionSpans,directions,looks,makeParts,presets,redlineShots,sample,travel,validateEdit,type Edit,type Transition} from '$lib/studio/score';
 import files from '$lib/studio/selects.json';
 
 const beat=60/125,grid=Array.from({length:400},(_,i)=>i*beat);
@@ -13,6 +13,35 @@ function variant(transition:Transition){
 }
 
 describe('music video timeline',()=>{
+  it('paints directly into the playing edit and respects the protected boundaries',()=>{
+    const fixture = variant('Intercut');
+    const i = fixture.cues.findIndex(c => c.section === 1);
+    const at = fixture.cues[i].at + beat / 2;
+    const slot = 6;
+    const painted = paintCue(fixture, at, slot);
+    expect(painted.cues).toHaveLength(fixture.cues.length + 1);
+    expect(sample(painted, at).main.slot).toBe(slot);
+    expect(paintCue(painted, at, slot)).toEqual(fixture);
+    expect(paintCue(fixture, fixture.cues[i].at, fixture.cues[i].slot)).toBe(fixture);
+    const locked = structuredClone(fixture);
+    locked.parts[1].locked = true;
+    expect(paintCue(locked, at, slot)).toBe(locked);
+    locked.parts[1].locked = false;
+    locked.cues[i].locked = true;
+    expect(paintCue(locked, at, slot)).toBe(locked);
+    expect(paintCue(fixture, at, 27)).toBe(fixture);
+  });
+  it('marks the same intervals as the live compositor including short tails',()=>{
+    for (const transition of ['Cut','Intercut','Jump cut','Whip'] as const) {
+      const test = variant(transition);
+      const i = test.cues.findIndex(c => c.section === 1);
+      const intervals = transitionSpans(test, i);
+      const before = test.cues[i - 1].at;
+      for(let t = before + .003; t < test.cues[i].at; t += 1/96) {
+        expect(intervals.some(s => t >= s.start && t < s.end)).toBe(sample(test,t).progress > 0);
+      }
+    }
+  });
   it('offers 12 unique prepared sources and 28 distinct named looks',()=>{
     expect(new Set(files.map(f=>f.sha256)).size).toBe(12);
     expect(new Set(presets.map(p=>p.name)).size).toBe(28);
@@ -26,20 +55,54 @@ describe('music video timeline',()=>{
   it('keeps both beat and incoming frame invariant on handoff',()=>{
     const t=16*beat;
     const a=sample(variant('Cut'),t);
-    for(const kind of ['Dissolve','Intercut','Whip','Match zoom','Luma','Light wash'] as const){
+    for(const kind of ['Jump cut','Intercut','Whip','Match zoom','Luma','Light wash'] as const){
       const b=sample(variant(kind),t);
       expect(b.main.slot).toBe(a.main.slot);expect(b.seconds).toBeCloseTo(a.seconds);
     }
-    const blend=variant('Dissolve');
-    const b=sample(blend,t-2*beat);
-    expect(b.mix).toBeCloseTo(.5);
-    expect(sample(blend,t-1.9*beat).seconds).not.toBe(b.seconds);
-    expect(sample(blend,t-1.9*beat).second).not.toBe(b.second);
+  });
+  it('jumps forward in one shot, then changes banks once with no overlap',()=>{
+    const jump=variant('Jump cut');
+    const i=jump.cues.findIndex(c=>c.section===1);
+    jump.cues[i-1]={...jump.cues[i-1],motion:'Normal',offset:0};
+    const steps=transitionSpans(jump,i);
+    expect(steps).toHaveLength(4);
+    for(const {start,end} of steps){
+      const frame=sample(jump,start+.001);
+      expect(frame.b).toBeUndefined();
+      expect(frame.mix).toBe(0);
+      expect(frame.main.section).toBe(0);
+      expect(frame.nextSwitch).toBeCloseTo(end,8);
+    }
+    const edge=steps[1].start;
+    expect(sample(jump,edge).seconds-sample(jump,edge-.001).seconds).toBeGreaterThan(.10);
+  });
+  it('turns retired crossfades into hard cuts when reopening a workflow',()=>{
+    const saved=JSON.parse(JSON.stringify(edit));
+    saved.cues[1].transition='Dissolve';
+    expect(validateEdit(saved).cues[1].transition).toBe('Cut');
+    saved.cues[1].transition='unknown';
+    expect(()=>validateEdit(saved)).toThrow();
   });
   it('disperses the incoming room for half a beat, then one, then stays there',()=>{
     const timeline=variant('Intercut');
     expect([8,4.6,4.4,4.1,3.9,2.1,1.9,1.1,.9,.1,0,-1,-8].map(n=>
       sample(timeline,(16-n)*beat).main.section)).toEqual([0,0,1,1,0,0,1,1,0,0,1,1,1]);
+  });
+  it('wakes the live program on every intercut edge even within a nominal output frame',()=>{
+    const test=variant('Intercut');
+    const index=test.cues.findIndex(c=>c.section===1);
+    const edges=transitionSpans(test,index).flatMap(s=>[s.start,s.end]);
+    edges.push(test.cues[index].at);
+    expect(edges).toHaveLength(5);
+    let before=sample(test,test.cues[index-1].at);
+    for(const at of edges){
+      expect(before.nextSwitch).toBeCloseTo(at,8);
+      const after=sample(test,at);
+      expect(after.main.slot).not.toBe(before.main.slot);
+      expect(after.nextSwitch).toBeGreaterThan(at);
+      before=after;
+    }
+    expect(sample(test,0,test.cues[0]).nextSwitch).toBe(Infinity);
   });
   it('keeps the red wardrobe first and the black wardrobe after the handoff',()=>{
     const boundaries=[40.812762,69.625729,102.28249,133.1,150.304933,182.88];
@@ -74,17 +137,27 @@ describe('music video timeline',()=>{
     expect(travel('Glide',beat*8+1,beat)-travel('Glide',beat*8,beat)).toBeCloseTo(1);
     expect(travel('Repeat',beat*.5,beat)).toBe(0);
   });
-  it('maps the closing room performance to four bars of the actual chorus',()=>{
+  it('maps the uninterrupted group performance to four bars of the actual chorus',()=>{
     const start=40.812762;
     const solo=compose({...base,demo:true,parts:[{name:'CHORUS 5',start,end:start+beat*32,scene:shots[10].scene,strong:true,locked:false}]},
       {...options,grid:Array.from({length:33},(_,i)=>start+beat*i)});
-    expect(solo.cues[0]).toMatchObject({slot:10,motion:'Half-time',look:'Clean'});
+    expect(files[10].name).toBe('11-Chorus.mp4');
+    expect(files[11].name).toBe('12-Turn.mp4');
+    expect(solo.cues[0]).toMatchObject({slot:10,motion:'Chorus ramp',look:'Clean'});
     expect(solo.cues[1].at).toBeCloseTo(start+beat*16);
-    expect(sample(solo,start).seconds).toBeCloseTo(8);
-    expect(sample(solo,start+beat*4).seconds).toBeCloseTo(9.1);
-    expect(sample(solo,start+beat*12).seconds).toBeCloseTo(11.08);
+    expect(sample(solo,start).seconds).toBeCloseTo(0);
+    const current=compose({...base,demo:true,parts:[{...parts[0],end:start},{...solo.parts[0]}]},options);
+    expect(sample(current,start-.000001)).toMatchObject({seconds:0,main:{slot:10}});
+    expect(sample(current,start-.001).main.section).toBe(0);
+    expect(sample(solo,start+beat*4).seconds).toBeCloseTo(.917);
+    expect(sample(solo,start+beat*12).seconds).toBeCloseTo(2.43);
     expect(travel('Freeze',24,beat)).toBe(0);
-    for(let i=1;i<=384;i++)expect(travel('Half-time',i*beat/24,beat)).toBeGreaterThan(travel('Half-time',(i-1)*beat/24,beat));
+    expect(travel('Half-time',2,beat)).toBe(1);
+    for(let i=1;i<=384;i++){
+      const seconds=travel('Chorus ramp',i*beat/24,beat);
+      expect(seconds).toBeGreaterThan(travel('Chorus ramp',(i-1)*beat/24,beat));
+      expect(seconds).toBeLessThan(shots[10].duration);
+    }
   });
   it('uses different pieces of each returning angle and changes shot lengths inside a phrase',()=>{
     const warehouse=compose({...base,demo:true,parts:[{...parts[1],start:0,end:beat*32,scene:shots[6].scene}]},options);
@@ -100,7 +173,7 @@ describe('music video timeline',()=>{
       }
     }
   });
-  it('uses normal speed when motion is zero, even for the authored turn and solo',()=>{
+  it('uses normal speed when motion is zero, even for the authored turn and group performance',()=>{
     const start=150.304933;
     const dry=compose({...base,demo:true,parts:[{...parts[0],start:33.130472,end:40.812762},
       {...parts[1],start,end:start+beat*32,scene:shots[10].scene}]},{...options,motion:0,fx:0});

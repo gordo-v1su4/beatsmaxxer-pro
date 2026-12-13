@@ -1,5 +1,9 @@
 <script lang="ts">
   import AutoEdit from '$lib/studio/AutoEdit.svelte';
+  import type { TimelineViewport } from '$lib/arrangement/timelineScale';
+
+  let { arrangementView }: { arrangementView?: TimelineViewport } = $props();
+  let focusEdit = $state(false);
   import { autoEditOpen, draft, override, score } from '$lib/studio/session';
   import { slotIndexForId } from '$lib/modules/rackSlots';
   import { slotPreparation, scenePreparation, retrySlotPreparation } from '$lib/runtime/timing/preparation';
@@ -106,7 +110,7 @@
 </script>
 
 <svelte:window onkeydown={shortcut}/>
-<section class="timing-panel" class:is-collapsed={$timingEditorCollapsed} aria-label="Timing editor" style:--timing-accent={timingEffectAccent($timingEditorTab)}>
+<section class="timing-panel" class:focus-edit={focusEdit && $autoEditOpen && !!$score && !$timingEditorCollapsed && !arrangementView} class:is-collapsed={$timingEditorCollapsed} aria-label="Timing editor" style:--timing-accent={timingEffectAccent($timingEditorTab)}>
 {#if preparationFailed}<div class="processing-notice" role="alert"><span>Playback waits for clip preparation</span><button disabled={retrying} onclick={retryAll}>{retrying?'RETRYING…':'RETRY ALL PREPARATION'}</button></div>{/if}
 {#each Object.entries($slotPreparation) as [slot,preparing] (slot)}
   <div class="processing-notice" role="status">
@@ -130,6 +134,10 @@
     <button aria-pressed={$autoEditOpen} aria-label="Auto Edit" title="Show song cuts and transitions. Turn off to edit individual deck timing." onclick={()=>{
       autoEditOpen.set(!$autoEditOpen);timingEditorCollapsed.set(false);draft.set(null);override.set(null);
     }}>AUTO EDIT</button>
+    {#if $autoEditOpen && $score && !arrangementView && !$timingEditorCollapsed}
+      <button type="button" aria-pressed={focusEdit} onclick={() => focusEdit = !focusEdit}
+        title="Keep the program monitor and timeline together. Toggle again to restore the full source cards.">FOCUS EDIT</button>
+    {/if}
     {#if !$autoEditOpen}
       <select aria-label="Timing setups" title="Load a musical timing setup" disabled={$transportDisplay.playing} onchange={e=>{
         const setup=e.currentTarget.value;e.currentTarget.value='';
@@ -173,7 +181,7 @@
   {#if !$timingEditorCollapsed}
     {#if $timingClipRestrictions[$selectedTimingSlot]}<p role="alert" class="capacity-notice">{$timingClipRestrictions[$selectedTimingSlot]}</p>{/if}
     {#if $autoEditOpen}
-      <AutoEdit/>
+      <AutoEdit {arrangementView}/>
     {:else}
     <TimingTriggers/>
     <div class="editor-controls">

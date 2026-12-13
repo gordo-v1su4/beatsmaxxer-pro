@@ -12,9 +12,9 @@ const HOT_KEY = 'beatsmaxxer.timing.hmr.v1';
 const transientQa = import.meta.env.DEV && typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('qaTimingTransient');
 const slotPattern = /^(top|bottom)-[0-5]$/;
 export const DEFAULT_TIMING_BUDGET_GIB = 12;
-export const TIMING_BUDGET_OPTIONS = [.25,1,2,4,8,12,20,24,32];
+export const TIMING_BUDGET_OPTIONS = [.25,1,2,4,8,12,16,20,24,32];
 export type TimingOrder = 'hold'|'linear'|'random'|'pass';
-export interface TimingSettings { order?:TimingOrder; soloSlot?:string|null; performCutSource?:TimingTriggerConfig["source"]|"live-fft"; performLiveFftThreshold?:number; performCutDensity?:number; performCutEveryTriggers?:1|2; performCutThreshold?:number; performRemapping?:boolean; performRamps?:Record<string,{enabled:boolean;ramp:RampConfig}>; gpuInterpolation?: boolean; deckInterpolation?: Record<string, boolean>; version: 1; capacityRevision: 1; clips: Record<string, ClipTiming>; budgetGiB: number; outputFps: number; preloadHeight:number; trigger: TimingTriggerConfig; cutOrder?:'balanced'|'random'|'linear'; scope?: 'global'|'deck'; master?: ClipTiming; deckTriggers?: Record<string,TimingTriggerConfig> }
+export interface TimingSettings { order?:TimingOrder; soloSlot?:string|null; performCutSource?:TimingTriggerConfig["source"]|"live-fft"; performLiveFftThreshold?:number; performCutDensity?:number; performCutEveryTriggers?:1|2; performEveryStep?:boolean; performSkipPercent?:number; performCutThreshold?:number; performRemapping?:boolean; performPulse?:boolean; performPulseChance?:number; performRamps?:Record<string,{enabled:boolean;ramp:RampConfig}>; gpuInterpolation?: boolean; deckInterpolation?: Record<string, boolean>; version: 1; capacityRevision: 1; clips: Record<string, ClipTiming>; budgetGiB: number; outputFps: number; preloadHeight:number; trigger: TimingTriggerConfig; cutOrder?:'balanced'|'random'|'linear'; scope?: 'global'|'deck'; master?: ClipTiming; deckTriggers?: Record<string,TimingTriggerConfig> }
 const initial = (): TimingSettings => ({ version: 1, capacityRevision: 1, clips: {}, budgetGiB: DEFAULT_TIMING_BUDGET_GIB, outputFps: 24, preloadHeight:0, trigger:defaultTimingTrigger(),scope:'deck',master:defaultClipTiming('top-0') });
 const finite = (n: unknown, fallback: number, min: number, max: number) => typeof n === 'number' && Number.isFinite(n) ? Math.max(min,Math.min(max,n)) : fallback;
 
@@ -43,8 +43,12 @@ export function parseTimingSettings(raw: string | null): TimingSettings {
     result.performLiveFftThreshold=finite(value.performLiveFftThreshold,.7,.01,1);
     result.performCutDensity=finite(value.performCutDensity,100,10,100);
     result.performCutEveryTriggers=value.performCutEveryTriggers===2?2:1;
+    result.performEveryStep=value.performEveryStep===true;
+    result.performSkipPercent=Math.round(finite(value.performSkipPercent,0,0,100));
     result.performCutThreshold=finite(value.performCutThreshold,0,0,1);
     result.performRemapping=value.performRemapping===true;
+    result.performPulse=value.performPulse===true;
+    result.performPulseChance=finite(value.performPulseChance,40,0,100);
     result.performRamps={};
     for(const [slot,raw] of Object.entries(value.performRamps??{})){
       if(!slotPattern.test(slot)||!raw||typeof raw!=='object')continue;

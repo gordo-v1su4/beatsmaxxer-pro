@@ -26,10 +26,13 @@ fn soft(uv:vec2f,r:f32,threshold:f32)->vec3f{
   return total/12.;
 }
 @fragment fn fs(o:Output)->@location(0) vec4f{
-  let uv=o.uv; let center=uv-.5;
+  let k=i32(p.trans);
+  let punch=select(1.,1.+.32*p.progress,k==2);
+  let center=(o.uv-.5)/punch;
+  let uv=.5+center;
   let raw=source(uv);
   var col=raw;
-  let amp=p.gain*(.63+.37*p.pulse);
+  let amp=p.gain*(.12+.88*p.pulse);
   let radius=.002+.022*p.size;
   switch i32(p.fx) {
     case 1:{let bloom=soft(uv,radius,.48)+soft(uv,radius*.43,.6);col+=bloom*amp*1.35*(1.-col);}
@@ -47,35 +50,41 @@ fn soft(uv:vec2f,r:f32,threshold:f32)->vec3f{
       let old=textureSampleLevel(past,smp,uv+vec2f(0.,sin(strip)*radius*amp),0.).rgb;
       col=mix(col,old,select(.0,amp,strip%2.==0.));
     }
-    case 5:{let depth=smoothstep(.08,.35,abs(center.y+center.x*.28));col=mix(col,soft(uv,radius,-.2),depth*p.gain);}
+    case 5:{let depth=smoothstep(.08,.35,abs(center.y+center.x*.28));col=mix(col,soft(uv,radius,-.2),depth*amp);}
     case 6:{let shift=center*radius*amp*3.;col=vec3f(source(uv-shift).r,col.g,source(uv+shift).b);}
     case 7:{
       let seed=p.frame*vec2f(13.17,3.47);
       let grain=fract(52.982*fract(dot(floor(uv*vec2f(1280.,720.))+seed,vec2f(.06711056,.00583715))))-.5;
       let weave=vec2f(sin(seed.x),cos(seed.y))*.0013*p.size;
       let stock=(source(uv+weave)-.5)*vec3f(1.19,1.09,.92)+.5;
-      col=mix(col,stock+grain*.085,p.gain);
+      col=mix(col,stock+grain*.085,amp);
     }
     default:{}
   }
   col=mix(raw,col,p.mixAmount);
+  // A hard splice or a spatial edge. No transition overlays two scenes.
   let t=smoothstep(0.,1.,p.progress);
   if(t>0.){
-    let dest=incoming(uv);
-    let hump=4.*t*(1.-t);
-    switch i32(p.trans){
-      case 3:{let l=luminance(dest);col=mix(col,dest,smoothstep(.0,.25,t*1.25+l-1.));}
+    switch k {
+      case 1:{col=incoming(uv);}
+      case 3:{
+        let dest=incoming(uv);
+        let front=.7*uv.x+.3*(1.-luminance(dest));
+        col=select(col,dest,front<t);
+      }
       case 4:{
+        let x=uv.x+t;
         var smear=vec3f(0.);
         for(var i=-3;i<=3;i++){
-          let x=uv.x+t+f32(i)*.018*hump;
-          smear+=select(source(vec2f(x,uv.y)),incoming(vec2f(x-1.,uv.y)),x>=1.);
+          let offset=f32(i)*.072*t*(1.-t);
+          if(x>=1.){smear+=incoming(vec2f(x-1.+offset,uv.y));}
+          else{smear+=source(vec2f(x+offset,uv.y));}
         }
-        col=mix(mix(col,dest,t),smear/7.,min(hump*4.,1.));
+        col=smear/7.;
       }
-      case 5:{col=mix(source(.5+center/(1.+t*.42)),incoming(.5+center/(1.+(1.-t)*.42)),t);}
-      case 6:{col=mix(col,dest,t)+vec3f(.94,.53,.23)*hump*smoothstep(.0,1.,hump-abs(uv.x-t));}
-      default:{col=mix(col,dest,t);}
+      case 5:{col=source(.5+center/(1.+t*t*.42));}
+      case 6:{col+=vec3f(.94,.53,.23)*t*smoothstep(0.,1.,1.3-abs(uv.x-t));}
+      default:{}
     }
   }
   return vec4f(col,1.);
@@ -97,7 +106,7 @@ export class StudioCompositor{
   }
   draw(encoder:GPUCommandEncoder,target:GPUTextureView,frame:Frame,a:GPUTextureView,b=a,past=a){
     const c=frame.main;
-    this.values.set([looks.indexOf(c.look),transitions.indexOf(frame.transition),frame.mix,c.mix/100,c.size/100,c.amount/100,frame.pulse,Math.floor(frame.seconds*24)]);
+    this.values.set([looks.indexOf(c.look),transitions.indexOf(frame.transition),frame.progress,c.mix/100,c.size/100,c.amount/100,frame.pulse,Math.floor(frame.seconds*24)]);
     this.device.queue.writeBuffer(this.uniform,0,this.values);
     if(!this.group||this.last[0]!==a||this.last[1]!==b||this.last[2]!==past){
       this.last=[a,b,past];

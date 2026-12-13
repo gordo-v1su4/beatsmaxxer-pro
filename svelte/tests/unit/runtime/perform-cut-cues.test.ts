@@ -2,6 +2,12 @@ import {expect,test} from 'vitest';
 import {compilePerformCutCues} from '$lib/runtime/pgm/PerformCutCues';
 import {parseTimingSettings} from '$lib/stores/timing';
 
+test('only explicit every-step workflows interrupt beat-driven effects',()=>{
+  expect(parseTimingSettings(JSON.stringify({version:1,performEveryStep:true})).performEveryStep).toBe(true);
+  expect(parseTimingSettings(JSON.stringify({version:1})).performEveryStep).toBe(false);
+  expect(parseTimingSettings(JSON.stringify({version:1,performEveryStep:"false"})).performEveryStep).toBe(false);
+});
+
 test('live FFT input and its independent threshold survive storage',()=>{
   const settings=parseTimingSettings(JSON.stringify({version:1,performCutSource:'live-fft',performLiveFftThreshold:.6,performCutThreshold:.1}));
   expect(settings.performCutSource).toBe('live-fft');

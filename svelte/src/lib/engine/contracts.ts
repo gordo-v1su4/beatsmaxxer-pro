@@ -19,7 +19,7 @@ export interface TransportSample {
   beatPhase: number;
 }
 
-export type AnalysisStatus = 'idle' | 'analyzing' | 'ready' | 'fallback' | 'error';
+export type AnalysisStatus = 'idle' | 'analyzing' | 'ready' | 'local' | 'fallback' | 'error';
 
 export interface AudioEngineState {
   bpm: number;

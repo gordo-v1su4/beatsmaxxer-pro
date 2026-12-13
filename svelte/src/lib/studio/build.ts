@@ -3,13 +3,17 @@ import { clipGroups } from '$lib/arrangement/clipGroups';
 import { arrangement, cuts } from '$lib/stores/arrangement';
 import { analysisBeatGrid } from '$lib/stores/triggerLane';
 import { midiChannels } from '$lib/stores/midiChannels';
+import { liveMusic } from '$lib/stores/outputMusic';
 import { timingSettings } from '$lib/stores/timing';
 import { defaultClipTiming } from '$lib/runtime/timing/envelope';
 import { RACK_SLOT_IDS } from '$lib/modules/rackSlots';
 import { compose, directions, makeParts, type Edit, type Shot } from './score';
+import {suggestParts} from './phrases';
 
 export function options(){
-  return {grid:get(analysisBeatGrid),notes:get(midiChannels).flatMap(c=>c.onsets),direction:directions[0],density:50,fx:55,motion:60};
+  const channels=get(midiChannels).map(c=>c.onsets);
+  const onsets=(liveMusic.get('stem:drums')??liveMusic.get('fft:low')??liveMusic.get('mix'))?.hits.map(h=>h.time);
+  return {grid:get(analysisBeatGrid),notes:channels.flat(),channels,onsets,direction:directions[0],density:50,fx:55,motion:60};
 }
 export function createEdit(shots:Shot[],duration:number,bpm:number,demo=false){
   const opt=options(),beat=60/(bpm||125);
@@ -22,13 +26,13 @@ export function createEdit(shots:Shot[],duration:number,bpm:number,demo=false){
       if(bank)shot.scene=bank.name;
     }
   }
-  // Without markers, give every detected scene a phrase of its own.
-  const sceneCount=new Set(shots.map(s=>s.scene)).size;
-  const fallback=!demo&&!assigned.length&&sections.length<2&&sceneCount>1;
-  const phrases=fallback?Array.from({length:sceneCount},(_,i)=>({
-    name:'Part '+(i+1),bars:Math.max(1,Math.round(duration/(4*beat*sceneCount)))
-  })):sections;
-  const parts=makeParts(phrases,duration,beat,opt.grid,shots,demo);
+  const first=sections[0];
+  const blank=sections.length===0 || sections.length===1 && first.id==='section-0' &&
+    first.kind==='section' && !first.customName && !first.clipGroupId &&
+    first.timeStartS===undefined && first.timeEndS===undefined;
+  const parts=!demo&&!assigned.length&&blank
+    ?suggestParts(shots,duration,beat,opt.grid,opt.notes.length?opt.notes:opt.onsets??[])
+    :makeParts(sections,duration,beat,opt.grid,shots,demo);
   if(!demo)parts.forEach((p,i)=>{
     const bank=assigned.find(g=>g.id===sections[i]?.clipGroupId);
     if(bank&&shots.some(s=>s.scene===bank.name))p.scene=bank.name;
