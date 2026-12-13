@@ -44,6 +44,7 @@ import {
   createSoundTouchNode,
   type SoundTouchHandle,
 } from "$lib/audio/soundtouch";
+import { LivePitch, liveStretch } from "$lib/audio/livePitch";
 import {
   amplitudePeakFromByteTimeDomain,
   rmsFromByteTimeDomain,
@@ -145,6 +146,7 @@ export class AudioEngine implements IAudioEngine {
   private sourceNode: AudioBufferSourceNode | null = null;
   private decodedSong:AudioBuffer|null=null;
   private decodedSourceActive=false;
+  private livePitch: LivePitch | null = null;
   private mediaElement: HTMLAudioElement | null = null;
   private mediaSource: MediaElementAudioSourceNode | null = null;
   private mediaTimelineAbort: AbortController | null = null;
@@ -361,10 +363,12 @@ export class AudioEngine implements IAudioEngine {
     if(!media)return ()=>{};
     const previous=media.loop;let restored=false;
     media.loop=false;audioTimeline.setLooping(false);
+    if (this.sourceNode) this.sourceNode.loop = false;
     return ()=>{
       if(restored)return;restored=true;
       if(this.mediaElement!==media)return;
       media.loop=previous;audioTimeline.setLooping(previous);
+      if (this.sourceNode) this.sourceNode.loop = previous;
     };
   }
 
@@ -609,27 +613,47 @@ export class AudioEngine implements IAudioEngine {
     }finally{if(this.mediaElement===media)songAudioPending.set(false);}
   }
 
-  private canUseDecodedSong(){
-    return !!this.decodedSong&&this._tempo===1&&this._pitchSemitones+this._keyShift===0
-      &&get(playbackWorkspace)==='perform'&&!get(isMobileShell);
+  private needsProcessing() {
+    return this._tempo !== 1 || this._pitchSemitones + this._keyShift !== 0;
   }
 
-  private startDecodedSong(position:number):number|null{
-    if(!this.canUseDecodedSong()||!this.ctx||!this.gainNode||!this.mediaElement)return null;
-    const source=this.ctx.createBufferSource();source.buffer=this.decodedSong;
-    source.loop=this.mediaElement.loop;
-    source.connect(this.gainNode);
-    this.mediaSource?.disconnect();this.soundTouchNode?.disconnect();
-    const start=audioTimeline.getAudioSchedulingTime();
-    source.start(start,position%this.decodedSong!.duration);
-    this.sourceNode=source;this.decodedSourceActive=true;
+  private canUseDecodedSong() {
+    // Once Play has chosen a clock, a tab change must not take it away.
+    return !!this.decodedSong && !get(isMobileShell)
+      && (this.decodedSourceActive || get(playbackWorkspace) === 'perform')
+      && (!this.needsProcessing() || !!this.soundTouchNode);
+  }
+
+  private startDecodedSong(position: number): number | null {
+    const song = this.decodedSong;
+    if (!this.canUseDecodedSong() || !song || !this.ctx || !this.gainNode || !this.mediaElement) return null;
+    const source = this.ctx.createBufferSource();
+    source.buffer = song;
+    source.loop = this.mediaElement.loop;
+    this.mediaSource?.disconnect();
+    this.livePitch?.disconnect();
+    this.soundTouchNode?.disconnect();
+    const start = audioTimeline.getAudioSchedulingTime();
+    let delay = 0;
+    if (this.soundTouchNode) {
+      source.playbackRate.value = this._tempo;
+      this.livePitch = new LivePitch(this.ctx, this.gainNode, this.soundTouchNode, start - position);
+      delay = this.livePitch.connect(source, this.needsProcessing());
+    } else {
+      source.connect(this.gainNode);
+    }
+    source.start(start, source.loop ? position % song.duration : Math.min(position, song.duration));
+    this.sourceNode = source;
+    this.decodedSourceActive = true;
     audioTimeline.setOutputPresentation(true);
-    return start;
+    return start + delay;
   }
 
   private restoreMediaAudio(){
     if(!this.decodedSourceActive)return;
     this.decodedSourceActive=false;
+    this.livePitch?.disconnect();
+    this.livePitch = null;
     audioTimeline.setOutputPresentation(false);
     if(this.soundTouchNode&&this.gainNode)this.soundTouchNode.connect(this.gainNode);
     if(this.mediaSource){this.mediaSource.disconnect();this.connectSourceToOutput(this.mediaSource);}
@@ -642,7 +666,7 @@ export class AudioEngine implements IAudioEngine {
       this.restoreMediaAudio();
       if(this.mediaElement)this.mediaElement.currentTime=position;
       audioTimeline.play(position);
-    }else if(this._playing&&!this.decodedSourceActive&&this.canUseDecodedSong()){
+    }else if(!this.soundTouchNode&&this._playing&&!this.decodedSourceActive&&this.canUseDecodedSong()){
       const position=audioTimeline.getPositionSeconds(),start=this.startDecodedSong(position);
       if(start!==null)audioTimeline.play(position,start);
     }
@@ -652,9 +676,10 @@ export class AudioEngine implements IAudioEngine {
       keySemitones: this._keyShift,
       mediaElement: this.mediaElement,
     });
-    if (this.sourceNode && 'playbackRate' in this.sourceNode) {
-      (this.sourceNode as AudioBufferSourceNode).playbackRate.value = this._tempo;
+    if (this.livePitch && this.sourceNode && this.needsProcessing()) {
+      this.sourceNode = this.livePitch.engage(this.sourceNode, this._tempo);
     }
+    if (this.sourceNode?.playbackRate) this.sourceNode.playbackRate.value = this._tempo;
   }
 
   private prepareUploadedTrack(trackName: string, hostedAnalysisRequested: boolean) {
@@ -1195,6 +1220,7 @@ export class AudioEngine implements IAudioEngine {
     this.soundTouchNode = soundTouchNode;
     this.soundTouchReady = this.soundTouchNode !== null;
     if (this.soundTouchNode) {
+      if (!get(isMobileShell)) this.soundTouchNode.setStretchParameters?.(liveStretch);
       this.soundTouchNode.connect(this.gainNode);
       this.syncSoundTouch();
     }

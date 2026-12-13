@@ -4,6 +4,7 @@ export interface SoundTouchHandle extends AudioNode {
   playbackRate: { value: number };
   pitch: { value: number };
   pitchSemitones: { value: number };
+  setStretchParameters?(options: { sequenceMs: number; seekWindowMs: number; overlapMs: number; quickSeek: boolean }): void;
 }
 
 // Worklet processors belong to an AudioContext, not to the JS module. HMR
