@@ -1,10 +1,19 @@
-## Current binding — published-domain context handoff, 2026-11-29
+# Playback review · 13 December 2026
+
+The web work is consolidated on `codex/web-music-video` for a single draft PR to `main`. Review the [recording guide and measured results](../qa/studio-proof.md) and the [worktree inventory](../qa/web-music-video.md#worktree-audit-at-branch-creation) before repeating any work. Use the live [GitHub tracker](https://github.com/gordo-v1su4/beatsmaxxer-pro/issues/57) and native dependencies for current state.
+
+- #24 has a dry listening comparison. The technical measurements cannot establish owner preference.
+- #25 and #26 have branch-level tests and local recordings. Merge remains downstream of #24.
+- #63 verifies the actual merged revision, including the earlier #75 export fix. #57 closes after the tracker and recovery checks. The #76 shutter prototype remains a separate owner decision.
+- The November handoffs below preserve historical evidence. Their receiver IDs, direct-push and deployment references do not grant authority for this review. No completion receipt or successor launch is implied.
+
+## Historical binding — published-domain context handoff, 2026-11-29
 
 Same unfinished #24, no completion receipt. Sole receiver mcp:launch:82008ab6f11fc3d607c6f24fa60db5b6eb845f26cf8fce953b64245365907097, same existing worktree/branch, HEAD and publishedmain b6cb92a07f425a7e633b8347a15d4064c508bc7a. FIRST read [published-domain checkpoint](musical-domain-published-350k-handoff.md). Receiver requires ACTIVE entire native goal and sole ownership/first read-only check acknowledgment.
 
 Sole unchanged beatsmaxxer-playback v2 run8f2140d96f2412606a2abe461f4f44d7, keyplayback-24-25-26-63-57-20261129-v2-domain350k-2d5acac4, boundreceiver. Prior dcc92f6cce780a6bf1bc2e21f4463a8f readWAITING issue-24-complete/resultnull then cancelled solely ownerrebind. Never revive it. No issue-complete signal, receipt or nextticket. Owner authorized directmainpush/deploy and domain/Essentia acceptance; broad original gates remainOPEN.
 
-## Current binding — live Prism / full goal handoff, 2026-11-29
+## Historical binding — live Prism / full goal handoff, 2026-11-29
 
 Same unfinished #24; no completion receipt. Sole receiver `mcp:launch:2d5acac4ca065144e6cb4d7855324192f835f1735965d189fe91422e09e4e460` on the same existing checkout/branch/HEAD. Sole unchanged beatsmaxxer-playback v2 run `dcc92f6cce780a6bf1bc2e21f4463a8f`, key `playback-24-25-26-63-57-20261129-v2-live350k-ff6bca`, verified WAITING issue-24-complete/result null and bound receiver. Prior `34c9632e7eee014de80f296f83a37e97` cancelled only for owner rebind after WAITING/no-result read-back. Never revive cancelled runs.
 
@@ -20,7 +29,7 @@ Same unfinished#24. Supersedes historical bindings below; no completion receipt.
 
 ## Historical binding — review acceptance350k handoff
 
-## Current binding — review acceptance350k handoff, 2026-11-29
+## Historical binding — review acceptance350k handoff, 2026-11-29
 
 Same unfinished#24; no completion receipt. Supersedes all historical bindings below.
 
@@ -30,7 +39,7 @@ Same unfinished#24; no completion receipt. Supersedes all historical bindings be
 - FIRST read [review acceptance checkpoint](musical-review-acceptance-350k-handoff.md). Preserve all108dirtypaths; receiver requires ACTIVEfullnativegoal+soleownership/exactbranch/HEAD/count firstcheckack. Old3fcgoalpaused/resumptionreleased/background0 at360144readback,allresourcesreleased. Owner350k threshold overrideshelper250k.
 
 ## Historical binding — full-local350k handoff
-## Current binding — full-local350k handoff, 2026-11-29
+## Historical binding — full-local350k handoff, 2026-11-29
 
 Same unfinished#24; no completion receipt. Supersedes all historical owner/run bindings below.
 
@@ -41,7 +50,7 @@ Same unfinished#24; no completion receipt. Supersedes all historical owner/run b
 
 ## Historical binding — Timing acceptance350k handoff
 
-## Current binding — Timing acceptance350k handoff, 2026-11-29
+## Historical binding — Timing acceptance350k handoff, 2026-11-29
 
 Same unfinished#24. This binding supersedes all historical owner/run references below; no completion receipt.
 
@@ -51,7 +60,7 @@ Same unfinished#24. This binding supersedes all historical owner/run references 
 - Receiver FIRST reads [Timing acceptance checkpoint](musical-timing-acceptance-350k-handoff.md), preserves all103dirty/untracked paths, verifies sole ownership/branch/HEAD/count and keeps the entire unfinished native goal ACTIVE. Owner threshold350k overrides helper250k.
 
 ## Historical binding — MIDI cadence350k handoff
-## Current binding — MIDI cadence 350k handoff, 2026-11-29
+## Historical binding — MIDI cadence 350k handoff, 2026-11-29
 
 This supersedes historical run/owner bindings below. Same unfinished #24, no completion receipt.
 

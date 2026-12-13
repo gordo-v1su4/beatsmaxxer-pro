@@ -1,5 +1,7 @@
 # Desktop web editing and playback
 
+For the final desktop recordings, checksums, dry comparison and tracker status, see the [Studio playback proof](studio-proof.md).
+
 The web app keeps the original Perform rack, Timing and Arrange views. Mobile and the native wrapper are separate.
 
 ## First play
@@ -10,6 +12,12 @@ A fresh session accepts a song and several videos together. With no MIDI, Perfor
 - **Perform** can monitor the edited picture with **Edit On** or cut between independent decks with **Live Rack**. Stop before switching the playback source. The green transition module is still a live effect.
 - **Arrange** displays the same musical position and edit, with source pads for twelve shots. Its waveform and the Timing waveform share the peak data. Click the ruler or waveform to seek, use the section headers to jump, and zoom around the playhead or pointer.
 - **Output FX** runs after the shot, transition and motion. The left rail takes up to six ordered inserts. Live Stage, Flash Frame and Tour Print each add three editable inserts. Choose Auto for musical defaults or map an insert to an individual band, stem, MIDI part or beat. Only Auto substitutes a fallback when a part is missing. Bypass compares the chain against the dry output.
+
+## Changing key, pitch and tempo during playback
+
+With a song playing, use **Key** for the song key, **Pitch** for a semitone offset and **Tempo** for the playback rate. A key change and a pitch offset can be combined. The timeline stays in song time. Speeding up brings the next authored cut or live grid step closer in wall time. Slowing down spaces the same musical positions farther apart. No new analysis or clip preparation is needed.
+
+For an A/B check, start **12 Shots / Auto Edit** in Timing, cue the chorus and press Play once. Raise Key, raise Pitch, increase Tempo, then restore the pitch and key and try the slower tempo. The picture, waveform and playhead should keep moving. Repeat with **12 Shots / Live Pulse** in Perform to see the dotted grid respond. The [desktop takes](studio-proof.md#desktop-load-play-and-live-changes) show both runs with the same controls.
 
 ## Editing and adding effects
 
@@ -52,7 +60,7 @@ Both use the same song, measured beats, sections, vocal/synth/bass MIDI and twel
 
 **Cuts & Timing** has a timing preset menu for any loaded song and clips. Live Pulse reproduces the demo's dotted grid with 40% ramps. Swing uses 25% Skip and 30% ramps. Straight 2 BT and 4 BT use 25% and 15% ramps. These choices set linear order and enable Music Pulse. They preserve loaded media, the scene edit, saved individual curves and output inserts. For the same effects as the demo, choose Live Stage in Output FX. Select Live Rack to use the automatic live rotation. Edit On restores the edited sequence.
 
-**Cut input** sets the trigger. Beat grid with Follow grid uses a minimum interval of one quarter note. Straight steps fall on whole beats. Swing alternates 1⅓ and ⅔ beats. Dotted steps are 1½ beats apart. Skip holds the current source on an evenly spaced percentage of steps. Manual picks take priority at the next bar. At 0% Skip all eligible steps change clips. Finish FX allows the current action to complete before cutting. MIDI and audio trigger sources keep their own density and strength controls.
+**Cut input** sets the trigger. Beat grid with Follow grid uses a minimum interval of one quarter note. Straight steps fall on whole beats. Swing alternates 1⅓ and ⅔ beats. Dotted steps are 1½ beats apart. Skip holds the current source on an evenly spaced percentage of steps. Manual picks take priority at the next bar. At 0% Skip all eligible steps change clips. Finish FX allows the current action to complete before cutting. MIDI and audio trigger sources keep their own density and strength controls. In Perform, automatic picture changes from those sources are at least one measured song beat apart. For recorded parts, competing notes are ranked by strength, phrase entrance and how many parts agree. The chosen attack keeps its original time. The live FFT input takes a new crossing after that minimum hold. Inserts can still respond during the hold. This limit leaves the swing rhythm, manual actions and authored cuts intact.
 
 **Time Remapping** sets source time independently of cuts. Music Pulse assigns MIDI lanes in rack order and falls back through stem, frequency, mix and beat events. Each deck gets a deterministic selection of eligible hits and keeps advancing off air. A ramp lasts two beats, from ½× through 2× back to ½×. Normal speed resumes between ramps. Clip Curves restores individual hand-set curves. The Dotted Pulse direction in Timing uses the same motion integral and also respects scene boundaries and shot locks.
 
@@ -196,6 +204,8 @@ Five more exports share the same eight-bar Intercut loop. The dry version, Glass
 - Measure speaker-to-display delay with external instrumentation before adding a global offset. The browser scores here measure command submission.
 
 ## Worktree audit at branch creation
+
+**Integration update, 13 December 2026.** Commit `7f72b2b8` brings the scripts, measurements and findings from PRs #71–74 into this branch. The Windows study links back to the original evidence at its immutable commit. The new review adds no source video, screenshots, recordings or raw traces to Git. Section eligibility and active-bank indicators were checked against #26 in the current UI. The older branches and unpublished workspace changes remain available for recovery.
 
 The web worktree branched from `origin/main` at `02d0fd4b`. The other 15 checkouts and stash `b5062a24` (29 files) were left intact. The table describes the audit snapshot, including unpublished work.
 
