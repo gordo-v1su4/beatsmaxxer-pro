@@ -4,13 +4,13 @@ import { chromium } from 'playwright';
 import {mkdir} from 'node:fs/promises';
 import assert from 'node:assert/strict';
 
-export async function openStudio() {
+export async function openStudio(args = []) {
   await mkdir('.artifacts/music-video/qa',{recursive:true});
   const url = process.env.DEV_URL || 'http://localhost:5174/';
   assert(['127.0.0.1','localhost'].includes(new URL(url).hostname));
   const browser = await chromium.launch({
     channel: 'chrome', headless: false,
-    args: ['--start-maximized']
+    args: ['--start-maximized', ...args]
   });
   try {
     const page = await browser.newPage({viewport: null, acceptDownloads: true});
