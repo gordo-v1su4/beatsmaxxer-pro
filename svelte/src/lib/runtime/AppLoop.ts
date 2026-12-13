@@ -564,6 +564,16 @@ function runSequencer(frame: TimelineFrame) {
   }
 }
 
+function performSources(layers: Readonly<Record<string, SamplerFrameSource | null | undefined>>) {
+  const sources:SamplerFrameSource[]=Object.values(layers).filter((s):s is NonNullable<typeof s>=>!!s);
+  const replay=get(arrangementMode)==='play';
+  for(const section of get(arrangement)) {
+    const scene=automaticSectionScene(section,replay,get(autoClips));
+    for(const source of Object.values(scene?.slots??{}))if(source)sources.push(source);
+  }
+  return sources;
+}
+
 function syncControlledVideos(
   assignments: Array<{ slotId: string; moduleId: string }>,
   params: Record<string, Record<string, number>>,
@@ -574,13 +584,7 @@ function syncControlledVideos(
   const layers=get(videoLayers);
   const pulse=settings.performRemapping&&settings.performPulse&&performRampClocks.preparePulse(
     layers,audioEngine.getAnalysisBpm(),settings.performPulseChance??40);
-  const sources:SamplerFrameSource[]=Object.values(layers).filter((s):s is NonNullable<typeof s>=>!!s);
-  const replay=get(arrangementMode)==='play';
-  for(const section of get(arrangement)) {
-    const scene=automaticSectionScene(section,replay,get(autoClips));
-    for(const source of Object.values(scene?.slots??{}))if(source)sources.push(source);
-  }
-  performTimeSamplerFrames.update(webGpuEngine.getDevice(),sources,settings.preloadHeight,settings.budgetGiB*2**30);
+  performTimeSamplerFrames.update(webGpuEngine.getDevice(),performSources(layers),settings.preloadHeight,settings.budgetGiB*2**30);
   if(settings.performRemapping)performRampClocks.begin();else performRampClocks.reset();
 
   // Resolve ownership before copying a frame. A sampler or speed ramp used
@@ -792,7 +796,15 @@ export function startAppLoop() {
     // free-running or effect-controlled synchronization starts its first seek.
     const timing = editing() || get(playbackWorkspace) === 'timing';
     if(timing)webGpuEngine.primeVideoFrames(RACK_SLOT_IDS);
-    timingRuntime.setActive(timing, webGpuEngine.getDevice());
+    const device = webGpuEngine.getDevice();
+    // Hand off matching, finished banks before the previous owner releases
+    // the rest. Normal playback never keeps a second cache around.
+    if (!timing && timingRuntime.hasResidentBanks) {
+      const settings = get(timingSettings);
+      performTimeSamplerFrames.update(device, performSources(get(videoLayers)), settings.preloadHeight,
+        settings.budgetGiB * 2**30, timingRuntime);
+    }
+    timingRuntime.setActive(timing, device, timing && performTimeSamplerFrames.active ? performTimeSamplerFrames : undefined);
     if(!timing)mediaRuntime.setResidentSourceFactor(performTimeSamplerFrames.sourceFactor);
     if(timing && performTimeSamplerFrames.active)performTimeSamplerFrames.dispose();
     if (timing) webGpuEngine.setTimingTextures(timingRuntime.textureFor, get(timingSettings).outputFps);

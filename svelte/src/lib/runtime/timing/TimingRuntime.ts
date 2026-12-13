@@ -16,7 +16,7 @@ import { audioEngine } from '$lib/audio';
 import { buildTimingSchedule, sampleTimingSchedule, programTimeline, type TimingSignal, type TimingSchedule, type TimingTriggerConfig } from './triggers';
 import type { ClipTiming } from './envelope';
 import { defaultClipTiming } from './envelope';
-import { ResidentFrameBank, ResidentMemoryBudget, ResidentCapacityError } from './ResidentFrameBank';
+import { ResidentFrameBank, ResidentMemoryBudget, ResidentCapacityError, type ResidentBankSource } from './ResidentFrameBank';
 import { StreamingFrameSource } from './StreamingFrameSource';
 import { videoPool } from '$lib/media/VideoPool';
 import { advanceClipTiming, timingOutputFrame } from './clock';
@@ -41,7 +41,7 @@ const preparedEffect=(config:ClipTiming)=>config.effect==='off'?config.lastEffec
 
 /** Owns resident banks; AppLoop owns time and WebGpuEngine owns presentation. */
 type TimingAsset={bank:ResidentFrameBank|StreamingFrameSource;factor:number|null;source:VideoLayer|SceneClip;requiredBytes:number;loading:boolean;error:string|null;retainReady:boolean};
-export class TimingRuntime {
+export class TimingRuntime implements ResidentBankSource {
   private assets=new Map<File|string,TimingAsset>();
   private originalAssets=new Map<File|string,TimingAsset>();
   private sceneInterpolationWanted=new Set<File>();
@@ -109,7 +109,13 @@ export class TimingRuntime {
     return this.active&&asset?.bank instanceof ResidentFrameBank&&asset.bank.stats.ready?asset.factor:null;
   };
 
-  setActive(active: boolean, device: GPUDevice | null) {
+  get hasResidentBanks() { return this.assets.size > 0; }
+
+  takeBank(key: File | string, device: GPUDevice, height: number, budget: ResidentMemoryBudget) {
+    return ResidentFrameBank.take(this.assets, key, device, height, budget);
+  }
+
+  setActive(active: boolean, device: GPUDevice | null, previous?: ResidentBankSource) {
     // The workspaces share one capacity limit. Inactive Timing textures must
     // not sit outside Perform's resident budget or start loads via subscriptions.
     if (!active) {
@@ -118,6 +124,11 @@ export class TimingRuntime {
     }
     if (device !== this.device) {
       this.dispose(); this.device = device;
+      // Subscribing to videoLayers immediately reconciles the entire bank.
+      // Use the current limits before it can queue an obsolete first load.
+      const settings = get(timingSettings);
+      this.preloadHeight = settings.preloadHeight;
+      this.budget = new ResidentMemoryBudget(Math.floor(settings.budgetGiB * 2**30));
     }
     if (active !== this.active) {
       // Returning from Perform joins the current song position; never replay a
@@ -130,7 +141,10 @@ export class TimingRuntime {
     }
     mediaRuntime.setResidentSourceFactor(active&&device?this.sourceResidentFactor:null);
     if (!active || !device) return;
-    if (!this.stopSources) this.stopSources = videoLayers.subscribe(() => this.reconcile());
+    if (!this.stopSources) {
+      if (previous) this.reconcile(previous);
+      this.stopSources = videoLayers.subscribe(() => this.reconcile());
+    }
     if (!this.stopPreparation) {
       let previous='';
       this.stopPreparation=slotPreparation.subscribe(states=>{
@@ -150,7 +164,7 @@ export class TimingRuntime {
     this.reconcile();
   }
 
-  private reconcile() {
+  private reconcile(previous?: ResidentBankSource) {
     if (!this.device) return;
     if(this.active)for(const [slot,p] of Object.entries(get(slotPreparation))){
       const config=effectiveClipTiming(get(timingSettings),slot);
@@ -187,23 +201,31 @@ export class TimingRuntime {
         continue;
       }
       if(current)continue;
-      const asset=this.assetFor(source,original,original||effect==='ramp');
+      const asset=this.assetFor(source,original,original||effect==='ramp',previous);
       const entry = { source, bank: asset.bank, clock: null, factor: asset.factor };
       this.banks.set(slot,entry);
       const stats=asset.bank.stats;
       timingStatus.update(s=>({...s,[slot]:asset.factor!==null?{state:'ready',frames:stats.frames,total:stats.frames,bytes:stats.bytes,fps:stats.fps,interpolationFactor:asset.factor}:{state:'queued',frames:0,total:0,bytes:0}}));
     }
-    this.prewarmScenes();
+    this.prewarmScenes(previous);
   }
 
   /** Cache by the actual file identity: section swaps reuse decoded GPU frames. */
-  private assetFor(source:VideoLayer|SceneClip,original=false,retainReady=true){
+  private assetFor(source:VideoLayer|SceneClip,original=false,retainReady=true,previous?:ResidentBankSource){
     const key=source.file??source.url;
     const cache=original?this.originalAssets:this.assets;
     const existing=cache.get(key);if(existing){existing.retainReady ||= retainReady;return existing;}
-    const asset={source,bank:original?new StreamingFrameSource():new ResidentFrameBank(this.device!,this.budget),factor:null as number|null,requiredBytes:0,loading:true,error:null as string|null,retainReady};
+    const retained=original?undefined:previous?.takeBank(key,this.device!,this.preloadHeight,this.budget);
+    const bank=original?new StreamingFrameSource():retained?.bank??new ResidentFrameBank(this.device!,this.budget);
+    const asset:TimingAsset={source,bank,factor:retained?.factor??null,requiredBytes:0,loading:retained?.factor==null,error:null,retainReady};
     cache.set(key,asset);
     this.publishCapacity();
+    // A bank returning from Timing already has verified interpolation metadata.
+    if(!asset.loading){
+      timingSceneStatus.update(s=>({...s,[source.name]:{state:'ready'}}));
+      this.lastOutput=-1;
+      return asset;
+    }
     const generation=this.generation,height=this.preloadHeight;
     timingSceneStatus.update(s=>({...s,[source.name]:{state:'loading'}}));
     const load=async()=>{
@@ -215,7 +237,7 @@ export class TimingRuntime {
           this.publishCapacity();
         };
         if(asset.bank instanceof StreamingFrameSource)await asset.bank.load(key);
-        else await asset.bank.load(key,progress,height);
+        else if(!retained)await asset.bank.load(key,progress,height);
         if(generation!==this.generation||cache.get(key)!==asset)return;
         const stats=asset.bank.stats;
         asset.factor=await identifyInterpolation(key,stats.fps);
@@ -239,7 +261,7 @@ export class TimingRuntime {
     if(original)void load();else this.queue=this.queue.catch(()=>{}).then(load);
     return asset;
   }
-  private prewarmScenes(){
+  private prewarmScenes(previous?:ResidentBankSource){
     if(!this.active||!this.device)return;
     const wanted=new Set<File|string>(),originalWanted=new Set<File|string>();
     for(const asset of this.assets.values())asset.retainReady=false;
@@ -265,7 +287,12 @@ export class TimingRuntime {
           const file=source.file;gpuOriginals.add(file);
           let entry=this.sceneVariants.get(file);
           const recovered=preparedSlowMotionFile(file);
-          if(entry?.error&&recovered){entry.source={...source,file:recovered};entry.error=null;entry.loading=false;}
+          // Reuse prepared scenes during the switch itself. Waiting for the
+          // promise here would let the previous owner release its bank first.
+          if (recovered && (!entry || entry.error)) {
+            entry = { source: { ...source, file: recovered }, error: null, loading: false };
+            this.sceneVariants.set(file, entry);
+          }
           if(!entry){
             entry={source:null,loading:true,error:null};this.sceneVariants.set(file,entry);
             const current=entry,generation=this.generation;
@@ -296,7 +323,7 @@ export class TimingRuntime {
         if(realtime&&source.file)variant={...source,file:originalSlowMotionFile(source.file)};
         const original=!['ramp','timesampler'].includes(effect)||realtime;
         (original?originalWanted:wanted).add(variant.file??variant.url);
-        this.assetFor(variant,original,original||preparedEffect(effectiveClipTiming(settings,slot))==='ramp');
+        this.assetFor(variant,original,original||preparedEffect(effectiveClipTiming(settings,slot))==='ramp',previous);
       }
     }
     this.sceneInterpolationWanted=enabledOriginals;

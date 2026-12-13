@@ -3,6 +3,9 @@ import { sample, travel, type Edit, type Cue } from './score';
 
 import { playbackWorkspace } from '$lib/stores/rackUi';
 export const autoEditOpen=writable(false);
+// PGM follows the edit while it owns the monitor. Keep its live return point
+// with this session so loading another song or workflow cannot inherit it.
+export const liveRackReturn = writable<{ slot: string; source: File | string } | null>(null);
 export const score=writable<Edit|null>(null);
 export const draft=writable<Edit|null>(null);
 export const override=writable<Cue|null>(null);
@@ -39,6 +42,7 @@ export function auditionSlot(slot:number,at:number,cue?:Cue) {
   override.set({...source,slot,at,offset,ramps:undefined,transition:'Cut',motion:'Normal',look:'Clean'});
 }
 export function resetEdit(edit:Edit|null=null){
+  liveRackReturn.set(null);
   history.length=0;canUndo.set(false);override.set(null);draft.set(null);fxBypass.set(false);
   focusedCue.set(0);selectedSlot.set(edit?.cues[0]?.slot??0);score.set(edit);
   autoEditOpen.set(!!edit);

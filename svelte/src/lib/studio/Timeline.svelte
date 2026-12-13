@@ -212,7 +212,7 @@
   .scale span{display:flex;align-items:center;justify-content:center;writing-mode:vertical-rl;transform:rotate(180deg);font-size:9px;letter-spacing:.06em;white-space:nowrap}
   .region{position:relative;overflow:hidden;min-width:0;grid-template-columns:minmax(0,1fr)}
   .lane{position:relative;background:#0b1013;overflow:hidden;border-radius:2px}
-  .lane button{position:absolute;inset-block:0;border-right:2px solid #0c1012;border-radius:var(--control-radius);background:color-mix(in srgb,var(--c) 21%,#131a20);color:color-mix(in srgb,var(--c),white 40%);text-align:left;font-size:10px;padding:0;overflow:hidden;touch-action:none;cursor:grab}
+  .lane button{position:absolute;inset-block:0;border-right:1px solid rgb(0 0 0 / 50%);border-radius:var(--control-radius);background:color-mix(in srgb,var(--c) 21%,#131a20);color:color-mix(in srgb,var(--c),white 40%);text-align:left;font-size:10px;padding:0;overflow:hidden;touch-action:none;cursor:grab}
   .lane .fixed{cursor:pointer}
   .lane span{display:block;position:relative;overflow:hidden;text-overflow:ellipsis;padding:0 4px;pointer-events:none}
   .lane img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.57;pointer-events:none}

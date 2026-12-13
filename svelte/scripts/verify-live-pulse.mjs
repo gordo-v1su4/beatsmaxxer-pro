@@ -1,6 +1,6 @@
 // Exercise the real Live Pulse workflow, grid holds, manual overrides,
 // save/load and the editable scene score in one foreground Chrome session.
-import {openStudio,foreground,liveReady} from './visible-redline.mjs';
+import {openStudio,foreground,liveReady,prepared} from './visible-redline.mjs';
 import assert from 'node:assert/strict';
 
 const {browser,page,load}=await openStudio();
@@ -18,6 +18,19 @@ page.on('console',m=>{
 const grid=()=>page.getByRole('button',{name:/CUTS & TIMING/}).first().click();
 const skip=label('Skip grid cuts');
 const state=()=>page.evaluate(()=>window.currentWorkflow());
+async function saveWorkflow(name) {
+  await click('WORKFLOW');
+  const [download]=await Promise.all([page.waitForEvent('download'),click('SAVE WORKFLOW…')]);
+  const file=dir+name+'.workflow.json';
+  await download.saveAs(file);
+  return file;
+}
+async function loadWorkflow(file) {
+  await click('WORKFLOW');
+  const [picker]=await Promise.all([page.waitForEvent('filechooser'),click('LOAD WORKFLOW…')]);
+  await picker.setFiles(file);
+  await page.waitForFunction(()=>document.body.innerText.toLowerCase().includes('workflow loaded'),null,{timeout:60000});
+}
 const start=async()=>{
   await foreground(page);
   await page.evaluate(()=>{window.changes=[];window.beat=-1;});
@@ -79,10 +92,7 @@ try{
   assert(b.every((r,i)=>r.beat>=3*i-1e-6&&r.beat<3*i+.1));
   const half=await state();
   assert.equal(half.perform.slot,b.at(-1).slot);
-  await click('WORKFLOW');
-  const [download]=await Promise.all([page.waitForEvent('download'),click('SAVE WORKFLOW…')]);
-  const file=dir+'live-pulse-half.workflow.json';
-  await download.saveAs(file);
+  const file=await saveWorkflow('live-pulse-half');
   await grid();await skip.press('End');assert.equal(await skip.inputValue(),'100');
   await click('Close Cuts and Timing');
   await start();await at(1);
@@ -92,10 +102,7 @@ try{
   assert.equal(hand.length,2);
   assert.equal(hand[1].slot,'bottom-5');
   assert(hand[1].beat>=4-1e-6&&hand[1].beat<4.1);
-  await click('WORKFLOW');
-  const [picker]=await Promise.all([page.waitForEvent('filechooser'),click('LOAD WORKFLOW…')]);
-  await picker.setFiles(file);
-  await page.waitForFunction(()=>document.body.innerText.toLowerCase().includes('workflow loaded'),null,{timeout:60000});
+  await loadWorkflow(file);
   await liveReady(page);
   const saved=await state();
   assert.equal(saved.live.timing.performSkipPercent,50);
@@ -109,10 +116,13 @@ try{
   await click('TIMING');
   await page.locator('.auto-edit').waitFor({state:'visible'});
   assert.equal((await state()).autoEdit,true);
+  assert.equal((await state()).perform.slot,half.perform.slot);
   assert.deepEqual((await state()).edit,initial.edit);
+  const editFile=await saveWorkflow('live-under-edit');
   await click('PERFORM');
   await click('EDIT ON');
   await liveReady(page);
+  assert.equal((await state()).perform.slot,half.perform.slot);
   await start();
   await at(2);
   await click('TIME REMAPPING · ON');
@@ -122,8 +132,21 @@ try{
   const replay=await stop();
   assert.equal(replay.length,3);
   assert.equal(replay[0].slot,half.perform.slot);
+  // Reload a workflow saved while the edit owned the monitor. The dormant
+  // rack selection should survive and must not overwrite the current cue.
+  assert.notEqual(replay.at(-1).slot,half.perform.slot);
+  await loadWorkflow(editFile);
+  await prepared(page);
+  const reopened=await state();
+  assert.equal(reopened.workspace,'timing');
+  assert.equal(reopened.autoEdit,true);
+  assert.equal(reopened.perform.slot,half.perform.slot);
+  assert.deepEqual(reopened.edit,initial.edit);
+  await click('EDIT ON');
+  await liveReady(page);
+  assert.equal((await state()).perform.slot,half.perform.slot);
   assert.deepEqual(errors,[]);
-  console.log('PASS · default Dotted Pulse, 50% holds, manual bar cut at 100% holds, restored workflow, Timing round trip and replay');
+  console.log('PASS · default Dotted Pulse, 50% holds, manual bar cut at 100% holds, workflows saved in Live Rack and Edit On, Timing round trip and replay');
 }catch(error){
   console.error(error.stack?.slice(0,600),errors.slice(0,2));
   await shot('live-pulse-failed').catch(()=>{});

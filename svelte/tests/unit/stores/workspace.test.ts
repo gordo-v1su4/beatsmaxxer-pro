@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { playbackWorkspace, viewMode } from '$lib/stores/rackUi';
 import { openWorkspace, programSource, toggleProgramSource } from '$lib/stores/workspace';
 import { autoEditOpen, canUndo, commitEdit, draft, editing, resetEdit, score, undoEdit } from '$lib/studio/session';
+import { commitPgmCut, pgmSource } from '$lib/stores/pgm';
+import { bypassed, currentRackModuleForSlot, videoLayers } from '$lib/stores/rack';
 import type { Edit } from '$lib/studio/score';
 
 const edit: Edit = {
@@ -53,6 +55,58 @@ describe('workspace and program source', () => {
     expect(get(canUndo)).toBe(true);
     undoEdit();
     expect(get(score)).toBe(edit);
+  });
+
+  describe('returning from the song edit', () => {
+    const live = currentRackModuleForSlot('bottom-2')!;
+    const opening = currentRackModuleForSlot('bottom-3')!;
+    const layers = get(videoLayers);
+    const bypass = get(bypassed);
+    const initial = get(pgmSource);
+    const clip = () => ({ name: 'live.mp4', url: 'blob:live', file: new File(['v'], 'live.mp4') });
+
+    function leaveRack() {
+      resetEdit(edit);
+      videoLayers.set({ ...layers, 'bottom-2': clip() });
+      commitPgmCut(live);
+      toggleProgramSource(false);
+      commitPgmCut(opening);
+    }
+    afterEach(() => {
+      videoLayers.set(layers);
+      bypassed.set(bypass);
+      commitPgmCut(initial);
+    });
+
+    it('returns to the last live clip even after the edit has taken over the monitor', () => {
+      leaveRack();
+      openWorkspace('timing', false);
+      openWorkspace('perform', false);
+      commitEdit({ ...edit, title: 'Adjusted' });
+      expect(get(pgmSource)).toBe(opening);
+      toggleProgramSource(false);
+      expect(get(pgmSource)).toBe(live);
+    });
+
+    it('remembers the live clip on a direct visit to Timing', () => {
+      resetEdit(edit);
+      videoLayers.set({ ...layers, 'bottom-2': clip() });
+      commitPgmCut(live);
+      openWorkspace('timing', false);
+      commitPgmCut(opening);
+      toggleProgramSource(false);
+      expect(get(pgmSource)).toBe(live);
+    });
+
+    it.each(['replaced', 'removed', 'bypassed', 'reset'])('ignores a %s live selection', reason => {
+      leaveRack();
+      if (reason === 'replaced') videoLayers.set({ ...layers, 'bottom-2': clip() });
+      if (reason === 'removed') videoLayers.set(layers);
+      if (reason === 'bypassed') bypassed.set({ ...bypass, [live]: true });
+      if (reason === 'reset') resetEdit(edit);
+      toggleProgramSource(false);
+      expect(get(pgmSource)).toBe(opening);
+    });
   });
 
   it('keeps manual clip timing available with or without an edit', () => {

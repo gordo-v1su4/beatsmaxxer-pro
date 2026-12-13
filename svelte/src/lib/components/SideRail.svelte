@@ -182,7 +182,7 @@
     width: 18px;
     flex-shrink: 0;
     border: 0;
-    border-left: 1px solid #0d0e0f;
+    border-left: 1px solid rgb(0 0 0 / 36%);
     background: transparent;
     color: #3f4653;
   }

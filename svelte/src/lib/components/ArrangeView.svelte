@@ -1939,7 +1939,7 @@
   }
 
   .arr-ruler {
-    border-bottom: 1px solid #16181b; overflow:hidden; background:#0c0e10; cursor:ew-resize;
+    border-bottom: 1px solid var(--control-hairline); overflow:hidden; background:#0c0e10; cursor:ew-resize;
   }
   .arr-bar-tick {
     position: absolute;

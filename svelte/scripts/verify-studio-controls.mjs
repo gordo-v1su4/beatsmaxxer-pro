@@ -11,25 +11,32 @@ const click = name => button(name).click();
 const errors = [];
 page.on('pageerror',error=>errors.push(error.message));
 
-async function assertMatteControls(view) {
-  await click(view);
+async function assertMatteControls(view, navigate=true) {
+  if (navigate) await click(view);
   await page.waitForTimeout(300);
   await foreground(page);
   const audit = await page.locator('.app-shell').evaluate(shell => {
     const font = getComputedStyle(shell).fontFamily;
-    const keys = [...shell.querySelectorAll('button,select,[role="tab"]')].filter(k=>k.offsetWidth && k.offsetHeight);
+    const keys = [...shell.querySelectorAll('button,select,[role="tab"],[role="button"],input:not([type=range])')].filter(k=>k.offsetWidth && k.offsetHeight);
+    const opacity = value => {
+      if (value.startsWith('rgba(')) return parseFloat(value.split(',').at(-1));
+      return value.includes('/') ? parseFloat(value.split('/').at(-1)) : 1;
+    };
     const issues = [];
     for (const k of keys) {
       const s = getComputedStyle(k);
       const key = k.getAttribute('aria-label') || k.title || k.innerText.slice(0,36);
       if (font !== s.fontFamily) issues.push([key,'font',s.fontFamily]);
-      if (k.matches(':disabled')) continue;
-      if (k.matches('[aria-pressed=true],[aria-selected=true],[data-active=true],.active,.is-active')) {
-        for (const side of ['Top','Bottom','Left','Right']) {
-          const color = s['border'+side+'Color'];
-          if (parseFloat(s['border'+side+'Width'])>0 && color.startsWith('rgb(')) issues.push([key,side,color]);
+      for (const side of ['Top','Bottom','Left','Right']) {
+        const color = s['border'+side+'Color'];
+        // Chrome reports the width before desktop fit. The rendered edge
+        // should cover at most one pixel at the test's 1x device scale.
+        const width = parseFloat(s['border'+side+'Width']) * k.currentCSSZoom;
+        if (width > 0 && opacity(color) > 0 && (width > 1.01 || opacity(color) > .5)) {
+          issues.push([key,side,width,color]);
         }
       }
+      if (s.outlineStyle !== 'none' && opacity(s.outlineColor) > .5) issues.push([key,'outline',s.outlineColor]);
     }
     return { count:keys.length, issues };
   });
@@ -93,6 +100,47 @@ async function checkRamps() {
   assert.equal(await cosine.getAttribute('aria-pressed'),'true');
 }
 
+async function checkResidentSwitch() {
+  await click('TIMING');
+  const probe = await page.evaluateHandle(async () => {
+    const lib = path => import(performance.getEntriesByType('resource').find(r => new URL(r.name).pathname===path)?.name ?? path);
+    const {timingRuntime:timing} = await lib('/src/lib/runtime/timing/TimingRuntime.ts');
+    const {performTimeSamplerFrames:rack} = await lib('/src/lib/runtime/PerformTimeSamplerFrames.ts');
+    const banks = new Map([...timing.assets].map(([key,{bank}])=>[key,bank]));
+    return () => {
+      const active = timing.active ? timing.assets : rack.entries;
+      const current = [...active].filter(([key,e])=>e.bank===banks.get(key) && e.bank.stats.ready);
+      return {
+        editing: timing.active,
+        count: active.size,
+        reused: current.length,
+        decoded: current.reduce((total,[,e])=>total+e.bank.stats.decodedFrames,0),
+        uploaded: current.reduce((total,[,e])=>total+e.bank.stats.uploadedFrames,0),
+        timing: timing.diagnostics.usedBytes,
+        perform: rack.diagnostics.usedBytes
+      };
+    };
+  });
+  try {
+    const original = await probe.evaluate(read=>read());
+    assert.equal(original.reused,12);
+    assert(original.timing > 0 && original.perform === 0);
+    for (const [name,editing] of [['EDIT ON',false],['LIVE RACK',true]]) {
+      const start = Date.now();
+      await click(name);
+      await page.waitForFunction(({read,editing})=>read().editing === editing,{read:probe,editing});
+      const current = await probe.evaluate(read=>read());
+      assert.deepEqual(current,{
+        ...original, editing, timing:editing ? original.timing : 0, perform:editing ? 0 : original.timing
+      },'A source switch must keep every matching GPU bank with a single owner');
+      assert(await button('PLAY').isEnabled());
+      console.log(name,'switched in',Date.now()-start,'ms · resident clips retained',current.reused);
+    }
+  } finally {
+    await probe.dispose();
+  }
+}
+
 async function checkPausedMonitor() {
   // A fresh monitor used to stay black after Perform until the next song tick.
   // Read the composited pixels inside the picture, away from the PGM tag.
@@ -136,6 +184,7 @@ async function checkSentinel() {
   assert.equal(await first.inputValue(),swap);
   await panel.getByRole('button',{name:/Auto-map/i}).click();
   assert.equal(await first.inputValue(),original);
+  await assertMatteControls('SENTINEL',false);
   await page.screenshot({path:dir+'/sentinel-routes.jpg',type:'jpeg',quality:94});
   await click('Close Sentinel');
 }
@@ -147,16 +196,24 @@ try {
   await label('Timing trigger source').selectOption('pgm');
   await checkOrder('TIMING','hold');
   await checkOrder('PERFORM','linear');
+  const modulation = page.locator('[data-module-modulation]').first();
+  const summary = modulation.locator('summary');
+  if (!await modulation.evaluate(e=>e.open)) await summary.click();
+  await modulation.locator('input[type=number]').first().hover();
+  await assertMatteControls('MODULATE',false);
+  await summary.click();
   await assertMatteControls('ARRANGE');
   await click('TIMING');
   await checkRamps();
   await page.setViewportSize({width:1140,height:575});
   await load();
+  await assertMatteControls('AUTO EDIT',false);
   await checkSentinel();
   await checkPausedMonitor();
+  await checkResidentSwitch();
   await foreground(page);
   assert.deepEqual(errors,[]);
-  console.log('PASS · centered RAND, clip order, matte controls, ramp choice and undo, Sentinel persistence');
+  console.log('PASS · centered RAND, clip order, matte controls, ramp choice and undo, Sentinel persistence, single owner for all 12 banks');
 } catch (error) {
   await page.screenshot({path:dir+'/control-error.jpg',type:'jpeg',quality:94});
   throw error;

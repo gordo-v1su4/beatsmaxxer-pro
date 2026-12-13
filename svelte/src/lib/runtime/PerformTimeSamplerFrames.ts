@@ -1,17 +1,17 @@
 import { writable } from 'svelte/store';
-import { ResidentFrameBank, ResidentMemoryBudget } from './timing/ResidentFrameBank';
+import { ResidentFrameBank, ResidentMemoryBudget, type ResidentBankSource } from './timing/ResidentFrameBank';
 import type { OwnedVideoFrame } from '$lib/rendering/webgpu/OwnedVideoFrame';
 export const performPreparationBlocked = writable(false);
 
 export interface SamplerFrameSource { name: string; url: string; file?: File }
-type Entry = { id:number; source:SamplerFrameSource; bank:ResidentFrameBank; loading:boolean; error:string|null; frames:number; total:number };
+type Entry = { id:number; source:SamplerFrameSource; bank:ResidentFrameBank; factor:number|null; loading:boolean; error:string|null; frames:number; total:number };
 interface FramePreparationStatus {
   pending:number;usedBytes:number;frames:number;total:number;error:string|null;
   assets:Array<{id:number;name:string;loading:boolean;frames:number;total:number;error:string|null}>;
 }
 
 /** Shared resident assets with independent selections for every Perform slot. */
-export class PerformTimeSamplerFrames {
+export class PerformTimeSamplerFrames implements ResidentBankSource {
   readonly status = writable<FramePreparationStatus>({pending:0,usedBytes:0,frames:0,total:0,error:null,assets:[]});
   private device:GPUDevice|null=null;
   private budget:ResidentMemoryBudget|null=null;
@@ -35,7 +35,11 @@ export class PerformTimeSamplerFrames {
   sourceDuration(source:SamplerFrameSource){return this.entries.get(source.file??source.url)?.bank.duration??0;}
   sourceIdentity(source:SamplerFrameSource){const entry=this.entries.get(source.file??source.url);return entry?`resident:${entry.id}`:source.url;}
 
-  update(device:GPUDevice|null,sources:readonly SamplerFrameSource[],height:number,limit:number) {
+  takeBank(key: File | string, device: GPUDevice, height: number, budget: ResidentMemoryBudget) {
+    return ResidentFrameBank.take(this.entries, key, device, height, budget);
+  }
+
+  update(device:GPUDevice|null,sources:readonly SamplerFrameSource[],height:number,limit:number,previous?:ResidentBankSource) {
     limit=Math.max(1,Math.floor(limit));
     if(device!==this.device||height!==this.height||limit!==this.limit) {
       this.dispose(); this.device=device; this.height=height; this.limit=limit;
@@ -51,7 +55,13 @@ export class PerformTimeSamplerFrames {
     for(const source of sources) {
       const key=source.file??source.url;
       if(!key||this.entries.has(key))continue;
-      const entry:Entry={id:++this.nextId,source,bank:new ResidentFrameBank(device,this.budget),loading:true,error:null,frames:0,total:0};
+      const retained=previous?.takeBank(key,device,height,this.budget);
+      if(retained) {
+        const {frames}=retained.bank.stats;
+        this.entries.set(key,{id:++this.nextId,source,...retained,loading:false,error:null,frames,total:frames});
+        continue;
+      }
+      const entry:Entry={id:++this.nextId,source,bank:new ResidentFrameBank(device,this.budget),factor:null,loading:true,error:null,frames:0,total:0};
       this.entries.set(key,entry);
       void entry.bank.load(key,p=>{
         if(this.entries.get(key)===entry){entry.frames=p.frames;entry.total=p.total;this.publish();}

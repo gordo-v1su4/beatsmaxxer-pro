@@ -11,6 +11,7 @@ import { autoRandom, linearOrder, intervalBeats, feel, setClipOrder, pgmSource, 
 import { rackTop, rackBottom, videoLayers, moduleParams, bypassed, currentRackSlotForModule, currentRackModuleForSlot, rackSlotIndex } from '$lib/stores/rack';
 import { moduleTriggerSource } from '$lib/stores/midiTrigger';
 import { timingSettings } from '$lib/stores/timing';
+import { rememberLiveSlot, savedLiveSlot } from '$lib/stores/workspace';
 import { playbackWorkspace, viewMode } from '$lib/stores/rackUi';
 import { transportDisplay } from '$lib/stores/transportDisplay';
 import { loadedDemo, loadCompleteDemo, fetchDemoCatalog, workflowLoadStatus } from './demoWorkflow';
@@ -32,7 +33,7 @@ export function serializeWorkflow() {
   if (!song.trackName || song.duration <= 0) throw new Error('Load a song before saving a workflow.');
   const doc = JSON.parse(serializeArrangement(song.trackName, song.duration));
   const scene = captureScene(get(videoLayers));
-  const slot=get(playbackWorkspace)==='perform'?currentRackSlotForModule(get(pgmSource)):null;
+  const slot = get(playbackWorkspace) === 'perform' ? currentRackSlotForModule(get(pgmSource)) : savedLiveSlot();
   let clipOrder = 'hold';
   if (get(autoRandom)) clipOrder = 'random';
   else if (get(linearOrder)) clipOrder = 'linear';
@@ -110,10 +111,13 @@ export async function loadWorkflowFile(raw: string) {
   if(resolved.settings.autoEdit===false)autoEditOpen.set(false);
   outputRack.set(parseOutput(resolved.settings.output));
   const slot=resolved.settings.perform?.slot;
-  if(resolved.settings.workspace==='perform'&&slot){
-    const module=currentRackModuleForSlot(slot);
-    const clip=snapshot.scene.slots[slot];
-    if(module&&clip&&get(videoLayers)[slot]?.name===clip.name&&!get(bypassed)[module])commitPgmCut(module);
+  if (slot) {
+    const module = currentRackModuleForSlot(slot);
+    const clip = snapshot.scene.slots[slot];
+    if (module && clip && get(videoLayers)[slot]?.name === clip.name && !get(bypassed)[module]) {
+      if (resolved.settings.workspace === 'perform') commitPgmCut(module);
+      else if (resolved.settings.edit) rememberLiveSlot(slot);
+    }
   }
   const missing=[...new Set([...resolved.missing,...recalled.failed])];
   if (missing.length) arrangementSaveStatus.set(`Workflow loaded · relink missing clips: ${missing.join(', ')}`);

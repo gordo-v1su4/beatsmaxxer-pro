@@ -87,29 +87,29 @@
 {/if}
 
 <style>
-  .modulation{min-width:0;font:500 9px var(--font-ui);border-top:1px solid var(--edge-soft);background:var(--surface-sunken);color:var(--ink-dim)}
+  .modulation{min-width:0;font:500 9px var(--font-ui);border-top:1px solid var(--control-hairline);background:var(--surface-sunken);color:var(--ink-dim)}
   summary{box-sizing:border-box;min-height:20px;cursor:pointer;letter-spacing:.06em;color:var(--mod-accent);padding:4px 7px}
   summary span{float:right;font-size:8px;color:var(--mod-accent)}
   fieldset{border:0;padding:2px 0;display:grid;gap:6px;min-width:0;margin:0}
   .attributes{display:grid;grid-template-columns:repeat(auto-fit,minmax(55px,1fr));gap:3px}
-  .attribute{height:20px;min-width:0;border:0;border-radius:2px;background:var(--surface-raised);color:var(--ink-dim);font:500 9px var(--font-ui);letter-spacing:.04em;cursor:pointer}
+  .attribute{height:20px;min-width:0;border:0;border-radius:var(--control-radius);background:var(--surface-raised);color:var(--ink-dim);font:500 9px var(--font-ui);letter-spacing:.04em;cursor:pointer}
   .attribute.chosen{background:color-mix(in srgb,var(--mod-accent) 22%,var(--surface-panel));color:var(--mod-accent)}
-  .attribute:hover{background:color-mix(in srgb,var(--mod-accent) 14%,var(--surface-panel))}
-  .attribute:focus-visible{outline:1px solid var(--mod-accent);outline-offset:2px}
+  .attribute:hover:not(.chosen){background:color-mix(in srgb,var(--mod-accent) 14%,var(--surface-panel))}
+  .attribute:focus-visible{outline:1px solid var(--control-focus);outline-offset:2px}
   .midi-part{display:grid;grid-template-columns:78px minmax(0,1fr);gap:6px;align-items:center;min-width:0}
   .midi-part span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mod-accent);font:8px var(--font-mono)}
   label{display:grid;grid-template-columns:54px minmax(0,1fr);align-items:center;gap:5px;font-size:9px;letter-spacing:.06em;color:var(--ink-dim)}
-  select,input{box-sizing:border-box;height:20px;width:100%;min-width:0;border:1px solid var(--edge-soft);border-radius:2px;background:var(--surface-raised);box-shadow:var(--control-shadow);color:var(--ink-dim);font:500 9px var(--font-ui);letter-spacing:.04em;padding:1px 5px}
+  select,input{box-sizing:border-box;height:20px;width:100%;min-width:0;border:1px solid var(--control-hairline);border-radius:var(--control-radius);background:var(--surface-raised);box-shadow:var(--control-shadow);color:var(--ink-dim);font:500 9px var(--font-ui);letter-spacing:.04em;padding:1px 5px}
   .source{color:var(--mod-accent)}
   .source select{color:var(--mod-accent);border-color:transparent;box-shadow:none;background:color-mix(in srgb,var(--mod-accent) 18%,var(--surface-panel))}
   .source option{color:var(--mod-accent);background:var(--surface-panel)}
   input{background:var(--surface-sunken);box-shadow:inset 0 1px 3px #0008;font-family:var(--font-mono);font-variant-numeric:tabular-nums;color:var(--mod-accent)}
-  select:hover,input:hover{border-color:var(--mod-accent)}
-  select:focus-visible,input:focus-visible,summary:focus-visible{outline:1px solid var(--mod-accent);outline-offset:2px}
+  select:hover,input:hover{border-color:color-mix(in srgb,var(--mod-accent) 40%,transparent)}
+  select:focus-visible,input:focus-visible,summary:focus-visible{outline:1px solid var(--control-focus);outline-offset:2px}
   fieldset:disabled{opacity:.45}
   .range{display:grid;grid-template-columns:1fr 1fr;gap:8px}.range label{grid-template-columns:28px minmax(0,1fr);font-size:7px}.range input{font-size:8px}
   .value{display:flex;align-items:center;gap:6px}meter{width:100%;height:6px;accent-color:var(--mod-accent)}
-  meter::-webkit-meter-bar{background:var(--surface-sunken);border:1px solid var(--edge-soft);border-radius:1px}
+  meter::-webkit-meter-bar{background:var(--surface-sunken);border:0;border-radius:var(--control-radius)}
   meter::-webkit-meter-optimum-value{background:var(--mod-accent)}
   meter::-moz-meter-bar{background:var(--mod-accent)}
   output{min-width:22px;text-align:right;color:var(--mod-accent);font:9px var(--font-mono)}

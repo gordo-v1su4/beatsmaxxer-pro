@@ -13,7 +13,7 @@ A fresh session accepts a song and several videos together. With no MIDI, Perfor
 
 ## Editing and adding effects
 
-**Timing** controls which shot is on air, the cut point, motion and the transition. **Perform** opens the rack. With **Edit On + FX**, the same song edit still drives the picture. Output FX is shared across both views. **Live Rack** switches to manual and automatic live cuts while stopped. Switching back recalls the edit. In the edit, a PGM pad auditions a source. Select the same pad again or choose **Return to Edit** to follow the current song position. Arrange keeps the program source and song clock.
+**Timing** controls which shot is on air, the cut point, motion and the transition. **Perform** opens the rack. With **Edit On + FX**, the same song edit still drives the picture. Output FX is shared across both views. **Live Rack** switches to manual and automatic live cuts while stopped. Switching back recalls the edit. When you return to Live Rack, the last live slot comes back if the same clip is still there and enabled. Saving the workflow while the edit is visible also keeps that live selection. In the edit, a PGM pad auditions a source. Select the same pad again or choose **Return to Edit** to follow the current song position. Arrange keeps the program source and song clock.
 
 The selected button takes the effect’s matte color. The light keyboard focus ring follows Tab. In the manual Timing view, **RAND** and the **Order** menu update the same schedule. Turning RAND off holds the current source. An explicitly chosen Timing order can be undone and redone. The ramp bank shows all 16 shapes and marks the one that matches the current curve. Moving a point clears the mark. Undo restores the curve and its matching mark.
 
@@ -70,7 +70,7 @@ The individual drivers are useful for diagnosis.
 2. In Beatsmaxxer’s `svelte` folder, set `DEV_URL` to the Vite URL, `FRAME_LAB_ROOT` to the local Frame Lab checkout and `FRAME_LAB_COMPARE=1`. Run `bun scripts/verify-perform-grooves.mjs`. For the long run set `TEST_GROOVE=DOT` and `RACK_SECONDS=120`. The driver uses the visible Workflow menu. With `MANUAL_SETUP=1` it builds the setup using the regular Perform controls. Clear these overrides for other checks.
 3. Run `bun scripts/verify-live-pulse.mjs` for Skip, bar-quantized manual picks, save/load and the round trip through Timing. Run `bun scripts/verify-frame-lab.mjs` for the edited seam. Run `bun scripts/verify-auto-edit.mjs` for editing, undo, the library and the Arrange monitor. Set `CHECK_EXPORTS=1` to include actual browser exports.
 4. For local analysis without a hosted service use `bun scripts/verify-local-grid.mjs` and `bun scripts/verify-standalone-song.mjs` with a local-only Vite instance. The latter uses the song and clip pickers. It verifies music-driven shader uniforms, playback and an automatically built edit without loading a prepared analysis bundle.
-5. Run `bun scripts/verify-studio-controls.mjs` in the same Vite environment as the Redline demo to check RAND, selected controls, ramp presets, edit undo and Sentinel routes in visible Chrome.
+5. Run `bun scripts/verify-studio-controls.mjs` in the same Vite environment as the Redline demo to check RAND, control sizes and opacity, ramp presets, edit undo, Sentinel routes, the paused Arrange monitor and video frame reuse in visible Chrome.
 
 The paired driver accepts `OUTPUT_CHAIN=glass`, `alloy` or `wire` as well as the original recipes. Setting `CHECK_AREAS=1` prepares both map types using the visible editor controls before the performance test. It downloads the optional models into a fresh browser context. The driver checks the actual program uniforms against source timestamps and the song's spectral data. With a local production preview as `DEV_URL`, `bun scripts/verify-clip-maps.mjs` checks the cold and cached paths. Set `CHECK_STUDIES=1` with `bun scripts/verify-auto-edit.mjs` for three 720p loop exports that share one edit.
 
@@ -124,9 +124,21 @@ There were no missed ticks, wrong sources, late cuts, lost triggers or new video
 
 In a clean Chrome context on the production preview, person isolation and depth took 4.22 and 3.41 seconds on the test clip. Reloading the project restored them in 0.12 and 0.02 seconds respectively. No video upload or repeated inference download was observed.
 
-At desktop widths of 1,140, 1,440 and 1,920 pixels, the control check examined 588 controls, clicked each of the 16 ramp keys at each width, and checked the RAND label in both views. Sentinel retained a changed MIDI part across views. Auto-map restored the defaults and Escape returned focus to the Sentinel button.
+The desktop control check examined Timing, Perform, Arrange, expanded modulation, Auto Edit and Sentinel. It made 1,959 control checks across those states, including repeats. It checked the shared font, one-pixel limit and at most 50% opacity on visible control borders. RAND was centered to within a screen pixel in both views. All 16 ramp keys worked at each of 1,140, 1,440 and 1,920 pixels. Undo restored the curve and its selected key. Sentinel retained a changed MIDI part across views. Auto-map restored the defaults and Escape returned focus to the Sentinel button.
 
 Switching from Perform to Arrange with the transport stopped used to show a black monitor when there were no new frames to submit. The monitor now copies the finished picture once, without advancing effects or the song. The test inspects the actual screenshot, excluding the program label. A separate scheduler test covers activation, resize and idle submission counts.
+
+### Returning to Live Rack
+
+The first stopped round trip used to rebuild the prepared frames. With the 12 Redline sources on this desktop it took 4.23 seconds into Live Rack and 3.92 seconds back. Three visible checks after the change measured 211–232 ms into Live Rack and 72–79 ms back. These include the Chrome click, UI change and ready check. They are separate from the cut timings above.
+
+The new owner takes the finished textures only when the source, device, preload height and memory limit agree. The previous owner releases everything else. Across a round trip, the browser check followed all 12 actual bank objects. The decode and upload counts stayed the same and the 9.22 GiB moved between the two owners. A separate test covers an already prepared scene scheduled outside the current 12 slots.
+
+The saved live clip survived a visit to the edit and a replay. The driver also saved a second workflow while Timing owned the monitor, changed the live program and then reloaded that file. Timing showed the edit and Live Rack returned to the stored clip. Tests cover missing, replaced, bypassed and reset sources.
+
+A fresh 720p run with both maps enabled and the Glass House chain passed in both programs after the change. Frame Lab and Perform each captured 720 ticks per groove. Perform submitted 2,678 program draws, checked 32,136 deck frames and matched all 3,528 map positions. All 165 planned cuts and 855 musical hits landed within a 24 fps frame. The slowest cut reached submission in 19.06 ms and the slowest hit in 19.69 ms. No additional video uploads occurred during playback. Six repeat draws matched the planned holds. There were no repeats between regular ticks.
+
+The first program image held for 86.1 ms in the straight run. Chrome continued to deliver animation callbacks during the hold. The first three callbacks reported song time zero, followed by the first picture change at 54.37 ms of song time. No regular tick was skipped. This cold run enabled Play after 5.46 seconds at the initial preview resolution. With 720p selected, cold depth preparation took 19.80 seconds and person preparation took 47.33 seconds across all twelve clips.
 
 ### First play and shader compilation
 
@@ -169,7 +181,7 @@ The eight-bar audition spans the first red-to-black change at 69.625729 s. A liv
 
 Across the four 540p runs there were 1,706 GPU submissions for 1,706 program draws, down from two submissions per draw. Every checked view matched. No regular ticks were missing and no new external uploads occurred. The Timing figures measure selection at the song position. The Perform figures above include command encoding through submission. They cannot be compared directly.
 
-A later seam check with 12 prepared sources produced 388, 444, 483 and 390 draws respectively. All 44 cuts were on time. All 1,788 checked views matched, with no missed tick or new video upload. The longest animation callback gap was 24.4 ms.
+After changing how the workspaces share prepared frames, the same test produced 393, 447, 481 and 390 draws respectively. All 44 cuts were on time. All 1,790 checked views matched, with no missed tick or new video upload. The longest animation callback gap was 23.8 ms.
 
 The saved browser exports for Intercut dry, Intercut with musical inserts, and Jump cut each contain 369 frames of 1280×720 H.264 video at 24 fps. Their AAC bitstreams have identical SHA-256 hashes. The test media and browser exports are local artifacts.
 

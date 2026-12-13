@@ -30,6 +30,13 @@ export class ResidentMemoryBudget {
   release(bytes: number) { this.allocated = Math.max(0, this.allocated - bytes); }
 }
 
+/** Only used for a synchronous change of playback source. The caller disposes
+ * everything left in the previous workspace immediately after the switch. */
+export interface ResidentBankSource {
+  takeBank(key: File | string, device: GPUDevice, height: number, budget: ResidentMemoryBudget):
+    { bank: ResidentFrameBank; factor: number | null } | undefined;
+}
+
 export interface ResidentFrame {
   texture: GPUTexture;
   encodeCopy?: (encoder:GPUCommandEncoder)=>void;
@@ -83,6 +90,7 @@ export class ResidentFrameBank {
   private loading = false;
   private ready = false;
   private bytes = 0;
+  private preloadHeight = 0;
   private decodedFrames = 0;
   private uploadedFrames = 0;
   private loadMs = 0;
@@ -93,6 +101,24 @@ export class ResidentFrameBank {
 
   constructor(private device: GPUDevice, private budget: ResidentMemoryBudget) {}
 
+  /** Move the allocation, never the previous workspace's selection or clock. */
+  static take<T extends { bank: unknown; loading: boolean; error: string | null; factor: number | null }>(
+    entries: Map<File | string, T>, key: File | string, device: GPUDevice, height: number, budget: ResidentMemoryBudget
+  ) {
+    const entry = entries.get(key);
+    if (!entry || entry.loading || entry.error || !(entry.bank instanceof ResidentFrameBank)) return;
+    const bank = entry.bank;
+    if (!bank.ready || bank.stopped || bank.loading || device !== bank.device || bank.preloadHeight !== height ||
+        budget.limit !== bank.budget.limit || bank.bytes > budget.available) return;
+    budget.claim(bank.bytes);
+    bank.budget.release(bank.bytes);
+    bank.budget = budget;
+    entries.delete(key);
+    bank.consumers.clear();
+    for (const output of bank.outputs) output.frameIndex = -1;
+    return { bank, factor: entry.factor };
+  }
+
   get stats() {
     return { ready: this.ready, frames: this.frames.length, bytes: this.bytes,
       width: this.width, height: this.height, fps: this.fps, duration: this.duration,
@@ -101,6 +127,7 @@ export class ResidentFrameBank {
 
   async load(source: Blob | string, progress: (p: BankProgress) => void = () => {}, maxHeight=0) {
     if (this.loading || this.ready || this.stopped) throw new Error('Frame bank cannot be loaded twice');
+    this.preloadHeight = maxHeight;
     this.loading = true;
     const operation = (residentUploads.get(this.device) ?? Promise.resolve()).then(() => {
       if (this.stopped) throw new Error('Frame-bank loading cancelled');

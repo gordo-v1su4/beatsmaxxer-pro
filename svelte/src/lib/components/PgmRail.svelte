@@ -246,7 +246,7 @@
     aria-label={$pgmRailOpen?'PGM SOURCE':'Open PGM rail'}
     class:pgm-collapsed={!$pgmRailOpen}
     title={$activeEdit ? 'Audition a shot without changing the edit' : 'PGM source — arm channels for beat-quantized cuts'}
-    style="display:flex;align-items:center;justify-content:{$pgmRailOpen ? 'space-between' : 'center'};gap:4px;border:none;border-bottom:1px solid #0d0e0f;background:linear-gradient(180deg,#141618,#0f1012);padding:{$pgmRailOpen
+    style="display:flex;align-items:center;justify-content:{$pgmRailOpen ? 'space-between' : 'center'};gap:4px;border:none;border-bottom:1px solid rgb(0 0 0 / 36%);background:linear-gradient(180deg,#141618,#0f1012);padding:{$pgmRailOpen
       ? '6px 8px'
       : '8px 2px'};cursor:pointer;color:#4a5260;font-family:var(--font-ui);font-size:8px;font-weight:500;letter-spacing:0.14em"
   >
