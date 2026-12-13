@@ -15,10 +15,10 @@ vi.mock('$lib/stores/transportDisplay', async () => {
 });
 
 import { pgmDirector } from '$lib/runtime/pgm/PgmDirector';
-import { cutImmediate, pgmSource, queuedPgmSource, selectPgmSource,feel } from '$lib/stores/pgm';
+import { autoRandom, cutImmediate, linearOrder, pgmSource, queuedPgmSource, selectPgmSource, setClipOrder, feel } from '$lib/stores/pgm';
 import { rackTop, rackBottom, videoLayers } from '$lib/stores/rack';
 import { viewMode } from '$lib/stores/rackUi';
-import { selectedTimingSlot, timingStatus,timingSettings } from '$lib/stores/timing';
+import { railRandomActive, redoTiming, resetTimingHistory, selectedTimingSlot, setTimingOrder, timingStatus, timingSettings, toggleRailRandom, undoTiming } from '$lib/stores/timing';
 import { transportDisplay } from '$lib/stores/transportDisplay';
 import { canSelectRackSource, selectRackSource } from '$lib/runtime/pgm/selection';
 
@@ -34,6 +34,72 @@ beforeEach(() => {
   vi.clearAllMocks(); pgmDirector.start();
 });
 afterEach(() => pgmDirector.stop());
+
+test('Timing RAND takes a PGM-triggered clip out of HOLD and follows undo and redo', () => {
+  const previous = get(timingSettings);
+  try {
+    timingSettings.update(s => ({ ...s, scope: 'global', trigger: { ...s.trigger, source: 'pgm' } }));
+    setTimingOrder('hold');
+    resetTimingHistory();
+    // A Perform setting may still be present, but HOLD owns Timing playback.
+    setClipOrder('random');
+    expect(get(railRandomActive)).toBe(false);
+    expect(mocks.schedule).toHaveBeenLastCalledWith(expect.objectContaining({ autoRandom: false }));
+    toggleRailRandom();
+    expect(get(timingSettings).order).toBe('random');
+    expect(get(railRandomActive)).toBe(true);
+    expect(mocks.schedule).toHaveBeenLastCalledWith(expect.objectContaining({ autoRandom: true, linear: false }));
+    toggleRailRandom();
+    expect(get(timingSettings).order).toBe('hold');
+    expect(mocks.schedule).toHaveBeenLastCalledWith(expect.objectContaining({ autoRandom: false, linear: false }));
+    undoTiming();
+    expect(get(timingSettings).order).toBe('random');
+    expect(mocks.schedule).toHaveBeenLastCalledWith(expect.objectContaining({ autoRandom: true, linear: false }));
+    redoTiming();
+    expect(get(timingSettings).order).toBe('hold');
+    expect(mocks.schedule).toHaveBeenLastCalledWith(expect.objectContaining({ autoRandom: false, linear: false }));
+  } finally {
+    resetTimingHistory();
+    timingSettings.set(previous);
+    setClipOrder('hold');
+  }
+});
+
+test('undo restores the live order inherited by Timing PASS THROUGH', () => {
+  const previous = get(timingSettings);
+  try {
+    timingSettings.update(s => ({ ...s, order: 'pass', scope: 'global', trigger: { ...s.trigger, source: 'pgm' } }));
+    setClipOrder('linear');
+    toggleRailRandom();
+    expect(mocks.schedule).toHaveBeenLastCalledWith(expect.objectContaining({ autoRandom: true, linear: false }));
+    undoTiming();
+    expect(get(timingSettings).order).toBe('pass');
+    expect(get(railRandomActive)).toBe(false);
+    expect(mocks.schedule).toHaveBeenLastCalledWith(expect.objectContaining({ autoRandom: false, linear: true }));
+  } finally {
+    resetTimingHistory();
+    timingSettings.set(previous);
+    setClipOrder('hold');
+  }
+});
+
+test('Perform RAND replaces LINEAR and switches back to HOLD without editing Timing', () => {
+  const previous = get(timingSettings);
+  try {
+    viewMode.set('perform');
+    setClipOrder('linear');
+    toggleRailRandom();
+    expect(get(railRandomActive)).toBe(true);
+    expect(get(linearOrder)).toBe(false);
+    expect(mocks.schedule).toHaveBeenLastCalledWith(expect.objectContaining({ autoRandom: true, linear: false }));
+    toggleRailRandom();
+    expect(get(autoRandom)).toBe(false);
+    expect(mocks.schedule).toHaveBeenLastCalledWith(expect.objectContaining({ autoRandom: false, linear: false }));
+    expect(get(timingSettings)).toBe(previous);
+  } finally {
+    setClipOrder('hold');
+  }
+});
 
 test('musical inputs use original event timing while beat-grid mode retains its groove setting',()=>{
   const previous=get(timingSettings),previousFeel=get(feel);

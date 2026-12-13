@@ -4,6 +4,8 @@ export interface TimingTexture {
   view: GPUTextureView;
   encodeCopy?: (encoder:GPUCommandEncoder)=>void;
   pts: number;
+  /** Selected picture in clip time, including any hold or loop wrap. */
+  clipSeconds: number;
   requestedSeconds: number;
   width: number;
   height: number;

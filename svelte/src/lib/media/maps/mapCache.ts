@@ -1,11 +1,13 @@
-import { validMap, type ClipMap, type MapKind } from './mapData';
+import { MAP_FPS, validMap, type ClipMap, type MapKind } from './mapData';
+import { models } from './mapModels';
 
-// The model revision, resolution and sampling rule are part of this version.
-// Changing any of them requires a new key. Audio, edits and filenames don't.
+// The model, input tensor size and sampling rate invalidate old results
+// automatically. Increment the processing revision for other algorithm changes.
 export async function cacheKey(clip: Blob, kind: MapKind) {
   const digest = await crypto.subtle.digest('SHA-256', await clip.arrayBuffer());
   const hash = Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2,'0')).join('');
-  const version = kind === 'person' ? 'v2-nchw-24' : 'v1-24';
+  const { revision, width, height, sha256 } = models[kind];
+  const version = ['v' + revision, width + 'x' + height, MAP_FPS, sha256].join('-');
   return version + '/' + kind + '/' + hash;
 }
 

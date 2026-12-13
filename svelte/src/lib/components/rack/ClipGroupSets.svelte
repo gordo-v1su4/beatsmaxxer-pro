@@ -25,7 +25,7 @@
   onDestroy(cleanup);
 </script>
 <section class="clip-sets" aria-label="Reusable clip sections">
-  <header><span>SAVED SECTIONS</span><button disabled={$arrangementMode!=='live'} onclick={()=>addClipGroup()} title="Add an empty reusable group of ten clips">+ SECTION</button></header>
+  <header><span>SAVED SECTIONS</span><button disabled={$arrangementMode!=='live'} onclick={()=>addClipGroup()} title="Add a reusable section with {slots.length} clip slots">+ SECTION</button></header>
   {#if !$clipGroups.length}<button disabled={$arrangementMode!=='live'} onclick={()=>addClipGroup(true)}>CAPTURE RACK</button>{/if}
   <p>Build a section, then drag it onto the SONG strip. Reuse it for any verse or chorus.</p>
   {#if $clipGroups.length}
@@ -34,7 +34,7 @@
   {#each $clipGroups as group (group.id)}
     <div class="section-box">
       <div class="section-heading"><button class="drag" aria-label="Drag {group.name} onto a song section" disabled={$arrangementMode!=='live'} onpointerdown={e=>begin(group.id,e)} title="Drag this whole clip group onto a verse or chorus in the SONG strip">⠿</button><input aria-label="Name of {group.name}" value={group.name} disabled={$arrangementMode!=='live'} onchange={e=>renameClipGroup(group.id,e.currentTarget.value)}/></div>
-      <div class="actions"><button disabled={$arrangementMode!=='live'} onclick={()=>captureClipGroup(group.id)} title="Replace this group's clips with all ten current rack clips">CAPTURE RACK</button><button disabled={$arrangementMode!=='live'} onclick={()=>assignClipGroupToSelection(group.id)} title="Assign this group to the selected song sections">ASSIGN SELECTED</button></div>
+      <div class="actions"><button disabled={$arrangementMode!=='live'} onclick={()=>captureClipGroup(group.id)} title="Replace this section with the current {slots.length} rack slots">CAPTURE RACK</button><button disabled={$arrangementMode!=='live'} onclick={()=>assignClipGroupToSelection(group.id)} title="Assign this group to the selected song sections">ASSIGN SELECTED</button></div>
       <div class="section-slots">{#each slots as slot (slot.id)}<button aria-label="{group.name} deck {slot.number} clip" disabled={$arrangementMode!=='live'} onclick={()=>assign(group.id,slot.id)} onpointerup={()=>{if($clipDragState.active&&$clipDragState.clipId)assign(group.id,slot.id,$clipDragState.clipId);}} title={group.scene.slots[slot.id]?.name??'Drag a clip here, or choose one above and click'}><b>S{slot.number}</b><span>{group.scene.slots[slot.id]?.name??'EMPTY'}</span></button>{/each}</div>
       <div class="actions"><button disabled={$arrangementMode!=='live'} onclick={()=>assignClipGroupToAll(group.id)} aria-label={`Assign ${group.name} to all song sections`}>ASSIGN ALL</button><button disabled={$arrangementMode!=='live'||$arrangement.some(s=>s.clipGroupId===group.id)} onclick={()=>removeUnusedClipGroup(group.id)} aria-label={`Remove unused ${group.name}`} title="Reassign song sections before removing a bank. Source videos are kept.">REMOVE</button></div>
       <small>{$arrangement.filter(s=>s.clipGroupId===group.id).length} SONG SECTIONS ASSIGNED</small>
@@ -43,6 +43,24 @@
 </section>
 {#if $clipGroupDrag}<div class="group-ghost" style:left="{$clipGroupDrag.x+12}px" style:top="{$clipGroupDrag.y+12}px">{$clipGroups.find(g=>g.id===$clipGroupDrag?.id)?.name} · CLIP SET</div>{/if}
 <style>
-  .clip-sets{padding:7px;border-bottom:1px solid #252a2e;font:7px var(--font-ui);color:#87949e}header,.section-heading,.actions{display:flex;align-items:center;gap:5px}header{justify-content:space-between;letter-spacing:.1em;margin-bottom:7px}p{line-height:1.6;margin:7px 0}label{display:flex;gap:5px;align-items:center;margin-bottom:7px}select,input{min-width:0;width:100%;background:#141719;color:#9eacb3;border:1px solid #252a2e;font:7px var(--font-ui);padding:4px}.section-box{border:1px solid #252a2e;border-left:2px solid #6b9b9e;margin:6px 0;padding:5px}button{background:#141719;border:1px solid #252a2e;color:#8c9ba3;font:7px var(--font-ui);padding:3px;cursor:pointer}button:disabled,input:disabled{opacity:.4;cursor:default}.drag{cursor:grab;font-size:12px}.actions{margin-top:5px}.section-slots{display:grid;grid-template-columns:1fr 1fr;gap:3px;margin-top:5px}.section-slots button{display:flex;gap:4px;min-width:0;text-align:left}.section-slots b{font-weight:400;color:#6b9b9e}.section-slots span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}small{display:block;font:6px var(--font-ui);color:#56636c;margin-top:5px}.group-ghost{position:fixed;z-index:9999;pointer-events:none;padding:8px;background:#152125;border:1px solid #6b9b9e;color:#c0d8d9;font:9px var(--font-ui)}
+  .clip-sets{padding:7px;border-bottom:1px solid var(--control-hairline);font:8px var(--font-ui);color:#94a2ae}
+  header,.section-heading,.actions{display:flex;align-items:center;gap:4px}
+  header{justify-content:space-between;letter-spacing:.04em;margin-bottom:7px}
+  p{line-height:1.6;margin:7px 0}
+  label{display:flex;gap:5px;align-items:center;margin-bottom:7px}
+  select,input{min-width:0;width:100%;background:#111416;color:#bcc9d1;border:0;border-radius:var(--control-radius);font:9px var(--font-ui);padding:4px}
+  .section-box{background:#121416;margin:6px 0;padding:4px}
+  button{display:inline-flex;align-items:center;justify-content:center;min-height:21px;background:#1c2024;border:0;border-radius:var(--control-radius);color:#a8b9c3;font:500 8px/1.2 var(--font-ui);padding:3px;cursor:pointer}
+  button:hover:enabled{background:#293032;color:#c3e9e5}
+  button:disabled,input:disabled{opacity:.4;cursor:default}
+  .drag{cursor:grab;font-size:12px}
+  .actions{margin-top:5px}
+  .actions button{flex:1}
+  .section-slots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;margin-top:5px}
+  .section-slots button{justify-content:flex-start;gap:4px;min-width:0;text-align:left}
+  .section-slots b{font-weight:500;color:#8abbb7}
+  .section-slots span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  small{display:block;font:8px var(--font-ui);color:#8899a6;margin-top:5px}
+  .group-ghost{position:fixed;z-index:9999;pointer-events:none;padding:8px;background:#213738;color:#c0d8d9;font:9px var(--font-ui)}
   .section-box{border:0;background:#14191c}.drag{border:0;background:#20292d}.section-heading input{border:0;background:#20292d}
 </style>

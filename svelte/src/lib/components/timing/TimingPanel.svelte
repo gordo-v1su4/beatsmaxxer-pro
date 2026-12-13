@@ -18,7 +18,7 @@
   import PresetSelector from '../rack/PresetSelector.svelte';
   import TimingTriggers from './TimingTriggers.svelte';
   import TimingEventStrip from './TimingEventStrip.svelte';
-  import { grooveRampBank,rampRange,scaleRampRange,rampPreset,RAMP_PRESET_NAMES,RAMP_PREVIEW_PATHS } from '$lib/runtime/timing/rampPresets';
+  import { grooveRampBank,rampRange,scaleRampRange,rampPreset,activeRampPreset,RAMP_PRESET_NAMES,RAMP_PREVIEW_PATHS } from '$lib/runtime/timing/rampPresets';
   import { effectiveClipTiming, effectiveTimingTrigger, timingSchedules, setTimingScope, timingSettings, selectedTimingSlot, timingEditorCollapsed, timingEditorTab, timingLive, timingStatus, timingClipRestrictions, setClipTiming } from '$lib/stores/timing';
   import { pgmSource } from '$lib/stores/pgm';
   import { currentRackSlotForModule, videoLayers } from '$lib/stores/rack';
@@ -48,6 +48,7 @@
   const editorRamp=$derived(config.ramp.cycleMode==='sequence'&&config.ramp.bank?.length
     ? {...config.ramp,legacy:undefined,...config.ramp.bank[curveIndex]} : config.ramp);
   const range=$derived(rampRange(editorRamp));
+  const selectedShape=$derived(activeRampPreset(editorRamp));
   const number=$derived(slotIndexForId($selectedTimingSlot)??0);
   const used=$derived($timingCacheCapacity.usedBytes/2**30);
   const capacityErrors=$derived(Object.values($timingStatus).filter(s=>s.state==='error' && s.requiredBytes));
@@ -220,7 +221,7 @@
       {/if}
       </div>
       {#if $timingEditorTab==='ramp'}
-      <div class="shape-bank" aria-label="Ramp shape presets">{#each RAMP_PRESET_NAMES as name (name)}<button title={name==='COSINE'?'ZigSwap cosine · 0.5× → 2× → 0.5×':name==='SMASH'?'ZigSwap smash · 12 beats at ¼×, 1 at 2×, 3 at 1×':`Perform ${name} curve`} aria-label={`Ramp shape ${name}`} onclick={()=>update({ramp:{...rampPreset(name,editorRamp.cycleBeats),cycleMode:editorRamp.cycleMode,cycleChoices:editorRamp.cycleChoices,retrigger:editorRamp.retrigger}})}><svg viewBox="0 0 64 24" aria-hidden="true"><path d={RAMP_PREVIEW_PATHS[name]} fill="none" stroke="currentColor" stroke-width="1"/></svg><span>{name}</span></button>{/each}</div>
+      <div class="shape-bank" aria-label="Ramp shape presets">{#each RAMP_PRESET_NAMES as name (name)}<button title={name==='COSINE'?'ZigSwap cosine · 0.5× → 2× → 0.5×':name==='SMASH'?'ZigSwap smash · 12 beats at ¼×, 1 at 2×, 3 at 1×':`Perform ${name} curve`} aria-label={`Ramp shape ${name}`} aria-pressed={selectedShape===name} onclick={()=>update({ramp:{...rampPreset(name,editorRamp.cycleBeats),cycleMode:editorRamp.cycleMode,cycleChoices:editorRamp.cycleChoices,retrigger:editorRamp.retrigger}})}><svg viewBox="0 0 64 24" preserveAspectRatio="none" aria-hidden="true"><path vector-effect="non-scaling-stroke" d={RAMP_PREVIEW_PATHS[name]} fill="none" stroke="currentColor" stroke-width="1"/></svg><span>{name}</span></button>{/each}</div>
       {/if}
     </div>
       {#if $timingEditorTab==='ramp'&&config.ramp.cycleMode==='sequence'}
@@ -264,14 +265,37 @@
   .effect-stage :global(.curve-canvas){grid-row:1;grid-column:1}
   .effect-stage :global(.stutter-grid){grid-row:1;grid-column:1;height:100%;min-height:0}
   .effect-stage :global(.stutter-grid svg){height:calc(100% - 30px)}
-  .effect-parameters{display:flex;flex-wrap:nowrap;align-items:center;gap:8px 12px;min-width:0}
-  .editor-controls{display:grid!important;grid-template-columns:max-content max-content minmax(0,1fr);align-items:center!important;height:64px;min-height:64px;box-sizing:border-box;overflow-x:auto}
+  .effect-parameters{display:flex;flex-wrap:nowrap;align-items:center;gap:8px 10px;min-width:0}
+  .effect-parameters button[aria-pressed=true]{color:var(--control-selected-ink);border-color:transparent;background:var(--control-selected)}
+  .effect-parameters input[type=number]{font-variant-numeric:tabular-nums;padding-inline:4px}
+  button:enabled:hover:not([aria-pressed=true],.active),select:enabled:hover{background:#242a2e;color:var(--ink)}
+  .editor-controls{display:grid!important;grid-template-columns:max-content max-content minmax(132px,1fr);align-items:center!important;height:64px;min-height:64px;box-sizing:border-box;overflow-x:auto}
   .tabs{flex-shrink:0;white-space:nowrap}
   header>button,header>select{min-height:21px;white-space:nowrap;font-size:9px;color:#8999a9}
   header button[aria-pressed=true]:not(.timing-collapse){color:var(--control-selected-ink);border-color:transparent;background:var(--control-selected);box-shadow:var(--control-selected-shadow)}
   header>span{min-width:0}.live{width:152px;text-align:right;flex-shrink:0;font-variant-numeric:tabular-nums}.memory{width:94px;text-align:right;flex-shrink:0}
 
-  .shape-bank{display:flex;flex-wrap:nowrap;overflow-x:auto;min-width:0;height:48px;gap:3px;padding:2px 0;background:#0e1012}.shape-bank button{width:64px;flex-shrink:0;padding:2px;color:#76958f}.shape-bank button:hover{color:var(--timing-accent);background:#1b2826}.shape-bank svg{display:block;width:100%;height:22px}.shape-bank span{font:6px var(--font-mono)}
+  .shape-bank{display:flex;flex-wrap:nowrap;overflow-x:auto;min-width:0;height:48px;gap:3px;padding:2px 0;background:#0e1012}.shape-bank button {
+    display:flex;
+    position:relative;
+    flex-direction:column;
+    align-items:center;
+    justify-content:flex-end;
+    min-width:35px;
+    flex:1 0 auto;
+    padding:4px 4px 3px;
+    border:0;
+    background:#191c1f;
+    color:#89ada6;
+  }
+  .shape-bank button:hover{color:var(--timing-accent);background:#1b2826}
+  .shape-bank button[aria-pressed=true] {
+    background:var(--control-selected);
+    color:var(--control-selected-ink);
+    box-shadow:var(--control-selected-shadow);
+  }
+  .shape-bank svg{position:absolute;left:4px;top:3px;width:calc(100% - 8px);height:22px}
+  .shape-bank span{font:500 9px/1.15 var(--font-ui);letter-spacing:.025em;white-space:nowrap}
   .capacity-notice{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px;color:#e49879;background:#281c16;border-bottom:1px solid #673c30;font:8px var(--font-mono)}
-  .timing-panel{flex-shrink:0;background:#131416;border:1px solid #1e2226;border-top:2px solid #0d0e0f;font-family:var(--font-ui);color:#6a7a8a;margin-top:8px;min-width:0}header{display:flex;align-items:center;gap:12px;height:30px;padding:0 8px;background:linear-gradient(#1b1e21,#141618);font-size:8px;letter-spacing:.08em}.timing-collapse{padding:0;color:#6a7a8a;background:transparent;border:0;border-radius:0}.timing-collapse:hover,.timing-collapse:focus-visible{color:#c4f4e8;outline:none}.scope{font-size:7px;border:1px solid #1e2226;padding:2px 5px;color:#556070}.clip{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.live{font-family:var(--font-mono);color:#6a7a8a}.memory{font:8px var(--font-mono);color:#4a5260}.editor-controls{display:flex;align-items:center;gap:12px;padding:7px 8px;border-bottom:1px solid #1e2226;flex-wrap:wrap}.tabs{display:flex;gap:3px}.tabs .active{color:var(--control-selected-ink);border-color:transparent;background:var(--control-selected)}button,select,input{font:500 9px/1.1 var(--font-ui);color:#9ba9b7;background:linear-gradient(#1a1c1f,#131517);border:1px solid var(--control-hairline);border-radius:var(--control-radius);padding:3px 6px;letter-spacing:.05em}.tabs button,header>button{display:inline-flex;align-items:center;justify-content:center;gap:4px}button,select{cursor:pointer}select option{background:#131719;color:#6a7a8a}label{display:flex;align-items:center;gap:6px;font-size:7px;letter-spacing:.08em}input{width:45px}
+  .timing-panel{flex-shrink:0;background:#131416;border:1px solid #1e2226;border-top:2px solid #0d0e0f;font-family:var(--font-ui);color:#6a7a8a;margin-top:8px;min-width:0}header{display:flex;align-items:center;gap:12px;height:30px;padding:0 8px;background:linear-gradient(#1b1e21,#141618);font-size:8px;letter-spacing:.08em}.timing-collapse{padding:0;color:#6a7a8a;background:transparent;border:0;border-radius:0}.timing-collapse:hover,.timing-collapse:focus-visible{color:#c4f4e8;outline:none}.scope{font-size:9px;padding:2px 6px;color:#99adae}.clip{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.live{font-family:var(--font-mono);color:#6a7a8a}.memory{font:9px var(--font-ui);color:#85949f}.editor-controls{display:flex;align-items:center;gap:12px;padding:7px 8px;border-bottom:1px solid #1e2226;flex-wrap:wrap}.tabs{display:flex;gap:3px}.tabs .active{color:var(--control-selected-ink);border-color:transparent;background:var(--control-selected);box-shadow:var(--control-selected-shadow)}button,select,input{font:500 9px/1.1 var(--font-ui);color:#adbac4;background:#1b1e21;border:1px solid transparent;border-radius:var(--control-radius);padding:3px 6px;letter-spacing:.05em}.tabs button,header>button{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:21px;background:#191c1f;border:0}button,select{cursor:pointer}select option{background:#131719;color:#6a7a8a}label{display:flex;align-items:center;gap:5px;font-size:8px;letter-spacing:.05em;color:#8999a9}input{width:49px}
 </style>

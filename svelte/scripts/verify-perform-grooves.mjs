@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {openStudio,foreground,installAtlasProbe} from './visible-redline.mjs';
 
 import clips from '../src/lib/studio/selects.json';
-import {scorePerform} from './score-perform.mjs';
+import {scoreCadence,scorePerform} from './score-perform.mjs';
 import {scoreAttacks} from './score-output-attacks.mjs';
 
 const chain=process.env.OUTPUT_CHAIN??'stage';
@@ -267,8 +267,10 @@ try{
     await shot('perform-'+key+suffix);
     await click('STOP');
     await Bun.write(dir+(compare?'/perform-':'/rack-')+key+suffix+'.json',JSON.stringify(data));
+    let cadence;
     if(compare){
       const score=await scorePerform(process.env.FRAME_LAB_ROOT,data,feel,duration);
+      cadence=score.summary.cadence;
       const attacks=scoreAttacks(data.result,data.lanes,duration);
       score.attacks=attacks;
       if(attacks.length!==3||attacks.some(a=>!a.attacks||a.late||a.silent||a.superseded))score.pass=false;
@@ -324,6 +326,7 @@ try{
       if(!samples||wrongMask)process.exitCode=1;
     }
     const stats={key,chain,samples,wrongMask,peaks:data.peaks,spectralMismatch:data.spectralMismatch,clock:data.clock,frames:result.length,queueSubmits:result.at(-1).submits,
+      cadence:cadence??scoreCadence(data),
       workP95:p95(result.map(r=>r.workMs)),queueP95:p95(data.queueMs),uniformMismatch:mismatched.length,planned:planned.length,changes:changes.length,covered:new Set(result.map(r=>r.slot)).size,
       longestRaf:Math.max(...data.updates.map(o=>o.interval)),longFrames:data.longFrames.length,
       skips:skipped,unmatched:delays.filter(d=>d===null).length,late:delays.filter(d=>d>1000/24).length,

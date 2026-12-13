@@ -76,7 +76,8 @@ export class PerformTimeSamplerFrames {
     const changed=previous?.key!==key||previous?.frame.pts!==frame.pts;
     if(changed)this.revision++;
     this.selectedKey=key!;
-    this.selected={view:frame.view,encodeCopy:frame.encodeCopy,pts:frame.pts,frameId:changed?this.revision:previous!.frame.frameId,
+    this.selected={view:frame.view,encodeCopy:frame.encodeCopy,pts:frame.pts,clipSeconds:frame.clipSeconds,
+      frameId:changed?this.revision:previous!.frame.frameId,
       width:entry.bank.width,height:entry.bank.height,rate};
     this.selections.set(slot,{key:key!,frame:this.selected});
     return this.selected;

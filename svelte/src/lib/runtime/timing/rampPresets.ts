@@ -43,6 +43,21 @@ export function rampPreset(name:string,cycleBeats=2):RampConfig {
   ramp.points=anchors.map((x,i)=>({id:`p${i}`,x,y:rateToY(evaluateRamp(ramp,x)),tension:0}));
   return ramp;
 }
+// Highlight what the curve represents now, including after undo or a slot change.
+// IDs are edit handles. Matching a shape only depends on its actual coordinates.
+const shapes = RAMP_PRESET_NAMES.map(name => ({ name, curve:rampPreset(name) }));
+export function activeRampPreset(ramp: RampConfig): string | undefined {
+  for (const { name, curve } of shapes) {
+    const preset = name === 'HIT-SLOW' ? rampPreset(name,ramp.cycleBeats) : curve;
+    if (preset.shape !== ramp.shape || !!preset.legacy !== !!ramp.legacy) continue;
+    if (preset.legacy && !Object.entries(preset.legacy).every(([key,v]) => ramp.legacy?.[key] === v)) continue;
+    if (preset.points.length === ramp.points.length && preset.points.every((p,i) => {
+      const q = ramp.points[i];
+      return Math.abs(p.x-q.x)<1e-6 && Math.abs(p.y-q.y)<1e-6 && p.tension === q.tension;
+    })) return name;
+  }
+}
+
 export function rampRange(ramp:RampConfig){
   const rates=Array.from({length:257},(_,i)=>evaluateRamp(ramp,i/256));
   return {min:Math.min(...rates),max:Math.max(...rates)};

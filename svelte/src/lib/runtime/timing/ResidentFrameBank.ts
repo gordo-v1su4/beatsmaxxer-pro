@@ -35,6 +35,8 @@ export interface ResidentFrame {
   encodeCopy?: (encoder:GPUCommandEncoder)=>void;
   view: GPUTextureView;
   pts: number;
+  /** Selected picture time measured from the first displayed sample. */
+  clipSeconds: number;
   duration: number;
 }
 
@@ -225,7 +227,8 @@ export class ResidentFrameBank {
       this.consumers.set(consumer,output);
     }
     const target=output;
-    const result:ResidentFrame={texture:target.texture,view:target.view,pts:frame.pts,duration:frame.duration};
+    const result:ResidentFrame={texture:target.texture,view:target.view,pts:frame.pts,
+      clipSeconds:frame.pts-this.frames[0].pts,duration:frame.duration};
     if(target.frameIndex===index)return result;
     const encode=(encoder:GPUCommandEncoder)=>{
       // A preview and PGM can sample the same slot within one submit.

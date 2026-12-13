@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import {resolve} from 'node:path';
 import {writeReport} from './frame-lab-report.mjs';
+import {scoreLabCadence} from './score-perform.mjs';
 import {mkdir,copyFile} from 'node:fs/promises';
 
 const {FRAME_LAB_ROOT,FRAME_LAB_URL,DEV_URL,RACK_SECONDS='30'}=process.env;
@@ -49,11 +50,13 @@ const comparisons=[];
 for(const [key,groove] of pairs){
   const name='score-'+key+suffix+'.json';
   const {summary:app,attacks,pass}=await fresh(resolve(qa,name),name);
-  const {file,rack,programCuts,gpu,version}=reference.get(groove);
+  const run=reference.get(groove);
+  const {file,rack,programCuts,gpu,version}=run;
   assert.equal(app.file,file,'The editor scored a different Frame Lab run.');
   assert.equal(app.switches,programCuts.length-1);
   const delays=programCuts.slice(1).map(c=>1000*(c.submitted-c.scheduled));
   const fl={gpu,version,correct:rack.allCorrect,draws:rack.submissions,ticks:rack.submissions-rack.sameTickDraws,
+    cadence:scoreLabCadence(run),
     missed:rack.missedSelections,late:rack.lateSelections,skipped:rack.skippedTicks,cutMax:Math.max(...delays)};
   const valid=pass&&fl.correct===fl.draws&&fl.ticks===app.duration*24&&fl.ticks===app.ticks&&
     !fl.missed&&!fl.late&&!fl.skipped&&fl.cutMax<=1000/24;
@@ -66,6 +69,12 @@ await Bun.write(resolve(dir,'summary.json'),JSON.stringify({started,pass,labExit
 console.table(comparisons.map(({pass,lab,editor,attacks})=>({groove:editor.groove,pass,
   changes:editor.switches,labTicks:lab.ticks,editorTicks:editor.ticks,labWorstMs:lab.cutMax.toFixed(2),
   editorWorstMs:editor.cutMax.toFixed(2),hits:attacks.reduce((n,a)=>n+a.attacks,0)})));
+console.table(comparisons.map(({editor:{groove,cadence:c},lab})=>({
+  groove,extraDraws:c.sameTickDraws,regularRepeats:c.regularRepeats,programRepeats:c.repeatedDraws,
+  holds:c.expectedHolds,unexpected:c.unexpectedRepeats,unverified:c.unverifiedRepeats,
+  stallsOver100ms:c.callbackStallsOver100ms,drawGapsOver2Ticks:c.drawGapsOverTwoTicks,
+  residentMisses:c.residentMisses,labCacheMisses:lab.cadence.cacheMisses
+})));
 await writeReport(dir);
 console.log('Paired traces',dir);
 if(!pass)process.exitCode=1;

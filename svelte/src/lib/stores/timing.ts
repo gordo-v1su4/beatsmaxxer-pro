@@ -2,7 +2,8 @@ import { normalizeTimingRamp } from '$lib/runtime/timing/rampPresets';
 import { derived, get, writable } from 'svelte/store';
 import { defaultClipTiming, normalizePoints, type ClipTiming, type CurveShape, type RampConfig } from '$lib/runtime/timing/envelope';
 import { defaultTimingTrigger, TRIGGER_SOURCES, TIMING_TRIGGER_SOURCES, type TimingTriggerConfig } from '$lib/runtime/timing/triggers';
-import { setClipOrder } from '$lib/stores/pgm';
+import { autoRandom, linearOrder, setClipOrder, type ClipOrder } from '$lib/stores/pgm';
+import { playbackWorkspace } from '$lib/stores/rackUi';
 import { arrangementMode } from '$lib/arrangement/transportMode';
 
 const KEY = 'beatsmaxxer.timing.v1';
@@ -215,7 +216,7 @@ export function setClipTiming(slot: string, config: ClipTiming) {
 }
 
 type ClipEdit = { slot: string; config: ClipTiming };
-type TimingEdit = ClipEdit | { trigger: TimingTriggerConfig } | {settings:TimingSettings};
+type TimingEdit = ClipEdit | { trigger: TimingTriggerConfig } | { settings: TimingSettings; clipOrder?: ClipOrder };
 const undo: TimingEdit[] = [], redo: TimingEdit[] = [];
 let gesture: (ClipEdit & {settings?:TimingSettings}) | null = null;
 export const canUndoTiming = writable(false), canRedoTiming = writable(false);
@@ -261,7 +262,11 @@ function moveHistory(from: TimingEdit[], to: TimingEdit[]) {
   endTimingGesture();
   const edit = from.pop(); if (!edit) return;
   if ('settings' in edit) {
-    to.push({settings:structuredClone(get(timingSettings))});timingSettings.set(edit.settings);notifyHistory();return;
+    to.push(edit.clipOrder ? orderSnapshot() : { settings: structuredClone(get(timingSettings)) });
+    timingSettings.set(edit.settings);
+    if (edit.clipOrder) setClipOrder(edit.clipOrder);
+    notifyHistory();
+    return;
   }
   if ('trigger' in edit) {
     to.push({ trigger: structuredClone(get(timingSettings).trigger) });
@@ -274,10 +279,30 @@ function moveHistory(from: TimingEdit[], to: TimingEdit[]) {
 export const undoTiming = () => moveHistory(undo, redo);
 export const redoTiming = () => moveHistory(redo, undo);
 export function resetTimingHistory() { undo.length = 0; redo.length = 0; gesture = null; notifyHistory(); }
-export function setTimingOrder(order:TimingOrder){
-  if(get(arrangementMode)!=='live')return;
-  endTimingGesture();remember({settings:structuredClone(get(timingSettings))});
-  timingSettings.update(s=>({...s,order}));if(order!=='pass')setClipOrder(order);
+// Pass-through inherits the live order, so undo must remember what was
+// actually being passed through before RAND or the toolbar changed it.
+function orderSnapshot() {
+  const settings = structuredClone(get(timingSettings));
+  const clipOrder: ClipOrder = settings.order && settings.order !== 'pass'
+    ? settings.order : get(autoRandom) ? 'random' : get(linearOrder) ? 'linear' : 'hold';
+  return { settings, clipOrder };
+}
+export function setTimingOrder(order: TimingOrder) {
+  if (get(arrangementMode) !== 'live') return;
+  endTimingGesture();
+  remember(orderSnapshot());
+  timingSettings.update(s => ({ ...s, order }));
+  if (order !== 'pass') setClipOrder(order);
+}
+export const railRandomActive = derived(
+  [playbackWorkspace, timingSettings, autoRandom],
+  ([workspace, settings, random]) => workspace === 'timing' && settings.order && settings.order !== 'pass'
+    ? settings.order === 'random' : random
+);
+export function toggleRailRandom() {
+  const order = get(railRandomActive) ? 'hold' : 'random';
+  if (get(playbackWorkspace) === 'timing') setTimingOrder(order);
+  else setClipOrder(order);
 }
 export function toggleTimingSolo(slot:string){
   if(get(arrangementMode)!=='live'||!slotPattern.test(slot))return;

@@ -1,4 +1,4 @@
-import { outputIds } from '$lib/modules/outputRack';
+import { outputLooks } from '$lib/modules/outputRack';
 import type { DrivenInsert } from '$lib/modules/musicDrive';
 import { MAP_SHADER } from '$lib/media/maps/mapAtlas';
 import { STUDY_EFFECTS } from './shaders/studyEffects.wgsl';
@@ -29,7 +29,7 @@ ${STUDY_EFFECTS}
   let r=fx.scale;
   var col=dry;
   switch u32(fx.mode) {
-    case 0u: {
+    case ${outputLooks.facet.mode}u: {
       // Bevelled vertical prisms, intentionally clear through the central face.
       let x=abs(p.x)+p.y*.13;
       let n=3.+floor(9.*(1.-r));
@@ -40,7 +40,7 @@ ${STUDY_EFFECTS}
       col=vec3f(readAt(q+shift*.13).r,readAt(q).g,readAt(q-shift*.13).b);
       col*=1.+.19*a*abs(facet)*(1.-smoothstep(0.,.045,band));
     }
-    case 1u: {
+    case ${outputLooks.flare.mode}u: {
       // Bilateral diffraction spikes sampled from the shot's own highlights.
       var light=vec3f(0.);
       for(var i=-8;i<=8;i++){
@@ -52,7 +52,7 @@ ${STUDY_EFFECTS}
       let flare=light*mix(vec3f(1.,.69,.38),vec3f(.48,.76,1.),r)*(.24*a);
       col=vec3f(1.)-(1.-dry)*exp(-flare);
     }
-    case 2u: {
+    case ${outputLooks.rush.mode}u: {
       // Integrate along a camera zoom with signed angular velocity.
       let aspect=vec2f(size.x/size.y,1.);
       let edge=smoothstep(.035,.63,length(p*aspect));
@@ -66,7 +66,7 @@ ${STUDY_EFFECTS}
       }
       col=sum*.1;
     }
-    case 3u: {
+    case ${outputLooks.split.mode}u: {
       let count=3.+2.*floor(r*7.);
       let lane=floor(uv.x*count)-floor(count*.5);
       let phase=select(1.,-1.,u32(abs(lane))%2u==0u);
@@ -75,7 +75,7 @@ ${STUDY_EFFECTS}
       let seam=abs(fract(uv.x*count)-.5);
       col=mix(dry,panel,smoothstep(0.,.1,a))*(1.-.52*a*smoothstep(.48,.5,seam));
     }
-    case 4u: {
+    case ${outputLooks.ink.mode}u: {
       // Screen-printed dots sampled once per cell with a rotated paper grid.
       let rot=mat2x2f(.8660254,.5,-.5,.8660254);
       let cell=(3.+r*12.)*max(1.,size.y/720.);
@@ -88,7 +88,7 @@ ${STUDY_EFFECTS}
       let pigment=mix(vec3f(.055,.039,.094),mix(vec3f(1.,.41,.17),vec3f(1.,.94,.77),tone),paper);
       col=mix(dry,pigment,a);
     }
-    case 5u: {
+    case ${outputLooks.neon.mode}u: {
       let d=vec2f((.0012+.009*r)*size.y)/size;
       let dx=lum(readAt(uv+vec2f(d.x,0.)))-lum(readAt(uv-vec2f(d.x,0.)));
       let dy=lum(readAt(uv+vec2f(0.,d.y)))-lum(readAt(uv-vec2f(0.,d.y)));
@@ -96,7 +96,7 @@ ${STUDY_EFFECTS}
       let neon=mix(vec3f(.12,.96,1.),vec3f(1.,.13,.47),smoothstep(-.14,.14,dx+dy));
       col=dry*(1.-.88*a)+neon*line*a*1.55;
     }
-    case 6u: {
+    case ${outputLooks.ripple.mode}u: {
       // Tilt the wave on each hit and bend the front along the picture's edges.
       let aspect=vec2f(size.x/size.y,1.);
       let slopeUV=studyRelief(uv,1.+size.y*.003);
@@ -117,7 +117,7 @@ ${STUDY_EFFECTS}
       col=vec3f(readAt(q+bend*.18).r,readAt(q).g,readAt(q-bend*.18).b);
       col=col*(1.+.10*envelope*a*slope)+vec3f(.48,.82,1.)*min(.7,glint*.14);
     }
-    case 7u: {
+    case ${outputLooks.sweep.mode}u: {
       // The leading edge crosses the subject when the selected part hits.
       let angle=(r-.5)*6.2831853+fx.variation*.29;
       let axis=vec2f(cos(angle),sin(angle));
@@ -130,7 +130,7 @@ ${STUDY_EFFECTS}
       let glimmer=(.29+lum(dry))*(1.07*core+(.6+.33*fx.body)*halo);
       col=1.-(1.-dry)*exp(-tint*glimmer*a);
     }
-    case 8u: {
+    case ${outputLooks.stretch.mode}u: {
       // The same note always pulls on the same shards, including after seeking.
       let count=mix(100.,12.,r);
       let y=uv.y*count;
@@ -147,12 +147,12 @@ ${STUDY_EFFECTS}
       let bloom=vec3f(.25,.45,.6)*edge*(.2+lum(streak));
       col=mix(dry,streak+bloom,amount);
     }
-    case 9u:  { col=flutedGlass(uv,p*size,size,a); }
-    case 10u: { col=ruledGrating(uv,size,dry,a); }
-    case 11u: { col=polarGlass(uv,p,dry,a); }
-    case 12u: { col=offsetPress(uv,p*size,size,dry,a); }
-    case 13u: { col=fiberRelay(p*size,size,dry,a); }
-    case 14u: { col=titanium(uv,p,dry,a); }
+    case ${outputLooks.fluted.mode}u:  { col=flutedGlass(uv,p*size,size,a); }
+    case ${outputLooks.grating.mode}u: { col=ruledGrating(uv,size,dry,a); }
+    case ${outputLooks.polar.mode}u: { col=polarGlass(uv,p,dry,a); }
+    case ${outputLooks.offset.mode}u: { col=offsetPress(uv,p*size,size,dry,a); }
+    case ${outputLooks.fiber.mode}u: { col=fiberRelay(p*size,size,dry,a); }
+    case ${outputLooks.titanium.mode}u: { col=titanium(uv,p,dry,a); }
     default: {}
   }
   return vec4f(mix(dry,clamp(col,vec3f(0.),vec3f(1.)),fx.wet${masked?'*maskAmount(uv)':''}),1.);
@@ -208,7 +208,7 @@ export class OutputPass {
         pipeline=ready.pipeline;
         p[12]=mask.sampleIndex;p[13]=mask.zoom;p[14]=Number(mask.invert);p[15]=Number(mask.depth);
       }
-      p[0]=outputIds.indexOf(fx.id);p[1]=fx.amount/100;p[2]=fx.scale/100;p[3]=fx.mix/100;
+      p[0]=outputLooks[fx.id].mode;p[1]=fx.amount/100;p[2]=fx.scale/100;p[3]=fx.mix/100;
       p[4]=fx.phase;p[5]=fx.strength;p[6]=width;p[7]=height;
       p[8]=fx.bass;p[9]=fx.body;p[10]=fx.air;p[11]=fx.variation;
       this.device.queue.writeBuffer(data,0,p);

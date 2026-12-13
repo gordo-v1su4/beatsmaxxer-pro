@@ -288,6 +288,10 @@ input[type='range']::-moz-range-thumb {
 	}
 }
 
+.app-shell :is(button, [role='button'], [role='slider'], [role='tab'], input, select):focus-visible {
+	outline: 1px solid var(--control-focus);
+}
+
 .app-viewport::-webkit-scrollbar {
 	width: 8px;
 	height: 8px;
@@ -303,6 +307,10 @@ input[type='range']::-moz-range-thumb {
 }
 
 .app-shell {
+	/* One desktop instrument face. Tabular figures keep readouts steady. */
+	--font-mono: var(--font-ui);
+	--control-focus: rgb(154 234 218 / 50%);
+	font-variant-numeric: tabular-nums;
 	display: flex;
 	flex-direction: column;
 	min-width: var(--app-min-width);
@@ -516,7 +524,7 @@ input[type='range']::-moz-range-thumb {
 
 .module-live-header.is-on-air {
 	background: linear-gradient(180deg,color-mix(in srgb,var(--module-accent) 26%,#1e2124),color-mix(in srgb,var(--module-accent) 15%,#141618));
-	border-top-color: color-mix(in srgb,var(--module-accent) 50%,#252729);
+	border-top-color: transparent;
 }
 
 .module-preview {

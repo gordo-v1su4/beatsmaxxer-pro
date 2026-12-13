@@ -55,7 +55,9 @@ export class StreamingFrameSource {
     this.clocks.set(slot, { time: frame.positionSeconds, target: seconds, rate, generation });
     const view = webGpuEngine.timingVideoFrame(slot) ?? beforeSeek;
     const video = videoPool.get(slot);
-    return view && video ? { view, pts: video.currentTime } : null;
+    if (!view || !video) return null;
+    const pts = video.currentTime;
+    return { view, pts, clipSeconds: pts };
   }
 
   dispose() { this.stopped = true; this.ready = false; this.input?.dispose(); this.input = null; this.clocks.clear(); }

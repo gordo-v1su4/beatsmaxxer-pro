@@ -195,13 +195,9 @@
             title={sh.key}
             aria-pressed={activeRampKey === sh.key}
             onclick={() => applyRamp(sh.pts)}
-            style="width:100%;height:26px;padding:0;cursor:pointer;border:1px solid {activeRampKey === sh.key
-              ? color + '77'
-              : '#1e2226'};border-radius:2px;background:{activeRampKey === sh.key
-              ? `linear-gradient(180deg,${color}22,${color}0e)`
-              : 'linear-gradient(180deg,#181a1c,#141618)'};box-shadow:{activeRampKey === sh.key
-              ? `inset 0 1px 3px rgba(0,0,0,0.5), 0 0 6px ${color}22`
-              : 'inset 0 1px 2px rgba(0,0,0,0.4)'}"
+            style="width:100%;height:26px;padding:0;cursor:pointer;border:0;border-radius:var(--control-radius);
+              background:{activeRampKey === sh.key ? `color-mix(in srgb,${color} 20%,#15181c)` : '#191c1f'};
+              box-shadow:var(--control-selected-shadow)"
           >
             <svg viewBox="0 0 {W} {H}" width="100%" height="100%" preserveAspectRatio="none" style="display:block">
               <line x1="0" y1={Y(50)} x2={W} y2={Y(50)} stroke="#2a2e34" stroke-width="0.6" stroke-dasharray="2 2" />
@@ -275,9 +271,9 @@
             class="feel-btn"
             title={o.l}
             aria-pressed={on}
-            style="border-color:{on ? color + '66' : '#0e1012'};background:{on
-              ? `linear-gradient(180deg,${color}22,${color}11)`
-              : '#191b1d'};color:{on ? color : '#3a4050'}"
+            style="background:{on
+              ? `color-mix(in srgb,${color} 20%,#15181c)`
+              : '#191b1d'};color:{on ? color : '#8494a1'}"
             onclick={() => onUpdate('feel', o.v)}
           >
             <FeelGlyph kind={o.l} {color} dim={!on} />
@@ -622,14 +618,13 @@
     min-width: 0;
     height: 26px;
     padding: 0 2px;
-    border-style: solid;
-    border-width: 1px;
-    border-radius: 2px;
+    border: 0;
+    border-radius: var(--control-radius);
     cursor: pointer;
     box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.4);
     transition: background 0.08s, border-color 0.08s;
   }
-  .feel-btn:hover {
+  .feel-btn:hover:not([aria-pressed=true]) {
     background: #1e2022 !important;
   }
   .feel-btn-label {

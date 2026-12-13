@@ -15,5 +15,14 @@
   <OutputFx/>
 </div>
 <style>
-  .timing-palette{overflow-y:auto;min-height:0;padding:12px 6px;font-family:var(--font-ui)}.label{color:#3f4653;font-size:7px;letter-spacing:.12em}button{display:flex;flex-direction:column;gap:5px;width:100%;text-align:left;background:#131416;border:0;border-left:2px solid #252a30;padding:8px 5px;margin-top:5px;cursor:pointer}b{color:#6a7a8a;font-size:9px;font-weight:500}button span,p{font-size:8px;color:#778492}.active{border-left-color:var(--timing-accent);background:#1a1c1f}.active b{color:var(--timing-accent)}p{margin-top:15px;line-height:1.6}
+  .timing-palette{overflow-y:auto;min-height:0;padding:12px 6px;font-family:var(--font-ui)}
+  .label{color:#8797a2;font-size:9px;letter-spacing:.1em}
+  button{display:flex;flex-direction:column;gap:4px;width:100%;text-align:left;background:#191c1f;border:0;border-radius:var(--control-radius);padding:7px;margin-top:4px;cursor:pointer}
+  button:hover{background:#23282b}
+  b{color:#a4b0b9;font-size:9px;font-weight:500}
+  button span,p{font-size:9px;color:#8f9ca6}
+  .active{background:color-mix(in srgb,var(--timing-accent) 18%,#171b20);box-shadow:var(--control-selected-shadow)}
+  .active b{color:var(--timing-accent)}
+  .active span{color:#b5c5ce}
+  p{margin-top:12px;line-height:1.5}
 </style>

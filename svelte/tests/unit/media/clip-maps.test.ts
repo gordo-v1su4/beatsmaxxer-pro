@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { hasMap, mapTime, maskFor, syncMapSources, uploadMap } from '$lib/media/maps/mapAtlas';
+import { hasMap, mapTime, maskFor, sourceForMap, syncMapSources, uploadMap } from '$lib/media/maps/mapAtlas';
 import { cacheKey } from '$lib/media/maps/mapCache';
 import { mapKind, packMap, reduceAlpha, sampleIndex, validMap } from '$lib/media/maps/mapData';
 import { compileMusic, drivenInserts, outputAttack } from '$lib/modules/musicDrive';
@@ -26,9 +26,26 @@ describe('precomputed person and depth passes',()=>{
     vi.clearAllMocks();
   });
 
+  it('keeps scheduled mattes ready through a live A to B to A change with no upload', () => {
+    upload();
+    upload(second);
+    const schedule = [{file:clip}, {file:second}];
+    for (const file of [clip, second, clip]) {
+      syncMapSources([file], schedule);
+      expect(sourceForMap(0)).toBe(file);
+      expect(maskFor('person', mapTime(sourceForMap(0),.25)!)?.sampleIndex).toBe(1);
+    }
+    expect(device.queue.writeTexture).toHaveBeenCalledTimes(6);
+    expect(texture.destroy).not.toHaveBeenCalled();
+    syncMapSources([clip]);
+    expect(hasMap(second,'person')).toBe(false);
+    expect(texture.destroy).toHaveBeenCalledTimes(1);
+  });
+
   it('keys by bytes, pass and version independent of filename',async()=>{
     const key=await cacheKey(clip,'person');
-    expect(key).toMatch(/^v2-nchw-24\/person\/[a-f0-9]{64}$/);
+    expect(key).toMatch(/^v2-1280x736-24-[a-f0-9]{64}\/person\/[a-f0-9]{64}$/);
+    expect(await cacheKey(clip,'depth')).toMatch(/^v1-252x140-24-[a-f0-9]{64}\/depth\/[a-f0-9]{64}$/);
     expect(await cacheKey(new Blob(['video']),'person')).toBe(key);
     expect(await cacheKey(clip,'depth')).not.toBe(key);
     expect(await cacheKey(second,'person')).not.toBe(key);

@@ -967,7 +967,8 @@
           type="button"
           class="arr-chip"
           data-active={paintSlot === i}
-          style={paintSlot === i && info ? `border-color:${info.color};color:${info.color}` : ''}
+          aria-pressed={paintSlot === i}
+          style:--paint-color={info?.color ?? 'var(--timing-accent)'}
           onclick={() => (paintSlot = i)}
           title="Paint {info?.name ?? 'empty'}"
         >{slotName(i)}</button>
@@ -1089,9 +1090,7 @@
             data-song-section-target={band.id}
             data-active={on}
             data-selected={picked}
-            style="left:{band.leftPct}%;width:{band.widthPct}%;--sec-hue:{section.hue};{on
-              ? `background:${section.hue}1c`
-              : ''}"
+            style="left:{band.leftPct}%;width:{band.widthPct}%;--sec-hue:{section.hue}"
             title="{section.name} — {section.bars} bars, from bar {band.startBar}. Shift+click to multi-select."
           >
             <button
@@ -1233,6 +1232,8 @@
           type="button"
           class="arr-gutter arr-gutter-slot"
           data-active={paintSlot === slotIndex}
+          aria-pressed={paintSlot === slotIndex}
+          style:--paint-color={shot?.color ?? info?.color ?? '#14b8a6'}
           title={shot ? 'S'+slotIndex+' · '+shot.name : info?.name}
           onclick={() => {
             paintSlot = slotIndex;
@@ -1410,9 +1411,9 @@
     gap: 4px;
     height: 21px;
     padding: 0 6px;
-    border: 1px solid #1e2226;
-    border-radius: 2px;
-    background: #131517;
+    border: 0;
+    border-radius: var(--control-radius);
+    background: #1b1e21;
     color: #8a9ca5;
     box-shadow:var(--control-shadow);
     font-family: var(--font-ui);
@@ -1447,20 +1448,28 @@
   }
   .arr-paint-label {
     font-family: var(--font-ui);
-    font-size: 6.5px;
-    letter-spacing: 0.14em;
-    color: #33383f;
+    font-size: 8px;
+    letter-spacing: 0.1em;
+    color: #84939d;
   }
   .arr-chip {
-    height: 16px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 20px;
     min-width: 21px;
-    border: 1px solid #1e2226;
-    border-radius: 2px;
-    background: #131517;
-    color: #4a5260;
-    font-family: var(--font-ui);
-    font-size: 6.5px;
-    font-weight: 500;
+    border: 0;
+    padding: 0 3px;
+    border-radius: var(--control-radius);
+    background: #1b1e21;
+    color: #91a0ae;
+    font: 500 9px/1 var(--font-ui);
+  }
+  .arr-chip:hover { background: #272c31; }
+  .arr-chip[data-active='true'] {
+    background: color-mix(in srgb,var(--paint-color) 22%,#151a1c);
+    color: var(--paint-color);
+    box-shadow: var(--control-selected-shadow);
   }
 
   /*
@@ -1555,13 +1564,15 @@
     gap: 4px;
     padding: 0 4px 0 0;
     border: 0;
-    border-right: 1px solid #16181b;
-    background: transparent;
+    border-right: 1px solid var(--control-hairline);
+    background: #101214;
     text-align: left;
   }
-  .arr-gutter-slot:hover,
+  .arr-gutter-slot:hover { background: #1b2024; }
   .arr-gutter-slot[data-active='true'] {
-    background: #131619;
+    background: color-mix(in srgb,var(--paint-color) 17%,#13181b);
+    border-color: transparent;
+    box-shadow:var(--control-selected-shadow);
   }
   .track-name {
     display:flex; flex:none; width:14px; align-items:center; justify-content:center;
@@ -1569,9 +1580,9 @@
     color:#9babb2; font:9px var(--font-ui); letter-spacing:.06em; text-transform:uppercase;
   }
   .arr-gutter-slotname { font-weight: 600; }
-  .arr-gutter-slot[data-active="true"] .track-name { color: #78e0ca; }
+  .arr-gutter-slot[data-active="true"] .track-name { color: color-mix(in srgb,var(--paint-color) 68%,white); }
   .arr-gutter-fx {
-    font: 8px var(--font-ui);
+    font: 9px var(--font-ui);
     letter-spacing: .02em;
     color: #778793;
     overflow: hidden;
@@ -1621,7 +1632,7 @@
     overflow: hidden;
   }
   .arr-section[data-active='true'] {
-    border-color: color-mix(in srgb, var(--sec-hue, #14b8a6) 45%, #1a1c1e);
+    background: color-mix(in srgb, var(--sec-hue, #14b8a6) 30%, #14191d);
   }
   .arr-section-select {
     position: absolute;
@@ -1650,7 +1661,7 @@
   }
   .arr-section-scene {
     padding: 0 3px;
-    border: 1px solid color-mix(in srgb, var(--sec-hue) 60%, transparent);
+    background: color-mix(in srgb, var(--sec-hue) 22%, #161b1f);
     border-radius: 2px;
     color: color-mix(in srgb, var(--sec-hue) 75%, #ffffff);
   }
@@ -1661,7 +1672,7 @@
     z-index: 4;
     min-width: 0;
     padding: 0 4px;
-    border: 1px solid var(--sec-hue, #14b8a6);
+    border: 1px solid color-mix(in srgb, var(--sec-hue, #14b8a6) 45%, transparent);
     border-radius: 2px;
     background: #0c0d0f;
     color: #e6f1f2;
@@ -1769,8 +1780,8 @@
     color: #ffb46b;
   }
   .arr-section[data-selected='true'] {
-    box-shadow: none;
-    background: #253035;
+    box-shadow: var(--control-selected-shadow);
+    background: color-mix(in srgb, var(--sec-hue, #14b8a6) 42%, #191e24);
   }
   .arr-section-abs {
     position: absolute;

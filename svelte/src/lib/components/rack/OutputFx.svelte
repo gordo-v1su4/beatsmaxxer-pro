@@ -6,7 +6,8 @@
   import { program } from '$lib/studio/session';
   import { mapKind, type EffectArea } from '$lib/media/maps/mapData';
   import { hasMap } from '$lib/media/maps/mapAtlas';
-  import { cancelMaps, jobsFor, mapFiles, mapProgress, mapsBlocked, pendingMaps, prepareMaps, restoreMaps } from '$lib/media/maps/mapSession';
+  import { cancelMaps, mapFiles, mapSources, mapProgress, mapsBlocked, pendingMaps, prepareMaps, restoreMaps } from '$lib/media/maps/mapSession';
+  import { jobsFor } from '$lib/media/maps/mapSources';
   import HSlider from './HSlider.svelte';
   import { driveFor, driveLane } from '$lib/modules/musicDrive';
   import { outputMusic } from '$lib/stores/outputMusic';
@@ -21,7 +22,7 @@
     ['all','Full frame'],['person','Person only'],['background','Background only'],
     ['near','Depth · near'],['far','Depth · far']
   ];
-  const jobs=$derived(open>=0&&items[open]?jobsFor(items[open],$mapFiles):[]);
+  const jobs=$derived(open>=0&&items[open]?jobsFor(items[open],$mapSources):[]);
   const needed=$derived(jobs.filter(job=>$pendingMaps.some(p=>p.file===job.file&&p.kind===job.kind)||!hasMap(job.file,job.kind)));
   const status=$derived($mapProgress.applies&&jobs.some($mapProgress.applies)?$mapProgress:null);
   $effect(()=>{
@@ -126,7 +127,8 @@
           {/each}
         </select>
         {#if kind && !$mapProgress.busy}
-          {@const current=needed.find(job=>job.slot===clock.source)??needed[0]}
+          {@const current=needed.find(job=>job.file===$mapFiles[clock.source])??needed[0]}
+          {@const scheduled=current&&current.file!==$mapFiles[current.slot]}
           {@const block=$mapsBlocked||$transportDisplay.playing}
           <div class="pass" class:error={status?.error}>
             <span>{kind==='depth'?'Depth':'Person'} · {jobs.length-needed.length}/{jobs.length} ready</span>
@@ -137,12 +139,13 @@
             {:else if current}
               {#if block}<span>Stop playback and finish clip prep first.</span>{/if}
               <div class="line">
-                <button disabled={block} aria-label="Prepare {kind} for S{current.slot}"
-                  title={'Prepare '+current.file.name+' locally, once'} onclick={()=>prepareMaps([current])}>PREP S{current.slot}</button>
+                <button disabled={block} aria-label="Prepare {kind} for {scheduled?'scheduled ':''}S{current.slot}"
+                  title={'Prepare '+current.file.name+' locally, once'} onclick={()=>prepareMaps([current])}>{scheduled?'NEXT':'PREP'} S{current.slot}</button>
                 {#if needed.length>1}
                   <button disabled={block} aria-label="Prepare {kind} for all sources" onclick={()=>prepareMaps(needed)}>ALL {needed.length}</button>
                 {/if}
               </div>
+              {#if scheduled}<span title={current.file.name}>Scheduled · {current.file.name}</span>{/if}
               <span>Unprepared clips skip this effect.</span>
             {/if}
             {#if status?.message}<span role="status">{status.message}</span>{/if}

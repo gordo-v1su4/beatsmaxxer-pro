@@ -1,7 +1,8 @@
 export type MapKind = 'person' | 'depth';
 export type EffectArea = 'all' | 'person' | 'background' | 'near' | 'far';
 export const effectAreas = ['all', 'person', 'background', 'near', 'far'] as const;
-export const maxSamples = 2880; // 120 seconds at the program rate.
+export const MAP_FPS = 24;
+export const maxSamples = 120 * MAP_FPS;
 export interface ClipMap {
   kind: MapKind;
   width: number;
@@ -16,7 +17,7 @@ export function mapKind(area?: EffectArea): MapKind | undefined {
   if (area === 'near' || area === 'far') return 'depth';
 }
 
-/** Search by absolute source PTS. Ramps, backward seeks and holds need no history. */
+/** Search by source PTS relative to the first decoded picture. Ramps, backward seeks and holds need no history. */
 export function sampleIndex(times: Float32Array, seconds: number) {
   let lo = 0, hi = times.length;
   while (lo < hi) {

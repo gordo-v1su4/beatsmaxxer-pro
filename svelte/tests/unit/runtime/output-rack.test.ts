@@ -5,6 +5,12 @@ describe('program effect inserts',()=>{
   it('starts dry for workflows saved before output FX',()=>{
     expect(parseOutput()).toEqual({inserts:[],bypass:false});
   });
+  it('keeps the original shader mode for every saved look and the same order for the monitor',()=>{
+    const modes=['facet','flare','rush','split','ink','neon','ripple','sweep','stretch',
+      'fluted','grating','polar','offset','fiber','titanium'] as const;
+    expect(outputIds).toEqual(modes);
+    modes.forEach((id,index)=>expect(outputLooks[id].mode).toBe(index));
+  });
   it('validates all presets and preserves stage order, source scope and repeats',()=>{
     const presets=outputIds.flatMap(id=>outputLooks[id].presets.map((_,i)=>fromPreset(id,i)));
     expect(presets).toHaveLength(60);
@@ -36,6 +42,19 @@ describe('program effect inserts',()=>{
     expect(insertPack('chain:stage')[0].mix).toBeGreaterThan(0);
     expect(insertPack('ripple')).toEqual([fromPreset('ripple')]);
     expect(insertPack('__proto__')).toEqual([]);
+  });
+  it('preserves the response of each recipe stage and leaves legacy workflows unshaped',()=>{
+    for(const id of ['stage','flash','print']){
+      for(const item of insertPack('chain:'+id))expect(item).not.toHaveProperty('shape');
+    }
+    const stages=['glass','alloy','wire'].map(id=>insertPack('chain:'+id).map(
+      ({id,preset,mix,shape})=>[id,preset,mix,shape]
+    ));
+    expect(stages).toEqual([
+      [['fluted',0,87,'hit'],['polar',3,67,'flow'],['grating',0,86,'punch']],
+      [['rush',0,43,'punch'],['titanium',0,81,'flow'],['ripple',2,45,'hit']],
+      [['offset',1,73,'punch'],['fiber',0,64,'hit'],['flare',2,63,'flow']]
+    ]);
   });
   it('rejects invalid stages before restoring a workflow',()=>{
     const a=fromPreset('facet');

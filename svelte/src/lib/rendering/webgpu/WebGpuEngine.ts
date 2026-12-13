@@ -111,6 +111,8 @@ export interface CanvasBinding {
   placeholderFeedback: GPUTexture;
   placeholderFeedbackView: GPUTextureView;
   active: boolean;
+  /** A newly attached or revealed Arrange monitor has no picture yet. */
+  monitorPresented?: boolean;
 }
 
 interface BindingScheduleState {
@@ -531,6 +533,7 @@ export class WebGpuEngine {
   setCanvasActive(canvasId: string, active: boolean): boolean {
     const binding = this.bindings.get(canvasId);
     if (!binding) return false;
+    if (canvasId === PGM_MONITOR_ID && !active) binding.monitorPresented = false;
     binding.active = active;
     return true;
   }
@@ -595,6 +598,7 @@ export class WebGpuEngine {
 
     const existing = this.bindings.get(id);
     if (existing) {
+      if (id === 'pgm') this.pgmOutputView = null;
       existing.uniformBuffer.destroy();
       existing.feedback.textures[0].destroy();
       existing.feedback.textures[1].destroy();
@@ -654,6 +658,7 @@ export class WebGpuEngine {
   detachCanvas(id: string) {
     const binding = this.bindings.get(id);
     if (binding) {
+      if (id === 'pgm') this.pgmOutputView = null;
       binding.uniformBuffer.destroy();
       binding.feedback.textures[0].destroy();
       binding.feedback.textures[1].destroy();
@@ -699,7 +704,12 @@ export class WebGpuEngine {
       scheduled.push([id, binding, moduleId, sourceId, changeKey, stateKey]);
     }
 
-    if (scheduled.length === 0) return;
+    if (scheduled.length === 0) {
+      // Switching from Perform while stopped can mount a blank Arrange monitor
+      // without changing PGM. Present the cached image without stepping effects.
+      if (!frame.playing) this.encodePgmMonitor();
+      return;
+    }
     this.frameIndex += 1;
     if (!this.timingTextures) {
       this.markLoopWraps(scheduled);
@@ -1271,7 +1281,7 @@ export class WebGpuEngine {
     }
 
     if(binding.bindingId==='pgm')blitSource=this.finishProgram(encoder,binding,sourceId,blitSource,
-      ownedFrame?.pts??cachedLoopSeamPts??video?.currentTime);
+      ownedFrame?.clipSeconds??cachedLoopSeamPts??video?.currentTime);
     const blitBindGroup = this.blitBindGroupCache.get(blitSource, () =>
       this.device!.createBindGroup({
         layout: binding.blitBindGroupLayout,
@@ -1304,15 +1314,17 @@ export class WebGpuEngine {
   }
 
   /** Blit PGM's finished frame into the monitor canvas (ARRANGE's program view). */
-  private encodePgmMonitor(encoder: GPUCommandEncoder) {
+  private encodePgmMonitor(encoder?: GPUCommandEncoder) {
     const monitor = this.bindings.get(PGM_MONITOR_ID);
     const view = this.pgmOutputView;
-    if (!monitor || monitor.active === false || !view || !this.device || !this.sampler) return;
+    if (!monitor || !monitor.active || !view || !this.device || !this.sampler) return;
+    if (!encoder && monitor.monitorPresented) return;
+    const commands = encoder ?? this.device.createCommandEncoder();
     const group = this.blitBindGroupCache.get(view, () => this.device!.createBindGroup({
       layout: monitor.blitBindGroupLayout,
       entries: [{ binding: 0, resource: view }, { binding: 1, resource: this.sampler! }]
     }));
-    const pass = encoder.beginRenderPass({ colorAttachments: [{
+    const pass = commands.beginRenderPass({ colorAttachments: [{
       view: monitor.context.getCurrentTexture().createView(),
       clearValue: { r: 0.02, g: 0.025, b: 0.03, a: 1 }, loadOp: 'clear', storeOp: 'store'
     }] });
@@ -1320,6 +1332,8 @@ export class WebGpuEngine {
     pass.setBindGroup(0, group);
     pass.draw(3);
     pass.end();
+    if (!encoder) this.device.queue.submit([commands.finish()]);
+    monitor.monitorPresented = true;
   }
 
   /** A separate processing path, sharing canvases, cadence and the GPU device. */
@@ -1332,7 +1346,7 @@ export class WebGpuEngine {
     this.bindingSchedule.clear();
   }
 
-  private finishProgram(encoder: GPUCommandEncoder,binding:CanvasBinding,sourceId:string,source:GPUTextureView,pts?:number) {
+  private finishProgram(encoder: GPUCommandEncoder,binding:CanvasBinding,sourceId:string,source:GPUTextureView,clipSeconds?:number) {
     if(!liveRack.inserts.length || !this.device) {
       this.inserts?.releaseImages();
       return source;
@@ -1340,8 +1354,8 @@ export class WebGpuEngine {
     const slot=program?.main.slot??RACK_SLOT_IDS.findIndex(s=>s===sourceId);
     const frame=this.frameCtx.timeline;
     if(!frame)return source;
-    // The resident sample may be held, ramped, reversed or an incoming intercut.
-    const time=usesMaps ? mapTime(sourceForMap(slot),pts??NaN,program) : undefined;
+    // Map samples start at the first displayed picture, even on a nonzero-PTS track.
+    const time=usesMaps ? mapTime(sourceForMap(slot),clipSeconds??NaN,program) : undefined;
     const chain=drivenInserts(liveRack,slot,liveMusic,frame,time);
     if(!chain.length)return source;
     this.inserts??=new OutputPass(this.device,this.format);
@@ -1377,8 +1391,8 @@ export class WebGpuEngine {
     const frame = this.frameCtx.timeline;
     if (binding.bindingId === 'pgm') {
       if(view){
-        const pts=usesMaps&&program?this.timingTextures?.(RACK_SLOT_IDS[program.main.slot])?.pts:selected?.pts;
-        view=this.finishProgram(encoder,binding,sourceId,view,pts);
+        const picture=usesMaps&&program?this.timingTextures?.(RACK_SLOT_IDS[program.main.slot]):selected;
+        view=this.finishProgram(encoder,binding,sourceId,view,picture?.clipSeconds);
       }
       this.pgmOutputView = view;
     }

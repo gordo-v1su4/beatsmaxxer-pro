@@ -3,6 +3,7 @@ export interface OwnedVideoFrame {
   /** Copy the selected atlas region before the first draw that needs it. */
   encodeCopy?: (encoder:GPUCommandEncoder)=>void;
   pts: number;
+  clipSeconds: number;
   frameId: number;
   width: number;
   height: number;

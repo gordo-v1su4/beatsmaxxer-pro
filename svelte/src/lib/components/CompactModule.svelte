@@ -142,7 +142,7 @@
       aria-label={collapsed ? `Expand ${mod.name} controls` : `Collapse ${mod.name} controls`}
       aria-expanded={!collapsed}
       aria-controls={`${slotCanvasId}-advanced-controls`}
-      style="width:14px;height:14px;border:1px solid #1e2226;border-radius:2px;display:flex;align-items:center;justify-content:center;cursor:pointer;background:linear-gradient(180deg,#1c1e22,#141618);padding:0;flex-shrink:0"
+      style="width:14px;height:14px;border:0;border-radius:var(--control-radius);display:flex;align-items:center;justify-content:center;cursor:pointer;background:linear-gradient(180deg,#1c1e22,#141618);padding:0;flex-shrink:0"
     >
       <svg width="7" height="4" viewBox="0 0 7 4" style="transform:{collapsed ? 'rotate(180deg)' : 'none'};transition:transform 0.15s">
         <path d="M0 0 L3.5 4 L7 0" fill="none" stroke={collapsed ? mod.accentColor : '#3a4050'} stroke-width="1.2" />
@@ -207,9 +207,9 @@
               title={btn.label}
               aria-label={btn.label}
               aria-pressed={isActive}
-              style="border-color:{isActive ? mod.accentColor + '66' : '#0e1012'};background:{isActive
-                ? `linear-gradient(180deg,${mod.accentColor}22,${mod.accentColor}11)`
-                : '#191b1d'};color:{isActive ? mod.accentColor : '#3a4050'}"
+              style="background:{isActive
+                ? `color-mix(in srgb,${mod.accentColor} 20%,#15181c)`
+                : '#191b1d'};color:{isActive ? mod.accentColor : '#8494a1'}"
               onclick={() => updateParams(mod.id, btn.set)}
             >
               <FoldGlyph kind={btn.label} color={mod.accentColor} dim={!isActive} />
@@ -316,14 +316,13 @@
     min-width: 0;
     height: 20px;
     padding: 0;
-    border-style: solid;
-    border-width: 1px;
-    border-radius: 2px;
+    border: 0;
+    border-radius: var(--control-radius);
     cursor: pointer;
     box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.4);
     transition: background 0.08s, border-color 0.08s;
   }
-  .fold-btn:hover {
+  .fold-btn:hover:not([aria-pressed=true]) {
     background: #1e2022 !important;
   }
 

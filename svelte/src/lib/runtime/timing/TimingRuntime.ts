@@ -35,7 +35,7 @@ import type { TimingSettings } from '$lib/stores/timing';
 import { timingOriginalSceneClips } from './sceneOriginals';
 import { slotPreparation, scenePreparation, type PreparationProgress, preparedSlowMotionFile, prepareSlowMotionFile, originalSlowMotionFile, resumeInterpolationJob, rampUsesRealtime, clearRealtimeFailure } from './preparation';
 
-type FrameView = Pick<TimingTexture,'view'|'pts'|'encodeCopy'>;
+type FrameView = Pick<TimingTexture,'view'|'pts'|'clipSeconds'|'encodeCopy'>;
 
 const preparedEffect=(config:ClipTiming)=>config.effect==='off'?config.lastEffect??'ramp':config.effect;
 
@@ -466,12 +466,13 @@ export class TimingRuntime {
       if(staged)videoPool.get(slot)?.pause();
       const pic:FrameView|null=staged?bank.frameAt(seconds,slot,'on-draw'):bank.frameAt(seconds,slot,frame,slot===primary?scene.rate:slot===secondary?scene.incomingRate:1);
       if(!pic)continue;
-      const texture:TimingTexture={view:pic.view,encodeCopy:pic.encodeCopy,pts:pic.pts,requestedSeconds:seconds,width:bank.width,
+      const texture:TimingTexture={view:pic.view,encodeCopy:pic.encodeCopy,pts:pic.pts,clipSeconds:pic.clipSeconds,requestedSeconds:seconds,width:bank.width,
         height:bank.height,effect:'ramp',samplePath:staged?'resident-frame-bank':'cached-video-texture'};
       this.selected.set(slot,texture);
       if(staged&&slot===primary&&['Motion echo','Time panels'].includes(scene.main.look)){
         const old=bank.frameAt(scene.history,'studio-history','on-draw');
-        if(old)this.selected.set('studio-history',{...texture,view:old.view,encodeCopy:old.encodeCopy,pts:old.pts,requestedSeconds:scene.history});
+        if(old)this.selected.set('studio-history',{...texture,view:old.view,encodeCopy:old.encodeCopy,
+          pts:old.pts,clipSeconds:old.clipSeconds,requestedSeconds:scene.history});
       }
     }
     const target=RACK_SLOT_IDS[scene.main.slot];
@@ -596,7 +597,8 @@ export class TimingRuntime {
         const resident:FrameView|null = entry.bank instanceof StreamingFrameSource
           ? entry.bank.frameAt(clock.sourceSeconds,slot,frame,clock.rate)
           : entry.bank.frameAt(clock.sourceSeconds,slot,'on-draw');
-        if (resident) this.selected.set(slot,{view:resident.view,encodeCopy:resident.encodeCopy,pts:resident.pts,requestedSeconds:clock.sourceSeconds,width:entry.bank.width,height:entry.bank.height,effect:config.effect,
+        if (resident) this.selected.set(slot,{view:resident.view,encodeCopy:resident.encodeCopy,pts:resident.pts,
+          clipSeconds:resident.clipSeconds,requestedSeconds:clock.sourceSeconds,width:entry.bank.width,height:entry.bank.height,effect:config.effect,
           samplePath:entry.bank instanceof StreamingFrameSource?'cached-video-texture':'resident-frame-bank',
           sampler:'samplerJump' in clock&&(config.sampler.behavior==='continuous'||clock.state==='burst')?{controls:clock.samplerControls,accentTime:clock.samplerAccentTime,jump:clock.samplerJump,slice:clock.samplerSlice,slices:clock.samplerSlices}:undefined});
       }

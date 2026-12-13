@@ -15,6 +15,8 @@ A fresh session accepts a song and several videos together. With no MIDI, Perfor
 
 **Timing** controls which shot is on air, the cut point, motion and the transition. **Perform** opens the rack. With **Edit On + FX**, the same song edit still drives the picture. Output FX is shared across both views. **Live Rack** switches to manual and automatic live cuts while stopped. Switching back recalls the edit. In the edit, a PGM pad auditions a source. Select the same pad again or choose **Return to Edit** to follow the current song position. Arrange keeps the program source and song clock.
 
+The selected button takes the effect’s matte color. The light keyboard focus ring follows Tab. In the manual Timing view, **RAND** and the **Order** menu update the same schedule. Turning RAND off holds the current source. An explicitly chosen Timing order can be undone and redone. The ramp bank shows all 16 shapes and marks the one that matches the current curve. Moving a point clears the mark. Undo restores the curve and its matching mark.
+
 **Chain Preset** loads three editable stages and keeps the previous rack available for A/B. Changes made to either side are kept when swapping. **Add Effect** appends a single filter or another three-stage recipe, up to six stages. **Bypass** leaves the edit and all settings in place. Saving a workflow saves the active chain. Restoring a workflow starts a new comparison.
 
 | Chain | First stage | Second stage | Third stage |
@@ -29,13 +31,13 @@ Each new filter has four presets. The source readout and meter show the current 
 
 ## Optional local isolation
 
-Choose a source and area on an expanded output effect. **Full frame** is the default. **Person only** and **Background only** use opposite sides of the same person matte. **Depth near** and **Depth far** use a second, independently prepared map. A pass runs on a selected slot or the remaining applicable clips. It can prepare the original or a 4× source. The video stays on the device. First use downloads a verified copy of the selected model, about 13 MB for MODNet or 50 MB for Depth Anything V2 Small, plus the browser inference runtime. See the [model notices](../../svelte/static/licenses/video-analysis/NOTICE.md).
+Choose a source and area on an expanded output effect. **Full frame** is the default. **Person only** and **Background only** use opposite sides of the same person matte. **Depth near** and **Depth far** use a second, independently prepared map. A pass runs on one clip or all applicable clips. This includes scheduled section banks and the captured clips in replay mode. The same file in multiple slots needs only one map of each type. It can prepare the original or a 4× source. The video stays on the device. First use downloads a verified copy of the selected model, about 13 MB for MODNet or 50 MB for Depth Anything V2 Small, plus the browser inference runtime. See the [model notices](../../svelte/static/licenses/video-analysis/NOTICE.md).
 
 - Preparation runs only while stopped. Pressing Play or Cancel terminates the worker and keeps completed clips. A missing map skips that one insert. All other inserts and ordinary playback continue.
-- The worker decodes native presentation timestamps, samples up to 24 times per second and writes one 8-bit value per texel. A 96 fps source still supplies the video frames. The renderer interpolates only the map samples at the selected source time, including during ramps and backward seeks. This never blends two video shots.
-- Maps are keyed in IndexedDB by content hash, kind and processing version. Reloading a workflow can reuse them offline if browser storage is available. A changed clip needs its own pass. The cached model and result are local to the browser origin. Neither is embedded in the workflow.
+- The worker decodes native presentation timestamps, samples up to 24 times per second and writes one 8-bit value per texel. A 96 fps source still supplies the video frames. Map time starts at the first displayed frame, including when the video’s original timestamps begin above or below zero. The renderer interpolates only the map samples at the selected source time, including during ramps and backward seeks. This never blends two video shots.
+- The IndexedDB key includes the clip content hash, model checksum, input dimensions, sampling rate, map type and processing revision. Reloading a workflow can reuse them offline if browser storage is available. A changed clip needs its own pass. The cached model and result are local to the browser origin. Neither is embedded in the workflow.
 - For person mattes the worker runs MODNet in channels-first layout at 1280 × 736 and averages 4 × 4 blocks into a 320 × 184 mask. This avoids the broken masks seen with automatic channels-last conversion on the test GPU. For depth, the worker normalizes the 252 × 140 inverse-depth samples over the clip. A second shader pipeline is prepared only for these mapped inserts. Full-frame stages never bind a map.
-- The limit is two minutes per source and 384 MiB of resident map textures across the bank. Unloading clips releases their textures. Group shots may include several people. Dark, distant subjects and fast edges are more error-prone. The depth split is relative to each clip. During a two-source Luma or Whip wipe, isolation is skipped because the mixed picture has no single source map. Full-frame effects still apply.
+- The limit is two minutes per source and 384 MiB of resident map textures across the bank. A bank change keeps every map that the upcoming and returning sections can use. Removing the last live or scheduled use of a clip frees its map textures. Group shots may include several people. Dark, distant subjects and fast edges are more error-prone. The depth split is relative to each clip. During a two-source Luma or Whip wipe, isolation is skipped because the mixed picture has no single source map. Full-frame effects still apply.
 
 ## Two local Redline workflows
 
@@ -68,6 +70,7 @@ The individual drivers are useful for diagnosis.
 2. In Beatsmaxxer’s `svelte` folder, set `DEV_URL` to the Vite URL, `FRAME_LAB_ROOT` to the local Frame Lab checkout and `FRAME_LAB_COMPARE=1`. Run `bun scripts/verify-perform-grooves.mjs`. For the long run set `TEST_GROOVE=DOT` and `RACK_SECONDS=120`. The driver uses the visible Workflow menu. With `MANUAL_SETUP=1` it builds the setup using the regular Perform controls. Clear these overrides for other checks.
 3. Run `bun scripts/verify-live-pulse.mjs` for Skip, bar-quantized manual picks, save/load and the round trip through Timing. Run `bun scripts/verify-frame-lab.mjs` for the edited seam. Run `bun scripts/verify-auto-edit.mjs` for editing, undo, the library and the Arrange monitor. Set `CHECK_EXPORTS=1` to include actual browser exports.
 4. For local analysis without a hosted service use `bun scripts/verify-local-grid.mjs` and `bun scripts/verify-standalone-song.mjs` with a local-only Vite instance. The latter uses the song and clip pickers. It verifies music-driven shader uniforms, playback and an automatically built edit without loading a prepared analysis bundle.
+5. Run `bun scripts/verify-studio-controls.mjs` in the same Vite environment as the Redline demo to check RAND, selected controls, ramp presets, edit undo and Sentinel routes in visible Chrome.
 
 The paired driver accepts `OUTPUT_CHAIN=glass`, `alloy` or `wire` as well as the original recipes. Setting `CHECK_AREAS=1` prepares both map types using the visible editor controls before the performance test. It downloads the optional models into a fresh browser context. The driver checks the actual program uniforms against source timestamps and the song's spectral data. With a local production preview as `DEV_URL`, `bun scripts/verify-clip-maps.mjs` checks the cold and cached paths. Set `CHECK_STUDIES=1` with `bun scripts/verify-auto-edit.mjs` for three 720p loop exports that share one edit.
 
@@ -103,7 +106,27 @@ Each editor run set had 2,160 regular ticks, 165 changes, 855 musical attacks, 2
 
 On this desktop a fresh 12-clip preparation took 20.89 seconds for depth and 46.04 seconds for people. This included initialization and download in a clean Chrome context. The bank represents 48.04 seconds of footage and 1,153 samples per pass. The two atlases together use about 118 MiB. A separate reload recovered all 12 depth maps in 0.24 seconds and all 12 mattes in 0.52 seconds with no inference download. Pressing Play during preparation interrupted the worker and preserved the finished clip.
 
-With both passes active, the editor played at 1×, then 1.1× and back to 1×. The measured song-clock rates were 1.003×, 1.102× and 1.003×. The UI reported 125, 137 and 125 BPM. All 494 inspected program frames showed the expected source. The browser's audio analyser recorded an active signal throughout.
+The detailed scores distinguish regular 24 fps ticks from redraws on musical events. Frame Lab exposes its per-deck cache misses. The editor checks whether a resident frame was present at each draw and compares copied program timestamps with the scheduled frame. It does not expose a direct cache counter. In the two Glass House comparisons above, 64,224 resident checks found zero missing selections. All 16 repeated program timestamps matched the planned source frame. No adjacent regular ticks repeated, and no browser callback gap exceeded 100 ms. Each straight run had one gap between the initial picture and the next picture of 84.0 or 84.8 ms. Callbacks continued every 14–20 ms while the audible song clock stayed at zero, followed by the first scheduled 24 fps advance. These gaps are counted separately in the updated report.
+
+With both passes active and all 12 clips loaded, the editor played at 1×, then 1.1× and back to 1×. The measured song-clock rates were 1.0030×, 1.1004× and 1.0022×. The engine returned from 137.442661 BPM to its original 124.947874 BPM, preserving fractional tempo even though the display rounds to 137 and 125. All 499 inspected program frames showed the expected source. The browser's audio analyser recorded an active signal throughout. A full reload in this window restored the 12 depth maps in 0.53 seconds and the 12 person mattes in 0.31 seconds.
+
+### Final rack and control checks
+
+All three chains played the same 12-source schedule. Each row combines straight, swung and dotted runs of 30 seconds each, with changes on every eligible 1 BT step and Music Pulse set to 40%. Glass House used both prepared passes. Each chain ran against fresh Frame Lab captures on matching media. Liquid Chrome was repeated after the stopped-monitor fix. Times end at browser queue submission.
+
+| Chain | Editor ticks | Changes | Musical triggers | Program draws | Worst cut | Worst trigger |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Glass House with isolation | 2,160 | 165 | 855 | 2,681 | 19.04 ms | 19.83 ms |
+| Liquid Chrome | 2,160 | 165 | 966 | 2,673 | 19.58 ms | 19.75 ms |
+| Signal Press | 2,160 | 165 | 1,044 | 2,670 | 18.86 ms | 19.88 ms |
+
+There were no missed ticks, wrong sources, late cuts, lost triggers or new video uploads during these passages. Glass House matched 3,543 mask positions. Each of its eight repeated program timestamps was scheduled. None occurred between consecutive regular ticks. The 2 gaps above 83.33 ms occurred between the picture at song time zero and the first advance. These measured 83.8 ms with Glass House and 86.6 ms with Liquid Chrome. Across all three chains, 96,288 resident checks found the expected frames. Playback was available 6.22 seconds after source import for Glass House and 5.38 seconds for Liquid Chrome. Opting in added 21.22 seconds of preparation for depth and 49.20 seconds for people across the twelve clips in a fresh browser.
+
+In a clean Chrome context on the production preview, person isolation and depth took 4.22 and 3.41 seconds on the test clip. Reloading the project restored them in 0.12 and 0.02 seconds respectively. No video upload or repeated inference download was observed.
+
+At desktop widths of 1,140, 1,440 and 1,920 pixels, the control check examined 588 controls, clicked each of the 16 ramp keys at each width, and checked the RAND label in both views. Sentinel retained a changed MIDI part across views. Auto-map restored the defaults and Escape returned focus to the Sentinel button.
+
+Switching from Perform to Arrange with the transport stopped used to show a black monitor when there were no new frames to submit. The monitor now copies the finished picture once, without advancing effects or the song. The test inspects the actual screenshot, excluding the program label. A separate scheduler test covers activation, resize and idle submission counts.
 
 ### First play and shader compilation
 
@@ -146,7 +169,11 @@ The eight-bar audition spans the first red-to-black change at 69.625729 s. A liv
 
 Across the four 540p runs there were 1,706 GPU submissions for 1,706 program draws, down from two submissions per draw. Every checked view matched. No regular ticks were missing and no new external uploads occurred. The Timing figures measure selection at the song position. The Perform figures above include command encoding through submission. They cannot be compared directly.
 
+A later seam check with 12 prepared sources produced 388, 444, 483 and 390 draws respectively. All 44 cuts were on time. All 1,788 checked views matched, with no missed tick or new video upload. The longest animation callback gap was 24.4 ms.
+
 The saved browser exports for Intercut dry, Intercut with musical inserts, and Jump cut each contain 369 frames of 1280×720 H.264 video at 24 fps. Their AAC bitstreams have identical SHA-256 hashes. The test media and browser exports are local artifacts.
+
+Five more exports share the same eight-bar Intercut loop. The dry version, Glass House, Glass House with prepared isolation, Liquid Chrome and Signal Press all have 369 frames at 24 fps, exactly 15.375 seconds of 1280×720 H.264. With the same gain, all five have identical AAC payloads, including the isolated take exported after the tempo round trip.
 
 ### When tuning latency
 

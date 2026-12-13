@@ -12,7 +12,9 @@
   let H=$state(246);
   const top=$derived(Math.min(120, 32*246/H)), bottom=246;
   onMount(()=>{const resize=new ResizeObserver(([entry])=>{W=Math.max(200,entry.contentRect.width);H=Math.max(1,entry.contentRect.height);});resize.observe(svg);return ()=>resize.disconnect();});
-  const x = (v:number) => 8+v*(W-16);
+  const left=40, right=10;
+  let toolsWidth=$state(0);
+  const x = (v:number) => left+v*(W-left-right);
   const ry = (r:number) => r*246/H;
   const minRate=.25;
   const maxRate=$derived(Math.max(2,...ramp.points.map(p=>Math.ceil(yToRate(p.y)*4)/4)));
@@ -29,11 +31,15 @@
   function position(e:PointerEvent) {
     const p = new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM()!.inverse());
     const rate=Math.max(minRate,plotMinRate+clamp01((bottom-p.y)/(bottom-top))*(maxRate-plotMinRate));
-    return { x:snapPosition((p.x-8)/(W-16),e.altKey?'off':snap,ramp.cycleBeats),y:rateToY(e.altKey?rate:snapRate(rate)) };
+    return { x:snapPosition((p.x-left)/(W-left-right),e.altKey?'off':snap,ramp.cycleBeats),y:rateToY(e.altKey?rate:snapRate(rate)) };
   }
   function edit(points:CurvePoint[]) { onchange({...ramp, shape:ramp.legacy?'smooth':ramp.shape,legacy:undefined,points:normalizePoints(points)}); }
   function down(e:PointerEvent,id?:string) {
     if(e.button!==0) return;
+    if (!id) {
+      const point = new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM()!.inverse());
+      if (point.x<left || point.x>W-right || point.y<ry(20)) return;
+    }
     beginTimingGesture();
     // Keep anchor clicks targeted at the anchor so native double-click deletion
     // still works; move/up bubble to the SVG while the anchor owns capture.
@@ -74,7 +80,7 @@
       <line x1={x(beat/ramp.cycleBeats)} x2={x(beat/ramp.cycleBeats)} y1="22" y2={bottom} stroke={isBar?'#293135':isBeat?'#303c40':'#202a2e'} stroke-width={isBar?1:.6}/>
     {/each}
     {#each rateTicks as rate (rate)}
-      <line x1="0" x2={W} y1={y(rateToY(rate))} y2={y(rateToY(rate))} stroke={rate===1?'#526c65':rate%1===0?'#303c40':'#202a2e'} stroke-width=".6"/>
+      <line x1={left} x2={W-right} y1={y(rateToY(rate))} y2={y(rateToY(rate))} stroke={rate===1?'#526c65':rate%1===0?'#303c40':'#202a2e'} stroke-width=".6"/>
     {/each}
     <path d={`${path} L${x(1)},${bottom} L${x(0)},${bottom}Z`} fill={ACCENTS.speedramp+'12'} pointer-events="none"/>
     <path d={path} fill="none" stroke={ACCENTS.speedramp} stroke-width="1.5" pointer-events="none"/>
@@ -91,17 +97,18 @@
   <div class="curve-x-labels" aria-hidden="true">
     {#each ticks as beat (beat)}
       {@const isLabel=beat>0 && (beat===ramp.cycleBeats || Math.abs(beat/labelStep-Math.round(beat/labelStep))<1e-6)}
-      {#if isLabel}<span style={`left:${beat/ramp.cycleBeats*100}%;transform:translateX(${beat===ramp.cycleBeats?'-100%':'-50%'})`}>{beat.toFixed(beat%1===0?0:1)}</span>{/if}
+      {#if isLabel && x(beat/ramp.cycleBeats)>toolsWidth+18}<span style={`left:${x(beat/ramp.cycleBeats)/W*100}%;transform:translateX(${beat===ramp.cycleBeats?'-100%':'-50%'})`}>{beat.toFixed(beat%1===0?0:1)}</span>{/if}
     {/each}
   </div>
   <div class="curve-y-labels" aria-hidden="true">
     {#each rateTicks as rate (rate)}
-      {@const isLabel=rate===minRate || Math.abs(rate*2-Math.round(rate*2))<1e-6}
+      {@const stepHeight=(bottom-top)*H/246*.25/(maxRate-plotMinRate)}
+      {@const isLabel=rate===minRate ? stepHeight>=11 : (rate%1===0 || (rate%1===.5 && stepHeight>=5.5))}
       {#if isLabel}<span style={`top:${y(rateToY(rate))/246*100}%`}>{rate===.25?'0.25':rate.toFixed(rate%1===0?0:1)}×</span>{/if}
     {/each}
   </div>
 </div>
-<div class="curve-tools">
+<div class="curve-tools" bind:clientWidth={toolsWidth}>
   <span>{anchor?`${yToRate(anchor.y).toFixed(2)}× · BEAT ${(anchor.x*ramp.cycleBeats+1).toFixed(2)}`:'SELECT A DOT TO EDIT'} · DELETE / BACKSPACE</span>
   <button disabled={!canRemove} onclick={()=>{if(selected)remove(selected);}} title={canRemove?'Delete selected interior point':'Cycle endpoints cannot be deleted'}>DELETE POINT</button>
 {#if ramp.shape==='tension' && anchor}
@@ -110,7 +117,7 @@
 </div>
 <style>
   .curve-x-labels,.curve-y-labels{pointer-events:none}
-  .curve-tools{height:26px;display:flex;align-items:center;gap:12px;padding:0 8px;color:#6a7a8a;font:7px var(--font-mono)}
+  .curve-tools{height:26px;display:flex;align-items:center;gap:12px;padding:0 8px;color:#98a7b4;font:500 9px/1.2 var(--font-ui)}
   .curve-tools button{font:500 9px/1.25 var(--font-ui);padding:2px 5px;color:#91a9a4;background:#151b1d;border:1px solid var(--control-hairline);border-radius:var(--control-radius);cursor:pointer}.curve-tools button:disabled{opacity:.4;cursor:default}
-  .curve-canvas{position:relative;min-width:0}.curve-canvas svg{display:block;width:100%;height:var(--timing-plot-height,200px);min-width:0;touch-action:none;cursor:crosshair}.curve-canvas span{position:absolute;pointer-events:none;white-space:nowrap;font:9px/1 var(--font-mono);color:#4c5b5a}.curve-x-labels{position:absolute;inset:0 0 auto 0;height:22px}.curve-x-labels span{top:2px}.curve-y-labels{position:absolute;inset:0 auto 0 0;width:42px}.curve-y-labels span{left:12px;transform:translateY(-50%);color:#49645f;font-size:8px}.curve-canvas g{cursor:grab}.curve-canvas g:focus{outline:none}.curve-canvas g:focus ellipse:last-child{stroke:#e5fff7;stroke-width:2}.tension{display:flex;align-items:center;gap:12px;padding:4px 10px;color:#76b5aa;font:8px var(--font-mono)}.tension input{width:160px;accent-color:#14b8a6}
+  .curve-canvas{position:relative;min-width:0}.curve-canvas svg{display:block;width:100%;height:var(--timing-plot-height,200px);min-width:0;touch-action:none;cursor:crosshair}.curve-canvas span{position:absolute;pointer-events:none;white-space:nowrap;font:9px/1 var(--font-mono);color:#758986}.curve-x-labels{position:absolute;inset:0 0 auto 0;height:22px}.curve-x-labels span{top:2px}.curve-y-labels{position:absolute;inset:0 auto 0 0;width:42px}.curve-y-labels span{right:10px;transform:translateY(-50%);color:#76988e;font-size:9px}.curve-canvas g{cursor:grab}.curve-canvas g:focus{outline:none}.curve-canvas g:focus ellipse:last-child{stroke:#e5fff7;stroke-width:2}.tension{display:flex;align-items:center;gap:12px;padding:4px 10px;color:#8acaba;font:500 9px/1.2 var(--font-ui)}.tension input{width:160px;accent-color:#14b8a6}
 </style>

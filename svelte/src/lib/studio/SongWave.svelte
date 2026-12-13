@@ -99,7 +99,7 @@
       ctx.fillRect(0, 0, width, top);
       const spacing = [0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600]
         .find(n => n * width / span >= 70) ?? 900;
-      ctx.font = '10px ui-monospace, monospace';
+      ctx.font = '500 10px ' + getComputedStyle(c).fontFamily;
       for (let t = Math.ceil(start / spacing) * spacing; t < end; t += spacing) {
         const x = Math.round((t - start) / span * width);
         const label = timecode(t) + (spacing < 1 ? (t % 1).toFixed(2).slice(1) : '');

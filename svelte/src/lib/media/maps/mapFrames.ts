@@ -1,8 +1,6 @@
 import { ALL_FORMATS, BlobSource, Input, VideoSampleSink } from 'mediabunny';
 
-import { maxSamples } from './mapData';
-
-const MAP_FPS = 24;
+import { MAP_FPS, maxSamples } from './mapData';
 
 /**
  * Worker-only preparation pass. Use the resident bank's WebCodecs sink and

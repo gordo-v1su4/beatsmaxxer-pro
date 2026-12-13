@@ -7,7 +7,6 @@
     queuedPgmSource,
     intervalBeats,
     feel,
-    autoRandom,
     formatQuantizeLabel,
     PGM_INTERVALS,
     type PgmFeel
@@ -16,7 +15,7 @@
   import { activeEdit, programDisplay } from '$lib/studio/programDisplay';
   import { draft, override } from '$lib/studio/session';
   import { currentRackSlotForModule, rackBottom, rackTop, videoLayers, bypassed } from '$lib/stores/rack';
-  import { timingStatus, timingSettings, effectiveClipTiming, timingPgmFollowsTriggers, timingSlotEnabled } from '$lib/stores/timing';
+  import { timingStatus, timingSettings, effectiveClipTiming, timingPgmFollowsTriggers, timingSlotEnabled, railRandomActive, toggleRailRandom } from '$lib/stores/timing';
   import { timingEffectAccent } from './timing/presentation';
   import { arrangementMode } from '$lib/arrangement/transportMode';
   import PgmMidiLane from './PgmMidiLane.svelte';
@@ -284,11 +283,11 @@
       {:else}
         <div class="cut-controls" style:--key-accent={activeColor}>
           <button type="button" class="rail-key random" disabled={triggerDriven}
-            aria-pressed={$autoRandom && !triggerDriven}
+            aria-pressed={$railRandomActive && !triggerDriven}
             title={triggerDriven ? 'PGM follows the Timing trigger source below. Choose PGM SOURCE there to use these controls.'
               : eventDrivenPerform ? 'Switch at selected musical accents after the current effect finishes'
               : `Auto-switch to a random channel on the next ${quantizeLabel} boundary`}
-            onclick={() => autoRandom.update((v) => !v)}>RAND</button>
+            onclick={toggleRailRandom}>RAND</button>
           <span class="cut-hint">{cutHint}</span>
           {#if eventDrivenPerform}
             <div class="cut-row" role="group" aria-label="Global automatic cut trigger interval">

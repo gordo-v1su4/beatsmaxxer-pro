@@ -82,6 +82,8 @@
   </div>
 </div>
 <style>
-  .chance{width:120px;flex-shrink:0}.chance>span{display:flex;justify-content:space-between;font:7px var(--font-ui);color:#87949e}.chance b{font-weight:400;color:#9eacb3}
-  .trigger-controls{display:flex;flex-wrap:wrap;align-items:center;gap:9px;padding:8px;border-bottom:1px solid #252a2e;background:#111315;color:#6a7a8a;font:7px var(--font-ui);letter-spacing:.05em}.scope{color:#87949e;font-size:7px}.signal{flex-basis:100%;font:8px var(--font-ui);color:#6a7a8a}label{display:flex;gap:5px;align-items:center}button,input,select{font:500 9px/1.25 var(--font-ui);background:linear-gradient(#1a1c1f,#131517);border:1px solid var(--control-hairline);border-radius:var(--control-radius);color:#7f8d97;padding:3px 5px}input{width:45px}select{max-width:220px}select option{background:#131719}button,select{cursor:pointer}.file{display:none}
+  .chance{width:120px;flex-shrink:0}.chance>span{display:flex;justify-content:space-between;font:8px var(--font-ui);color:#9ba9b7}.chance b{font-weight:400;color:#9eacb3}
+  .trigger-controls{display:flex;flex-wrap:wrap;align-items:center;gap:9px;padding:8px;border-bottom:1px solid #252a2e;background:#111315;color:#8999a9;font:8px var(--font-ui);letter-spacing:.04em}.scope{color:#9ba9b7;font-size:8px}.signal{flex-basis:100%;font:8px var(--font-ui);color:#6a7a8a}label{display:flex;gap:5px;align-items:center}button,input,select{font:500 9px/1.25 var(--font-ui);background:#1b1e21;border:1px solid transparent;border-radius:var(--control-radius);color:#a7b5c1;padding:3px 5px}input{width:49px}select{max-width:220px}select option{background:#131719}button,select{cursor:pointer}
+  button:enabled:hover,select:enabled:hover{background:#252b30;color:var(--ink)}
+  .file{display:none}
 </style>

@@ -1455,7 +1455,7 @@
     height: var(--top-control-height);
     padding-inline: 8px;
     background: linear-gradient(180deg, #161a1e, #101418);
-    border: 1px solid #1e2226;
+    border: 1px solid var(--control-hairline);
     border-radius: var(--control-radius);
     cursor: pointer;
     color: var(--ink-dim);

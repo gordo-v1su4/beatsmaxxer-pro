@@ -1,16 +1,22 @@
 // Build a self-contained inspection page from local traces, after playback.
 import {resolve} from 'node:path';
 import clips from '../src/lib/studio/selects.json';
+import {scoreCadence,scoreLabCadence} from './score-perform.mjs';
 
-export async function writeReport(dir){
+export async function renderReport(dir){
   const read=name=>Bun.file(resolve(dir,name+'.json')).json();
   const {started,pass,comparisons}=await read('summary');
   const runs=[];
   for(const {pass,lab,editor,attacks} of comparisons){
     const {groove,duration}=editor;
     const key={straight:'STR8',swing:'SWNG',dotted:'DOT'}[groove]+(duration===30?'':'-'+duration);
-    const {programCuts}=await read('12-remap-beat-'+groove);
-    const {result}=await read('perform-'+key);
+    const reference=await read('12-remap-beat-'+groove);
+    const capture=await read('perform-'+key);
+    const {programCuts}=reference,{result}=capture;
+    // Older archives lack oracle classifications. Show their observed
+    // repeats as unverified until the archived schedule is scored.
+    lab.cadence??=scoreLabCadence(reference);
+    editor.cadence??=scoreCadence(capture,undefined,duration);
     let cursor=0;
     const cuts=programCuts.slice(1).map(c=>{
       while(cursor<result.length&&result[cursor].time+1e-8<c.scheduled)cursor++;
@@ -23,7 +29,10 @@ export async function writeReport(dir){
   }
   const names=clips.map(c=>c.name.replace(/^\d+-|\.mp4$/g,''));
   const data=JSON.stringify({started,pass,runs,names}).replaceAll('<','\\u003c');
-  await Bun.write(resolve(dir,'report.html'),page(data));
+  return page(data);
+}
+export async function writeReport(dir){
+  await Bun.write(resolve(dir,'report.html'),await renderReport(dir));
 }
 if(import.meta.main)await writeReport(resolve(Bun.argv[2]));
 
@@ -32,29 +41,30 @@ function page(data){
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Beatsmaxxer Pro · Frame Lab comparison</title>
 <style>
-:root{color-scheme:dark;--fg:#d7dfe1;--line:#32393d;--muted:#97a6ac;--studio:#77e1c0;--lab:#ffb179;--bad:#ff917e}
+:root{color-scheme:dark;--fg:#d7dfe1;--line:#59636980;--muted:#97a6ac;--studio:#77e1c0;--lab:#ffb179;--bad:#ff917e}
 *{box-sizing:border-box}
-body{margin:0;background:#101214;color:var(--fg);font:14px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+body{margin:0;background:#101214;color:var(--fg);font:14px/1.5 "Avenir Next Condensed","Arial Narrow",system-ui,sans-serif;font-variant-numeric:tabular-nums}
 main{margin:auto;max-width:1120px;padding:24px 4vw}
 header,nav,.row,footer{display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:space-between}
-header,button,.small,output,footer,.decks{font:600 11px/1.5 ui-monospace,Consolas,monospace;letter-spacing:.035em}
+header,button,.small,output,footer,.decks{font:600 11px/1.5 "Avenir Next Condensed","Arial Narrow",system-ui,sans-serif;letter-spacing:.035em}
 header{color:var(--muted);padding-bottom:10px;border-bottom:1px solid var(--line)}
 h1{font-size:clamp(20px,3vw,28px);letter-spacing:-.03em;margin:.55em 0}
-button{background:#252a2d;border:1px solid #3a4146;color:var(--fg);padding:7px 16px;cursor:pointer;border-radius:3px}
-button[aria-pressed=true]{background:#253c37;border-color:#528475;color:var(--studio)}
-button:hover{border-color:var(--fg)}
+button{background:#252a2d;border:0;color:var(--fg);padding:8px 16px;cursor:pointer;border-radius:2px}
+button:hover{background:#303941}
+button[aria-pressed=true]{background:#244640;color:#9aeada;box-shadow:inset 0 1px 2px #0005}
+:focus-visible{outline:1px solid rgb(154 234 218 / 50%);outline-offset:2px}
 nav,.legend{justify-content:start;gap:5px}
 .legend{display:flex;gap:16px;font-size:12px;font-weight:600}
 .ok,.app{color:var(--studio)}.lab{color:var(--lab)}.bad{color:var(--bad)}
 output{display:block;font-size:13px;padding:9px 0}
-#plot{position:relative;height:clamp(150px,24vh,240px);background:#15191c;margin:14px 0 0;border:1px solid var(--line);cursor:crosshair}
+#plot{position:relative;height:clamp(150px,24vh,240px);background:#15191c;margin:14px 0 0;cursor:crosshair}
 #plot svg{width:100%;height:100%;display:block}
 path,line{vector-effect:non-scaling-stroke}
-#budget{position:absolute;font:11px ui-monospace,monospace;left:9px;color:#c5cdd0;transform:translateY(-115%)}
+#budget{position:absolute;font-size:11px;left:9px;color:#c5cdd0;transform:translateY(-115%)}
 input{width:100%;display:block;accent-color:var(--studio);margin:5px 0}
 .decks{display:grid;grid-template-columns:repeat(12,1fr);gap:3px;text-align:center;margin:5px 0 12px}
-.decks span{padding:5px;background:#202528;color:var(--muted);border-top:2px solid #3d4449}
-.decks .selected{color:var(--studio);border-color:var(--studio);background:#1d3330}
+.decks span{padding:6px 3px;background:#202528;color:var(--muted);border-radius:2px}
+.decks .selected{color:#9aeada;background:#244640}
 table{border-collapse:collapse;width:100%;text-align:right;font-size:13px}
 th,td{padding:6px 4px;border-bottom:1px solid var(--line)}
 th{color:var(--muted);font-weight:500}
@@ -71,18 +81,24 @@ footer,p{font-size:12px;color:var(--muted)}footer{margin-top:12px}a{color:var(--
 <input id="scrub" aria-label="Cut number" type="range" min="1" step="1">
 <output id="detail" for="scrub"></output>
 <div id="slots" class="decks" aria-label="Program changes per deck"></div>
-<table><thead><tr><th>Playback</th><th>Ticks</th><th>Draws</th><th>Missed cuts</th><th>Late cuts</th><th>Worst cut</th></tr></thead>
+<table><thead><tr><th>Playback</th><th>24 Hz ticks</th><th>Draws</th><th>Missed cuts</th><th>Late cuts</th><th>Worst cut</th></tr></thead>
 <tbody id="stats"></tbody></table>
+<table><thead><tr><th>Playback</th><th>Extra draws</th><th>All-deck repeats</th><th>Cache misses</th><th>Callbacks &gt;100 ms</th></tr></thead>
+<tbody id="cadence"></tbody></table>
+<p id="program"></p>
+<p id="gaps"></p>
 <p id="sources"></p>
 <p id="music"></p>
 <footer><span id="setup"></span><a id="proof" href="#">View editor capture</a><a id="score" href="#">Detailed score</a></footer>
 <p>Each mark shows the delay from a scheduled cut to browser GPU submission. Select a groove and move over the graph or use the arrow keys on the slider. Additional draws can land between 24 fps ticks. Display scanout and speaker delay are outside this measurement.</p>
+<p>All-deck repeats count consecutive selections of the same source timestamp per deck. Program repeats compare the active deck and source timestamp. A scheduled hold matches the expected source frame on both draws. Regular samples use the first draw of each tick. Frame Lab logs cache misses directly. The editor checks for absent resident frames at draw time. A dash means the counter was unavailable.</p>
 </main>
 <script>
 const {started,pass,runs,names}=${data};
 const $=id=>document.getElementById(id);
 const ms=v=>Number.isFinite(v)?v.toFixed(2)+' ms':'missing';
-const fmt=v=>v.toLocaleString('en-US');
+const fmt=v=>Number.isFinite(v)?v.toLocaleString('en-US'):'—';
+const count=(v,label)=>fmt(v)+' '+label+(v===1?'':'s');
 const limit=1000/24, svg=document.querySelector('svg');
 $('stamp').textContent=new Date(started).toLocaleString();
 $('status').textContent=pass?'PASS':'CHECK TRACE';
@@ -134,9 +150,20 @@ function pick(i){
   const row=(name,label,d,count)=>'<tr><td class="'+label+'">'+name+'</td><td>'+fmt(d.ticks)+' / '+fmt(a.duration*24)+
     '</td><td>'+fmt(count)+'</td><td>'+d.missed+'</td><td>'+d.late+'</td><td>'+ms(d.cutMax)+'</td></tr>';
   $('stats').innerHTML=row('Frame Lab','lab',l,l.draws)+row('Beatsmaxxer','app',a,a.frames);
-  $('sources').textContent=fmt(a.gaps.length)+' missing ticks · '+fmt(a.observations)+' source checks · '+fmt(a.previews)+' preview draws · '+a.staleTexture+
+  const cadence=(name,label,c)=>'<tr><td class="'+label+'">'+name+'</td><td>'+fmt(c.sameTickDraws)+'</td><td>'+
+    fmt(c.deckRepeats)+'</td><td>'+fmt(c.cacheMisses)+'</td><td>'+fmt(c.callbackStallsOver100ms)+'</td></tr>';
+  const c=a.cadence;
+  $('cadence').innerHTML=cadence('Frame Lab','lab',l.cadence)+cadence('Beatsmaxxer','app',c);
+  const evidence=c.sourceEvidence==='atlas-copy'?'copied':'renderer-reported';
+  $('program').textContent='Editor program · '+count(c.queueSubmissions,'submission')+' · '+count(c.repeatedDraws,'repeated '+evidence+' timestamp')+
+    ' ('+count(c.expectedHolds,'scheduled hold')+', '+fmt(c.unexpectedRepeats)+' unexpected, '+fmt(c.unverifiedRepeats)+' unverified) · '+
+    count(c.sameTickRepeats,'repeat')+' within a tick · '+count(c.regularRepeats,'repeat')+' between consecutive regular samples';
+  $('gaps').textContent='Editor timing · '+count(a.gaps.length,'missing tick')+' · '+count(c.drawGapsOverTwoTicks,'draw gap')+
+    ' over 83.33 ms · '+ms(c.longestDrawGapMs)+' longest draw gap · '+ms(c.longestCallbackGapMs)+' longest callback gap';
+  $('sources').textContent=count(c.residentMisses,'missing editor selection')+' in '+fmt(c.residentChecks)+' resident checks · '+
+    fmt(a.observations)+' source checks · '+fmt(a.previews)+' preview draws · '+a.staleTexture+
     ' stale copies · '+a.wrongSource+' wrong frames · '+ms(a.sourceP95)+' source error at p95';
-  $('music').textContent=r.attacks.map(h=>h.lane.split(':')[1]+' '+h.attacks+' hits, worst '+ms(h.max)+
+  $('music').textContent=r.attacks.map(h=>h.lane.replace(/^([^:]+):/,(_,kind)=>kind.toUpperCase()+' ')+' · '+h.attacks+' hits, worst '+ms(h.max)+
     (h.late+h.superseded+h.silent?' (check score)':'')).join(' · ');
   $('setup').textContent='12 × 720p / 96 fps · '+a.duration+' s · 1 BT · 0% skip · 40% ramps';
   $('proof').href='perform-'+r.key+'.jpg';

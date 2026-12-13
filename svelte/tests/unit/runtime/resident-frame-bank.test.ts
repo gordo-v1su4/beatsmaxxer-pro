@@ -4,7 +4,7 @@ import {timingView} from '$lib/runtime/timing/contracts';
 const media = vi.hoisted(() => ({
   dispose: vi.fn(), close: vi.fn(), frameClose: vi.fn(),
   iteratorReturn: vi.fn(),
-  count: 3, width: 16, height: 9, failAfter: -1, onSample: null as null | (() => void),
+  firstPts: 0, count: 3, width: 16, height: 9, failAfter: -1, onSample: null as null | (() => void),
   blockedMetadata: null as Promise<never>|null
 }));
 vi.mock('mediabunny', () => ({
@@ -15,7 +15,7 @@ vi.mock('mediabunny', () => ({
     async getPrimaryVideoTrack() {
       if(media.blockedMetadata)return media.blockedMetadata;
       return { getDisplayWidth: async () => media.width, getDisplayHeight: async () => media.height,
-        computeDuration: async () => media.count / 96,
+        computeDuration: async () => media.firstPts + media.count / 96,
         computePacketStats: async () => ({ packetCount: media.count, averagePacketRate: 96 }) };
     }
   },
@@ -25,7 +25,7 @@ vi.mock('mediabunny', () => ({
       for (let i = 0; i < media.count; i++) {
         if (i === media.failAfter) throw new Error('decoder failed');
         media.onSample?.();
-        yield { timestamp: i / 96, duration: 1 / 96, close: media.close,
+        yield { timestamp: media.firstPts + i / 96, duration: 1 / 96, close: media.close,
           toVideoFrame: () => ({ displayWidth: media.width, displayHeight: media.height, close: media.frameClose }) };
       }
       })();
@@ -54,11 +54,25 @@ function device() {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks(); media.count = 3; media.failAfter = -1; media.onSample = null;media.blockedMetadata=null;
+  vi.clearAllMocks(); media.firstPts = 0; media.count = 3; media.failAfter = -1; media.onSample = null;media.blockedMetadata=null;
   vi.stubGlobal('GPUTextureUsage', { COPY_SRC:1,TEXTURE_BINDING: 4, COPY_DST: 2, RENDER_ATTACHMENT: 16 });
 });
 
 describe('resident production bank', () => {
+  it.each([0.375, -0.005])('keeps raw PTS and reports the displayed frame relative to a %s second start', async firstPts => {
+    media.firstPts = firstPts;
+    const bank = new ResidentFrameBank(device().gpu, new ResidentMemoryBudget(100000));
+    try {
+      await bank.load('https://example.test/offset.mp4');
+      for (const [requested, index] of [[1.75 / 96, 1], [bank.duration, 0], [-0.5 / 96, 2]]) {
+        const selected = bank.frameAt(requested)!;
+        expect(selected.pts).toBeCloseTo(firstPts + index / 96, 9);
+        expect(selected.clipSeconds).toBeCloseTo(index / 96, 9);
+      }
+    } finally {
+      bank.dispose();
+    }
+  });
   it('explicitly releases decoder iterator buffers after exhaustion or next rejection', async () => {
     const d=device(), budget=new ResidentMemoryBudget(100000);
     const first=new ResidentFrameBank(d.gpu,budget);

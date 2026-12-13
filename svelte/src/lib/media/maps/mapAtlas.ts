@@ -38,9 +38,10 @@ export function hasMap(source: Blob | string | undefined, kind: MapKind) {
 let slots: (Blob | undefined)[] = [];
 export function sourceForMap(slot: number) { return slots[slot]; }
 
-export function syncMapSources(next: (Blob | undefined)[]) {
+export function syncMapSources(next: (Blob | undefined)[], retained: readonly { file: Blob }[] = []) {
   slots = next;
   const sources = new Set(next);
+  for (const { file } of retained) sources.add(file);
   for (const [source, layers] of active) {
     if (sources.has(source)) continue;
     for (const layer of Object.values(layers)) {
