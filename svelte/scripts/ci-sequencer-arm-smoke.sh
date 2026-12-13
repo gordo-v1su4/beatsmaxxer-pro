@@ -14,9 +14,11 @@ cleanup_stale_test_chrome
 bash "$ROOT/scripts/ensure-cloud-qa-media.sh"
 ensure_dev_server
 
-export HEADLESS=1
+# CI supplies a virtual X display. Local runs use the real desktop.
+export HEADLESS=0
 # common.sh sets QA_URL without qaSequencerArm — override for this gate.
-export QA_URL="http://127.0.0.1:5174/?qa=1&qaAutoplay=1&qaSequencerArm=1"
+fixture="http://127.0.0.1:5174/?qa=1&qaManifest=cloud"
+export QA_URL="${fixture}&qaAutoplay=1&qaSequencerArm=1"
 export QA_SMOKE_SEQUENCER_ONLY=1
 
 run_cdp_gate() {
@@ -59,10 +61,15 @@ run_cdp_gate() {
 }
 
 run_cdp_gate "sequencer ARM CDP smoke" scripts/verify-cloud-smoke-runner.ts
+
+# Keep autoplay coverage above. The cut and loop runners start playback
+# themselves once the clip bank, song and beat grid are ready.
+armed="${fixture}&qaAutoplay=0&qaSequencerArm=1"
+export QA_URL="$armed"
 run_cdp_gate "sequencer ARMED cut CDP gate" scripts/verify-sequencer-cut-runner.ts
-export QA_URL="http://127.0.0.1:5174/?qa=1&qaAutoplay=1&qaSequencerArm=1&qaLoopRegion=1"
+export QA_URL="${armed}&qaLoopRegion=1"
 run_cdp_gate "sequencer ARMED loop region CDP gate" scripts/verify-sequencer-loop-runner.ts
-export QA_URL="http://127.0.0.1:5174/?qa=1&qaAutoplay=1"
+export QA_URL="${fixture}&qaAutoplay=0"
 run_cdp_gate "trigger mark commit CDP gate" scripts/verify-trigger-commit-runner.ts
 run_cdp_gate "arrangement REC clip/trigger CDP gate" scripts/verify-arrangement-rec-runner.ts
 echo "ci-sequencer-arm-smoke PASSED"

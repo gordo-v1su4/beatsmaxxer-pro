@@ -1,8 +1,14 @@
+import { usesHistory } from '$lib/studio/score';
+import { editing, renderAt, revision, program as editProgram } from '$lib/studio/session';
+import {shotPulse,outputAttack} from '$lib/modules/musicDrive';
+import {liveRack} from '$lib/modules/outputRack';
+import {liveMusic,musicRevision} from '$lib/stores/outputMusic';
 import { RACK_SLOT_IDS, slotIndexForId } from '$lib/modules/rackSlots';
 import { get } from 'svelte/store';
 import { videoLayers, currentRackModuleForSlot, currentRackSlotForModule } from '$lib/stores/rack';
 import { pgmSource, queuedPgmSource, manualCutRequests, PGM_LAUNCH_QUANTIZE_BEATS, commitPgmCut, autoRandom, linearOrder } from '$lib/stores/pgm';
 import { arrangementMode } from '$lib/arrangement/transportMode';
+import { activeBankSlots } from '$lib/arrangement/clipEligibility';
 import { timingSettings, timingStatus, timingLive, timingActive, timingSchedules, timingSceneStatus, timingCacheCapacity, timingSceneErrors, timingSceneFallbacks, DEFAULT_TIMING_BUDGET_GIB, type TimingLive } from '$lib/stores/timing';
 import { arrangement, cuts, type Cut, type SceneClip } from '$lib/stores/arrangement';
 import { resolveTimingSignal, timingInput, timingSignalStatus, timingSignalGrid } from '$lib/stores/timingSignals';
@@ -12,7 +18,7 @@ import { audioEngine } from '$lib/audio';
 import { buildTimingSchedule, sampleTimingSchedule, programTimeline, type TimingSignal, type TimingSchedule, type TimingTriggerConfig } from './triggers';
 import type { ClipTiming } from './envelope';
 import { defaultClipTiming } from './envelope';
-import { ResidentFrameBank, ResidentMemoryBudget, ResidentCapacityError } from './ResidentFrameBank';
+import { ResidentFrameBank, ResidentMemoryBudget, ResidentCapacityError, type ResidentBankSource } from './ResidentFrameBank';
 import { StreamingFrameSource } from './StreamingFrameSource';
 import { videoPool } from '$lib/media/VideoPool';
 import { advanceClipTiming, timingOutputFrame } from './clock';
@@ -31,11 +37,13 @@ import type { TimingSettings } from '$lib/stores/timing';
 import { timingOriginalSceneClips } from './sceneOriginals';
 import { slotPreparation, scenePreparation, type PreparationProgress, preparedSlowMotionFile, prepareSlowMotionFile, originalSlowMotionFile, resumeInterpolationJob, rampUsesRealtime, clearRealtimeFailure } from './preparation';
 
+type FrameView = Pick<TimingTexture,'view'|'pts'|'clipSeconds'|'encodeCopy'>;
+
 const preparedEffect=(config:ClipTiming)=>config.effect==='off'?config.lastEffect??'ramp':config.effect;
 
 /** Owns resident banks; AppLoop owns time and WebGpuEngine owns presentation. */
 type TimingAsset={bank:ResidentFrameBank|StreamingFrameSource;factor:number|null;source:VideoLayer|SceneClip;requiredBytes:number;loading:boolean;error:string|null;retainReady:boolean};
-export class TimingRuntime {
+export class TimingRuntime implements ResidentBankSource {
   private assets=new Map<File|string,TimingAsset>();
   private originalAssets=new Map<File|string,TimingAsset>();
   private sceneInterpolationWanted=new Set<File>();
@@ -65,6 +73,7 @@ export class TimingRuntime {
   private program: { at: number; deck: number }[] = [];
   private programDirty = true;
   private programOrder = '';
+  private programBank: string | null = null;
   private programSelection = '';
   private pgmSignals = new Map<string,TimingSignal>();
   private pgmGeneration = -1;
@@ -103,7 +112,13 @@ export class TimingRuntime {
     return this.active&&asset?.bank instanceof ResidentFrameBank&&asset.bank.stats.ready?asset.factor:null;
   };
 
-  setActive(active: boolean, device: GPUDevice | null) {
+  get hasResidentBanks() { return this.assets.size > 0; }
+
+  takeBank(key: File | string, device: GPUDevice, height: number, budget: ResidentMemoryBudget) {
+    return ResidentFrameBank.take(this.assets, key, device, height, budget);
+  }
+
+  setActive(active: boolean, device: GPUDevice | null, previous?: ResidentBankSource) {
     // The workspaces share one capacity limit. Inactive Timing textures must
     // not sit outside Perform's resident budget or start loads via subscriptions.
     if (!active) {
@@ -112,6 +127,11 @@ export class TimingRuntime {
     }
     if (device !== this.device) {
       this.dispose(); this.device = device;
+      // Subscribing to videoLayers immediately reconciles the entire bank.
+      // Use the current limits before it can queue an obsolete first load.
+      const settings = get(timingSettings);
+      this.preloadHeight = settings.preloadHeight;
+      this.budget = new ResidentMemoryBudget(Math.floor(settings.budgetGiB * 2**30));
     }
     if (active !== this.active) {
       // Returning from Perform joins the current song position; never replay a
@@ -124,7 +144,10 @@ export class TimingRuntime {
     }
     mediaRuntime.setResidentSourceFactor(active&&device?this.sourceResidentFactor:null);
     if (!active || !device) return;
-    if (!this.stopSources) this.stopSources = videoLayers.subscribe(() => this.reconcile());
+    if (!this.stopSources) {
+      if (previous) this.reconcile(previous);
+      this.stopSources = videoLayers.subscribe(() => this.reconcile());
+    }
     if (!this.stopPreparation) {
       let previous='';
       this.stopPreparation=slotPreparation.subscribe(states=>{
@@ -144,7 +167,7 @@ export class TimingRuntime {
     this.reconcile();
   }
 
-  private reconcile() {
+  private reconcile(previous?: ResidentBankSource) {
     if (!this.device) return;
     if(this.active)for(const [slot,p] of Object.entries(get(slotPreparation))){
       const config=effectiveClipTiming(get(timingSettings),slot);
@@ -181,23 +204,31 @@ export class TimingRuntime {
         continue;
       }
       if(current)continue;
-      const asset=this.assetFor(source,original,original||effect==='ramp');
+      const asset=this.assetFor(source,original,original||effect==='ramp',previous);
       const entry = { source, bank: asset.bank, clock: null, factor: asset.factor };
       this.banks.set(slot,entry);
       const stats=asset.bank.stats;
       timingStatus.update(s=>({...s,[slot]:asset.factor!==null?{state:'ready',frames:stats.frames,total:stats.frames,bytes:stats.bytes,fps:stats.fps,interpolationFactor:asset.factor}:{state:'queued',frames:0,total:0,bytes:0}}));
     }
-    this.prewarmScenes();
+    this.prewarmScenes(previous);
   }
 
   /** Cache by the actual file identity: section swaps reuse decoded GPU frames. */
-  private assetFor(source:VideoLayer|SceneClip,original=false,retainReady=true){
+  private assetFor(source:VideoLayer|SceneClip,original=false,retainReady=true,previous?:ResidentBankSource){
     const key=source.file??source.url;
     const cache=original?this.originalAssets:this.assets;
     const existing=cache.get(key);if(existing){existing.retainReady ||= retainReady;return existing;}
-    const asset={source,bank:original?new StreamingFrameSource():new ResidentFrameBank(this.device!,this.budget),factor:null as number|null,requiredBytes:0,loading:true,error:null as string|null,retainReady};
+    const retained=original?undefined:previous?.takeBank(key,this.device!,this.preloadHeight,this.budget);
+    const bank=original?new StreamingFrameSource():retained?.bank??new ResidentFrameBank(this.device!,this.budget);
+    const asset:TimingAsset={source,bank,factor:retained?.factor??null,requiredBytes:0,loading:retained?.factor==null,error:null,retainReady};
     cache.set(key,asset);
     this.publishCapacity();
+    // A bank returning from Timing already has verified interpolation metadata.
+    if(!asset.loading){
+      timingSceneStatus.update(s=>({...s,[source.name]:{state:'ready'}}));
+      this.lastOutput=-1;
+      return asset;
+    }
     const generation=this.generation,height=this.preloadHeight;
     timingSceneStatus.update(s=>({...s,[source.name]:{state:'loading'}}));
     const load=async()=>{
@@ -209,7 +240,7 @@ export class TimingRuntime {
           this.publishCapacity();
         };
         if(asset.bank instanceof StreamingFrameSource)await asset.bank.load(key);
-        else await asset.bank.load(key,progress,height);
+        else if(!retained)await asset.bank.load(key,progress,height);
         if(generation!==this.generation||cache.get(key)!==asset)return;
         const stats=asset.bank.stats;
         asset.factor=await identifyInterpolation(key,stats.fps);
@@ -233,7 +264,7 @@ export class TimingRuntime {
     if(original)void load();else this.queue=this.queue.catch(()=>{}).then(load);
     return asset;
   }
-  private prewarmScenes(){
+  private prewarmScenes(previous?:ResidentBankSource){
     if(!this.active||!this.device)return;
     const wanted=new Set<File|string>(),originalWanted=new Set<File|string>();
     for(const asset of this.assets.values())asset.retainReady=false;
@@ -259,7 +290,12 @@ export class TimingRuntime {
           const file=source.file;gpuOriginals.add(file);
           let entry=this.sceneVariants.get(file);
           const recovered=preparedSlowMotionFile(file);
-          if(entry?.error&&recovered){entry.source={...source,file:recovered};entry.error=null;entry.loading=false;}
+          // Reuse prepared scenes during the switch itself. Waiting for the
+          // promise here would let the previous owner release its bank first.
+          if (recovered && (!entry || entry.error)) {
+            entry = { source: { ...source, file: recovered }, error: null, loading: false };
+            this.sceneVariants.set(file, entry);
+          }
           if(!entry){
             entry={source:null,loading:true,error:null};this.sceneVariants.set(file,entry);
             const current=entry,generation=this.generation;
@@ -290,7 +326,7 @@ export class TimingRuntime {
         if(realtime&&source.file)variant={...source,file:originalSlowMotionFile(source.file)};
         const original=!['ramp','timesampler'].includes(effect)||realtime;
         (original?originalWanted:wanted).add(variant.file??variant.url);
-        this.assetFor(variant,original,original||preparedEffect(effectiveClipTiming(settings,slot))==='ramp');
+        this.assetFor(variant,original,original||preparedEffect(effectiveClipTiming(settings,slot))==='ramp',previous);
       }
     }
     this.sceneInterpolationWanted=enabledOriginals;
@@ -428,8 +464,71 @@ export class TimingRuntime {
     };
   }
 
+  private editRevision=-1;
+  private nextEditSwitch=Infinity;
+  private lastEditFrame:TimelineFrame|null=null;
+  private sampleEdit(frame:TimelineFrame,settings:TimingSettings) {
+    const out=Math.floor(frame.positionSeconds*settings.outputFps+1e-6);
+    const sameTick=!this.offlineExport && out===this.lastOutput && this.editRevision===revision+musicRevision
+      && frame.generation===this.lastTransportGeneration && settings===this.lastSettings;
+    if(sameTick && frame.positionSeconds<this.nextEditSwitch&&
+      !(frame.playing&&editProgram&&outputAttack(liveRack,editProgram.main.slot,liveMusic,
+        this.lastEditFrame,frame,editProgram.main)))return;
+    const scene=renderAt(frame.positionSeconds);
+    if(!scene||!this.device)return;
+    this.editRevision=revision+musicRevision;
+    scene.pulse=shotPulse(liveMusic,frame,scene.main.look);
+    this.nextEditSwitch=scene.nextSwitch;
+    this.lastEditFrame=frame;
+    this.lastOutput=out;this.lastTransportGeneration=frame.generation;this.lastSettings=settings;
+    // Independent views for both sides of the edit and temporal effects.
+    // WebGpuEngine stages only the views required by a scheduled draw.
+    const primary=RACK_SLOT_IDS[scene.a.slot],secondary=scene.b&&RACK_SLOT_IDS[scene.b.slot];
+    this.selected.delete('studio-history');
+    for(const [slot,entry] of this.banks){
+      // Between ticks only refresh the shot(s) on air. All other previews
+      // retain their existing textures until the next regular frame.
+      if(sameTick && slot!==primary && slot!==secondary)continue;
+      const {bank}=entry;
+      if(!bank.stats.ready||entry.factor===null)continue;
+      const seconds=slot===primary?scene.seconds:slot===secondary?scene.second:frame.positionSeconds%bank.duration;
+      const staged=bank instanceof ResidentFrameBank;
+      if(staged)videoPool.get(slot)?.pause();
+      const pic:FrameView|null=staged?bank.frameAt(seconds,slot,'on-draw'):bank.frameAt(seconds,slot,frame,slot===primary?scene.rate:slot===secondary?scene.incomingRate:1);
+      if(!pic)continue;
+      const texture:TimingTexture={view:pic.view,encodeCopy:pic.encodeCopy,pts:pic.pts,clipSeconds:pic.clipSeconds,requestedSeconds:seconds,width:bank.width,
+        height:bank.height,effect:'ramp',samplePath:staged?'resident-frame-bank':'cached-video-texture'};
+      this.selected.set(slot,texture);
+      if(staged&&slot===primary&&usesHistory(scene.main.look)){
+        const old=bank.frameAt(scene.history,'studio-history','on-draw');
+        if(old)this.selected.set('studio-history',{...texture,view:old.view,encodeCopy:old.encodeCopy,
+          pts:old.pts,clipSeconds:old.clipSeconds,requestedSeconds:scene.history});
+      }
+    }
+    const target=RACK_SLOT_IDS[scene.main.slot];
+    const module=currentRackModuleForSlot(target);
+    const display=this.selected.get(target);
+    if(module&&display&&get(pgmSource)!==module)commitPgmCut(module);
+    // Update the transport from the texture actually presented, once per output
+    // frame. No additional sampling or readback from the GPU is needed.
+    if(display&&!this.offlineExport){
+      const duration=this.banks.get(target)!.bank.duration;
+      const rate=scene.mix===1&&scene.b?scene.incomingRate:scene.rate;
+      timingLive.set({[target]:{sourceSeconds:display.pts,pts:display.pts,rate,
+        sourceDurationSeconds:duration,phase:duration>0?display.pts/duration:0,
+        state:'continuous',time:frame.positionSeconds,beat:frame.beatPosition}});
+    }
+  }
+
   private sampleFrame(frame:TimelineFrame) {
     if (!this.active) return;
+    if(editing()){
+      const settings=get(timingSettings);
+      // Gate rendering by output frame in sampleEdit, but preserve the exact
+      // song position. Rounding a seek down can show the previous shot forever.
+      this.sampleEdit(frame,settings);
+      return;
+    }
     if(frame.generation!==this.manualGeneration){
       this.manualGeneration=frame.generation;this.manualPending=false;
       this.manualQueued=null;this.manualPgm=null;this.manualHoldUntil=-Infinity;
@@ -525,15 +624,16 @@ export class TimingRuntime {
       const passThrough=config.effect==='off';
       const clock=passThrough?{sourceTimelineSeconds:plan.schedule.initialSource+frame.positionSeconds,sourceSeconds:((plan.schedule.initialSource+frame.positionSeconds)%entry.bank.duration+entry.bank.duration)%entry.bank.duration,rate:1,phase:0}:config.effect==='timesampler'?sampler!.sample(frame,config.sampler,signal,trigger,plan.schedule,entry.bank.duration):oldClock??sampleTimingSchedule(plan.schedule,frame.positionSeconds);
       if (updateOutput || !this.selected.has(slot) || entry.bank instanceof StreamingFrameSource) {
-        const resident = entry.bank instanceof StreamingFrameSource
+        const resident:FrameView|null = entry.bank instanceof StreamingFrameSource
           ? entry.bank.frameAt(clock.sourceSeconds,slot,frame,clock.rate)
-          : entry.bank.frameAt(clock.sourceSeconds,slot);
-        if (resident) this.selected.set(slot,{view:resident.view,pts:resident.pts,requestedSeconds:clock.sourceSeconds,width:entry.bank.width,height:entry.bank.height,effect:config.effect,
+          : entry.bank.frameAt(clock.sourceSeconds,slot,'on-draw');
+        if (resident) this.selected.set(slot,{view:resident.view,encodeCopy:resident.encodeCopy,pts:resident.pts,
+          clipSeconds:resident.clipSeconds,requestedSeconds:clock.sourceSeconds,width:entry.bank.width,height:entry.bank.height,effect:config.effect,
           samplePath:entry.bank instanceof StreamingFrameSource?'cached-video-texture':'resident-frame-bank',
           sampler:'samplerJump' in clock&&(config.sampler.behavior==='continuous'||clock.state==='burst')?{controls:clock.samplerControls,accentTime:clock.samplerAccentTime,jump:clock.samplerJump,slice:clock.samplerSlice,slices:clock.samplerSlices}:undefined});
       }
       const musical=passThrough?{state:'waiting' as const,triggerTime:null,burstEnd:null}:config.effect==='timesampler'&&'state' in clock?clock:continuous?{state:'continuous' as const,triggerTime:null,burstEnd:null}:sampleTimingSchedule(plan.schedule,frame.positionSeconds);
-      live[slot] = { sourceDurationSeconds:entry.bank.duration,sourceTimelineSeconds:clock.sourceTimelineSeconds, phase:clock.phase,rate:clock.rate,sourceSeconds:clock.sourceSeconds,pts:this.selected.get(slot)?.pts??0,
+      live[slot] = { curveIndex:'curveIndex' in musical?musical.curveIndex:undefined, sourceDurationSeconds:entry.bank.duration,sourceTimelineSeconds:clock.sourceTimelineSeconds, phase:clock.phase,rate:clock.rate,sourceSeconds:clock.sourceSeconds,pts:this.selected.get(slot)?.pts??0,
         state:typeof musical.state==='string'?musical.state:'continuous',triggerTime:'triggerTime' in musical?musical.triggerTime:null,burstEnd:'burstEnd' in musical?musical.burstEnd:null,time:frame.positionSeconds,beat:frame.beatPosition,
         samplerNormal:'samplerNormal' in clock?clock.samplerNormal:undefined,samplerTrace:'samplerTrace' in clock?clock.samplerTrace:undefined,
         samplerQueuedAt:'samplerQueuedAt' in clock?clock.samplerQueuedAt:undefined };
@@ -541,16 +641,27 @@ export class TimingRuntime {
     if (updateOutput) timingLive.set(live);
     const order=settings.order??'pass';
     const programOrder=order==='linear'||order==='random'?order:settings.cutOrder??'balanced';
+    // Limit only Program choices. The other decks keep their clocks, textures
+    // and trigger plans for hand cuts and subsequent sections.
+    const bank = get(activeBankSlots);
+    const usable = bank ? [...bank].filter(slot => this.selected.has(slot)) : [...this.selected.keys()];
+    const programBank = bank ? usable.join(',') : null;
+    if (programBank !== this.programBank) {
+      this.programBank = programBank;
+      this.programDirty = true;
+      this.programSelection = '';
+    }
     if(settings!==this.lastSettings)this.programDirty=true;
     if(this.programOrder!==programOrder){this.programDirty=true;this.programSelection='';this.programOrder=programOrder;}
     if (this.programDirty) {
       this.program = programTimeline(RACK_SLOT_IDS.map(slot=>{
+        if (bank && !usable.includes(slot)) return [];
         const plan=this.plans.get(slot);
         return plan&&timingSlotEnabled(settings,slot)&&!['pgm','beat','continuous'].includes((plan.trigger as TimingTriggerConfig).source)?plan.schedule.bursts:[];
       }),programOrder,settings.trigger.seed);
       this.programDirty = false;
     }
-    const timingOwnsPgm=timingPgmFollowsTriggers(settings,[...this.selected.keys()]);
+    const timingOwnsPgm=timingPgmFollowsTriggers(settings,usable);
     if (frame.playing && get(arrangementMode)!=='play' && timingOwnsPgm && order!=='hold'
       && get(queuedPgmSource)===null) {
       let lo=0,hi=this.program.length;

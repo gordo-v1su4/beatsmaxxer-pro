@@ -66,11 +66,12 @@
   let midiInput = $state<HTMLInputElement>();
 
   function patchBtn(active: boolean) {
-    return `height:16px;min-width:18px;padding-inline:3px;background:linear-gradient(180deg,#191d22,#121519);border-style:solid;border-width:1px;border-color:#252a30 ${active ? color + '44' : '#1a1d22'} ${active ? color + '44' : '#1a1d22'} ${active ? color + '44' : '#1a1d22'};border-radius:2px;color:${active ? color : '#445060'};display:flex;align-items:center;justify-content:center;gap:3px;cursor:pointer;font-family:var(--font-ui);font-size:7px;font-weight:500;letter-spacing:0.08em;box-shadow:${active ? `0 0 8px ${color}22` : 'inset 0 1px 2px rgba(0,0,0,0.4)'};flex-shrink:0`;
+    const fill = active ? `color-mix(in srgb,${color} 18%,#15191c)` : '#1c2024';
+    return `height:16px;min-width:18px;padding-inline:3px;background:${fill};border:0;border-radius:var(--control-radius);color:${active ? color : '#83929e'};display:flex;align-items:center;justify-content:center;gap:3px;cursor:pointer;font:500 8px/1 var(--font-ui);letter-spacing:0.05em;box-shadow:var(--control-selected-shadow);flex-shrink:0`;
   }
 
   function iconBtn() {
-    return 'width:16px;height:16px;background:linear-gradient(180deg,#241919,#1b1212);border:1px solid #342020;border-radius:2px;color:#c46b6b;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;padding:0';
+    return 'width:16px;height:16px;background:linear-gradient(180deg,#241919,#1b1212);border:0;border-radius:var(--control-radius);color:#c46b6b;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;padding:0';
   }
 
   function onVideoChange(e: Event) {
@@ -135,10 +136,12 @@
       <span class="media-patch-muted" title={midiReason}>NO MIDI</span>
     {/if}
     {#if reserveMidiChrome && midiSupported}
-      <button type="button" style={patchBtn(midiActive && !!midiLayer)} disabled={!midiLayer}
-        aria-label="Trigger source: {midiActive ? 'MIDI' : 'audio'}. Switch to {midiActive ? 'audio' : 'MIDI'}"
-        title="Trigger source: {midiActive ? 'MIDI notes' : 'audio onsets'}. Click to switch."
-        onclick={() => onTriggerSourceChange?.(midiActive ? 'audio' : 'midi')}>{midiActive ? 'MIDI' : 'AUD'}</button>
+      <select style={patchBtn(triggerSource !== 'audio')} aria-label={`${moduleId} header trigger source`}
+        value={triggerSource} onchange={e=>onTriggerSourceChange?.(e.currentTarget.value as ModuleTriggerSource)}>
+        <option value="beat">BEATS</option>
+        <option value="midi" disabled={!midiLayer}>MIDI</option>
+        <option value="audio">ONSETS</option>
+      </select>
       <div class="media-patch-dens" style="opacity:{midiLayer && midiActive ? 1 : 0.35}">
         <HSlider value={density} onChange={(v) => onDensityChange?.(v)} {color}
           ariaLabel="MIDI note density" controlId="{moduleId}-density" />
@@ -173,8 +176,8 @@
     min-width: 0;
     height: 16px;
     background: #0a0b0c;
-    border: 1px solid #101214 #171a1d #171a1d #171a1d;
-    border-radius: 2px;
+    border: 0;
+    border-radius: var(--control-radius);
     display: flex;
     align-items: center;
     gap: 4px;
@@ -185,8 +188,8 @@
   .media-patch-name {
     flex: 1;
     min-width: 0;
-    font-family: var(--font-mono);
-    font-size: 7px;
+    font-family: var(--font-ui);
+    font-size: 9px;
     letter-spacing: 0.03em;
     white-space: nowrap;
     overflow: hidden;
@@ -195,7 +198,7 @@
 
   .media-patch-status {
     font-family: var(--font-ui);
-    font-size: 6px;
+    font-size: 8px;
     font-weight: 500;
     letter-spacing: 0.08em;
     flex-shrink: 0;
@@ -209,9 +212,9 @@
   }
 
   .media-patch-muted {
-    font: 6px var(--font-ui);
-    letter-spacing: 0.08em;
-    color: #3f4850;
+    font: 8px var(--font-ui);
+    letter-spacing: 0.04em;
+    color: #7c8893;
     flex-shrink: 0;
   }
 

@@ -8,7 +8,7 @@ import {
   videoLayers
 } from '$lib/stores/rack';
 
-function rackClipTargets(clips: File[], startId?: string): string[] {
+export function rackClipTargets(clips: File[], startId?: string): string[] {
   const slotIds = activeRackSlotIds();
   const current = get(videoLayers);
   const resolvedStart = startId ? (currentRackSlotForModule(startId) ?? startId) : undefined;

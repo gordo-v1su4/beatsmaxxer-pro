@@ -30,6 +30,7 @@ export function commitTriggerMarksToCuts(
   totalSteps: number,
   beatGrid: readonly number[],
   bpm: number,
+  confirmReplace?: (count: number) => boolean,
 ): CommitTriggerMarksResult {
   const marks = get(arrangementTriggers);
   const selected: ArrangementTrigger[] =
@@ -38,7 +39,14 @@ export function commitTriggerMarksToCuts(
 
   if (totalSteps <= 0) return { committed: 0, skipped: selected.length };
   const committedCuts = cutsFromTriggerMarks(selected, beatGrid, bpm, totalSteps);
-  cuts.set(mergeCommittedCuts(get(cuts), committedCuts));
+  const existing = get(cuts);
+  const byStep = new Map(existing.map(cut => [cut.step, cut]));
+  const changes = committedCuts.filter(cut => byStep.get(cut.step)?.slotIndex !== cut.slotIndex);
+  const conflicts = changes.filter(cut => byStep.has(cut.step)).length;
+  if (conflicts && !confirmReplace?.(conflicts)) {
+    return { committed: 0, skipped: selected.length };
+  }
+  if (changes.length) cuts.set(mergeCommittedCuts(existing, changes));
   return {
     committed: committedCuts.length,
     skipped: Math.max(0, selected.length - committedCuts.length),

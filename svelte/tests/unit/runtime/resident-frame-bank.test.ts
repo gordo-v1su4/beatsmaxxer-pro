@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {timingView} from '$lib/runtime/timing/contracts';
 
 const media = vi.hoisted(() => ({
   dispose: vi.fn(), close: vi.fn(), frameClose: vi.fn(),
   iteratorReturn: vi.fn(),
-  count: 3, width: 16, height: 9, failAfter: -1, onSample: null as null | (() => void),
+  firstPts: 0, count: 3, width: 16, height: 9, failAfter: -1, onSample: null as null | (() => void),
   blockedMetadata: null as Promise<never>|null
 }));
 vi.mock('mediabunny', () => ({
@@ -14,7 +15,7 @@ vi.mock('mediabunny', () => ({
     async getPrimaryVideoTrack() {
       if(media.blockedMetadata)return media.blockedMetadata;
       return { getDisplayWidth: async () => media.width, getDisplayHeight: async () => media.height,
-        computeDuration: async () => media.count / 96,
+        computeDuration: async () => media.firstPts + media.count / 96,
         computePacketStats: async () => ({ packetCount: media.count, averagePacketRate: 96 }) };
     }
   },
@@ -24,7 +25,7 @@ vi.mock('mediabunny', () => ({
       for (let i = 0; i < media.count; i++) {
         if (i === media.failAfter) throw new Error('decoder failed');
         media.onSample?.();
-        yield { timestamp: i / 96, duration: 1 / 96, close: media.close,
+        yield { timestamp: media.firstPts + i / 96, duration: 1 / 96, close: media.close,
           toVideoFrame: () => ({ displayWidth: media.width, displayHeight: media.height, close: media.frameClose }) };
       }
       })();
@@ -53,11 +54,25 @@ function device() {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks(); media.count = 3; media.failAfter = -1; media.onSample = null;media.blockedMetadata=null;
+  vi.clearAllMocks(); media.firstPts = 0; media.count = 3; media.failAfter = -1; media.onSample = null;media.blockedMetadata=null;
   vi.stubGlobal('GPUTextureUsage', { COPY_SRC:1,TEXTURE_BINDING: 4, COPY_DST: 2, RENDER_ATTACHMENT: 16 });
 });
 
 describe('resident production bank', () => {
+  it.each([0.375, -0.005])('keeps raw PTS and reports the displayed frame relative to a %s second start', async firstPts => {
+    media.firstPts = firstPts;
+    const bank = new ResidentFrameBank(device().gpu, new ResidentMemoryBudget(100000));
+    try {
+      await bank.load('https://example.test/offset.mp4');
+      for (const [requested, index] of [[1.75 / 96, 1], [bank.duration, 0], [-0.5 / 96, 2]]) {
+        const selected = bank.frameAt(requested)!;
+        expect(selected.pts).toBeCloseTo(firstPts + index / 96, 9);
+        expect(selected.clipSeconds).toBeCloseTo(index / 96, 9);
+      }
+    } finally {
+      bank.dispose();
+    }
+  });
   it('explicitly releases decoder iterator buffers after exhaustion or next rejection', async () => {
     const d=device(), budget=new ResidentMemoryBudget(100000);
     const first=new ResidentFrameBank(d.gpu,budget);
@@ -102,6 +117,45 @@ describe('resident production bank', () => {
     } finally {finish();await Promise.all([one,two]);first.dispose();second.dispose();}
     expect(depth).toBe(0);
   });
+  it('stages both sides and history on the draw encoder with no intermediate submit',async()=>{
+    const d=device(),bank=new ResidentFrameBank(d.gpu,new ResidentMemoryBudget(100000));
+    await bank.load('https://example.test/seam.mp4');
+    try{
+      const encoder=d.gpu.createCommandEncoder();
+      const before=d.raw.queue.submit.mock.calls.length;
+      const frames=['top-0','top-1','studio-history'].map((slot,i)=>({
+        ...bank.frameAt(i/96,slot,'on-draw')!,width:16,height:9,effect:'ramp' as const,requestedSeconds:i/96
+      }));
+      expect(d.copy).not.toHaveBeenCalled();
+      for(const f of [...frames,frames[0]])expect(timingView(f,encoder)).toBe(f.view);
+      expect(timingView(null,encoder)).toBeUndefined();
+      expect(d.copy).toHaveBeenCalledTimes(3);
+      [0,16,32].forEach((x,i)=>expect(d.copy.mock.calls[i][0]).toMatchObject({origin:[x,0,0]}));
+      expect(d.raw.queue.submit.mock.calls.length).toBe(before);
+    }finally{bank.dispose();}
+  });
+
+  it('copies only the latest selected region on draw, once per slot even when PGM shares the preview',async()=>{
+    const d=device(),bank=new ResidentFrameBank(d.gpu,new ResidentMemoryBudget(100000));
+    await bank.load('https://example.test/deferred.mp4');
+    try{
+      const encoder=d.gpu.createCommandEncoder();
+      const before=d.raw.queue.submit.mock.calls.length;
+      bank.frameAt(0,'top-0','on-draw'); // skipped display refresh
+      const latest=bank.frameAt(2/96,'top-0','on-draw')!;
+      expect(d.copy).not.toHaveBeenCalled();
+      latest.encodeCopy!(encoder);
+      latest.encodeCopy!(encoder);
+      expect(d.copy).toHaveBeenCalledOnce();
+      expect(d.copy.mock.calls[0][0]).toMatchObject({origin:[32,0,0]});
+      expect(bank.frameAt(2/96,'top-0','on-draw')?.encodeCopy).toBeUndefined();
+      bank.frameAt(1/96,'top-0','on-draw');
+      expect(bank.frameAt(2/96,'top-0','on-draw')?.encodeCopy).toBeUndefined();
+      bank.frameAt(1/96,'top-0','on-draw')!.encodeCopy!(encoder);
+      expect(d.copy).toHaveBeenCalledTimes(2);
+      expect(d.raw.queue.submit.mock.calls.length).toBe(before);
+    }finally{bank.dispose();}
+  });
   it('serves twelve independent slot times from one shared bank', async () => {
     const d = device(), bank = new ResidentFrameBank(d.gpu,new ResidentMemoryBudget(100000));
     await bank.load('https://example.test/shared.mp4');
@@ -110,6 +164,10 @@ describe('resident production bank', () => {
       expect(views).toHaveLength(12);
       expect(new Set(views).size).toBe(12);
       expect(views.every(Boolean)).toBe(true);
+      const history = bank.frameAt(1 / 96, 'studio-history')!;
+      expect(history.pts).toBe(1 / 96);
+      expect(views).not.toContain(history.view);
+      expect(bank.frameAt(0, 'studio-history')?.view).toBe(history.view);
     } finally { bank.dispose(); }
   });
   it('packs frames into atlases and selects separate regions for shared clip consumers', async () => {
@@ -154,7 +212,7 @@ describe('resident production bank', () => {
     await first.load('https://example.test/one.mp4');
     const used = budget.used;
     await expect(second.load('https://example.test/two.mp4')).rejects.toThrow('available');
-    expect(d.textures).toHaveLength(RACK_SLOT_IDS.length + 1);
+    expect(d.textures).toHaveLength(RACK_SLOT_IDS.length + 2);
     expect(budget.used).toBe(used);
     first.dispose(); expect(budget.used).toBe(0);
   });

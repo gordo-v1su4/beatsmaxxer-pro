@@ -17,6 +17,8 @@
   import { transportDisplay } from '$lib/stores/transportDisplay';
   import { audioEngine } from '$lib/audio';
   import { playbackWorkspace } from '$lib/stores/rackUi';
+  import { activeEdit, programDisplay } from '$lib/studio/programDisplay';
+  import { draft, override } from '$lib/studio/session';
   import { timingSettings, timingLive, effectiveClipTiming } from '$lib/stores/timing';
   import { defaultClipTiming } from '$lib/runtime/timing/envelope';
   import { timingEffectAccent } from './timing/presentation';
@@ -59,23 +61,43 @@
   the operator reads them from across the room, and the picture stays clean.
   Gutters flex, so they absorb whatever the screen does not use at any width.
 -->
-<div class="main-viewer">
+<div class={['main-viewer', { 'with-edit': !!$activeEdit }]}>
   {#if live}
     <aside class="pgm-gutter pgm-gutter-left">
-      <span class="pgm-kicker">PROGRAM</span>
-      <span class="pgm-module" style="color:{accent}">{timing ? timingConfig.effect === 'ramp' ? 'SPEEDRAMP' : timingConfig.effect.toUpperCase() : live.name}</span>
-      {#if timing}
-        <span class="pgm-state">PER CLIP · {timingPosition?.rate.toFixed(2) ?? '1.00'}×</span>
-      {:else if isBypassed}
-        <span class="pgm-state is-bypassed">BYPASSED</span>
+      {#if $activeEdit}
+        <span class="pgm-kicker">{$override ? 'LIVE AUDITION' : $draft ? 'EDIT PREVIEW' : 'TIMING EDIT'}</span>
+        {#if $programDisplay}
+          {@const shot = $programDisplay.shot}
+          <span class="pgm-module on-air-shot" style:--shot-color={shot?.color ?? '#70dfcb'} title={shot?.name}>
+            S{$programDisplay.slot} · {shot?.name || 'Untitled'}
+          </span>
+          <span class="pgm-state edit-motion">
+            {$programDisplay.motion} · <b>{$programDisplay.rate.toFixed(2)}×</b>
+          </span>
+          <span class="pgm-rule"></span>
+          <span class="pgm-kicker">SECTION</span>
+          <span class="pgm-state edit-section" title={$programDisplay.section}>{$programDisplay.section || $activeEdit.title}</span>
+          <span class="pgm-kicker">TRANSITION</span>
+          <span class="pgm-state edit-transition">{$programDisplay.transition}</span>
+        {:else}
+          <span class="pgm-state">PREPARING EDIT</span>
+        {/if}
       {:else}
-        <span class="pgm-state">MIX {Math.round(params.mix ?? 50)}%</span>
+        <span class="pgm-kicker">PROGRAM</span>
+        <span class="pgm-module" style="color:{accent}">{timing ? timingConfig.effect === 'ramp' ? 'SPEEDRAMP' : timingConfig.effect.toUpperCase() : live.name}</span>
+        {#if timing}
+          <span class="pgm-state">PER CLIP · {timingPosition?.rate.toFixed(2) ?? '1.00'}×</span>
+        {:else if isBypassed}
+          <span class="pgm-state is-bypassed">BYPASSED</span>
+        {:else}
+          <span class="pgm-state">MIX {Math.round(params.mix ?? 50)}%</span>
+        {/if}
+        <span class="pgm-rule" style="background:{accent}33"></span>
+        <span class="pgm-kicker">SOURCE</span>
+        <span class="pgm-source" title={clip ? clip.name : 'Test pattern'}>
+          {clip ? clip.name : 'TEST PATTERN'}
+        </span>
       {/if}
-      <span class="pgm-rule" style="background:{accent}33"></span>
-      <span class="pgm-kicker">SOURCE</span>
-      <span class="pgm-source" title={clip ? clip.name : 'Test pattern'}>
-        {clip ? clip.name : 'TEST PATTERN'}
-      </span>
     </aside>
 
     <div class="pgm-screen">
@@ -107,8 +129,12 @@
       </div>
       {#if timing}
         <span class="pgm-rule" style="background:#70cfc433"></span>
-        <span class="pgm-kicker">CLIP TIMING</span>
-        <span class="pgm-state">SRC {timingPosition?.sourceSeconds.toFixed(2) ?? '0.00'}s</span>
+        <span class="pgm-kicker">{$activeEdit ? 'SOURCE TIME' : 'CLIP TIMING'}</span>
+        {#if $activeEdit}
+          <span class="pgm-state">SRC <b class="edit-time">{$programDisplay ? $programDisplay.seconds.toFixed(2) + 's' : '—'}</b></span>
+        {:else}
+          <span class="pgm-state">SRC {timingPosition?.sourceSeconds.toFixed(2) ?? '0.00'}s</span>
+        {/if}
         <span class="pgm-source">{$timingSettings.outputFps} FPS OUTPUT</span>
       {:else if sampler}
         <span class="pgm-rule" style="background:{accent}33"></span>
@@ -195,6 +221,34 @@
     align-items: flex-start;
     text-align: left;
   }
+
+  .with-edit .pgm-kicker,
+  .with-edit .pgm-meter-legend span,
+  .with-edit .pgm-bpm small {
+    color: #8a98a5;
+    font-size: 9px;
+  }
+  .with-edit .pgm-kicker, .on-air-shot, .edit-section {
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .on-air-shot {
+    color: color-mix(in srgb, var(--shot-color) 75%, white);
+    text-transform: uppercase;
+  }
+  .with-edit .pgm-state {
+    color: #c3d0db;
+    font-size: 11px;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+  }
+  .with-edit .pgm-state.edit-transition { color: var(--control-selected-ink); }
+  .with-edit .pgm-rule { background: var(--control-hairline); }
+  .with-edit .pgm-source { color: #9baab8; font-size: 10px; }
+  .edit-section { margin-bottom: 5px; }
+  .edit-motion b, .edit-time { font: 500 11px var(--font-mono); text-transform: none; }
 
   .pgm-kicker {
     font-family: var(--font-ui);

@@ -16,6 +16,8 @@ import type {
   TimeSamplerConfig,
   TransportSample,
 } from "$lib/engine/contracts";
+import {analyzeBands,clearBands} from '$lib/audio/songBands';
+import {summarizeWaveform,waveform} from '$lib/studio/wave';
 import { fetchEssentiaRhythmAnalysis } from "$lib/audio/essentia";
 import { timingPreparationBlocked } from "$lib/runtime/timing/readiness";
 import { performPreparationBlocked } from "$lib/runtime/PerformTimeSamplerFrames";
@@ -42,6 +44,7 @@ import {
   createSoundTouchNode,
   type SoundTouchHandle,
 } from "$lib/audio/soundtouch";
+import { LivePitch, liveStretch } from "$lib/audio/livePitch";
 import {
   amplitudePeakFromByteTimeDomain,
   rmsFromByteTimeDomain,
@@ -82,12 +85,15 @@ export function isRhythmAnalysisReady(
   analysisStatus: AudioEngineState["analysisStatus"]
 ): boolean {
   if (!usingUploadedTrack) return true;
-  return analysisStatus === "ready" || analysisStatus === "fallback" || analysisStatus === "error";
+  return analysisStatus === "ready" || analysisStatus === "local" || analysisStatus === "fallback" || analysisStatus === "error";
 }
 
 export interface AudioFileLoadOptions {
   /** Enable only after an explicit, per-upload disclosure and user choice. */
   hostedAnalysis?: boolean;
+  preparedBands?: boolean;
+  /** A matching analysis bundle owns the grid, even if its FFT lanes are missing. */
+  preparedRhythm?: boolean;
 }
 
 export type MediaTimelineEvent =
@@ -140,6 +146,7 @@ export class AudioEngine implements IAudioEngine {
   private sourceNode: AudioBufferSourceNode | null = null;
   private decodedSong:AudioBuffer|null=null;
   private decodedSourceActive=false;
+  private livePitch: LivePitch | null = null;
   private mediaElement: HTMLAudioElement | null = null;
   private mediaSource: MediaElementAudioSourceNode | null = null;
   private mediaTimelineAbort: AbortController | null = null;
@@ -356,10 +363,12 @@ export class AudioEngine implements IAudioEngine {
     if(!media)return ()=>{};
     const previous=media.loop;let restored=false;
     media.loop=false;audioTimeline.setLooping(false);
+    if (this.sourceNode) this.sourceNode.loop = false;
     return ()=>{
       if(restored)return;restored=true;
       if(this.mediaElement!==media)return;
       media.loop=previous;audioTimeline.setLooping(previous);
+      if (this.sourceNode) this.sourceNode.loop = previous;
     };
   }
 
@@ -418,17 +427,15 @@ export class AudioEngine implements IAudioEngine {
     this.prepareUploadedTrack(file.name, options.hostedAnalysis === true);
     resetArrangement();
     this.uploadedTrackLoadGeneration += 1;
-    const loadedGeneration=this.uploadedTrackLoadGeneration;
-    await this.prepareDecodedSong(file);
-    if(this.uploadedTrackLoadGeneration!==loadedGeneration)return;
+    this.analysisRequestId += 1;
+    const requestId = this.analysisRequestId;
+    await this.prepareDecodedSong(file,options);
+    if(requestId!==this.analysisRequestId)return;
 
     if (options.hostedAnalysis !== true) {
-      this.analysisRequestId += 1;
       arrangementStructureStatus.set("idle");
       return;
     }
-
-    const requestId = ++this.analysisRequestId;
 
     try {
       const analysis = await fetchEssentiaRhythmAnalysis(file);
@@ -567,41 +574,86 @@ export class AudioEngine implements IAudioEngine {
     }
   }
 
-  private async prepareDecodedSong(source:Blob|string){
-    const context=this.ctx,media=this.mediaElement;
+  private async prepareDecodedSong(source:Blob|string,options:AudioFileLoadOptions={}){
+    const context=this.ctx,media=this.mediaElement,requestId=this.analysisRequestId;
     if(!context||!media||get(isMobileShell))return;
     songAudioPending.set(true);
     try{
       const bytes=typeof source==='string'?await (await fetch(source)).arrayBuffer():await source.arrayBuffer();
       const decoded=await context.decodeAudioData(bytes);
-      if(this.mediaElement===media)this.decodedSong=decoded;
+      if(this.mediaElement===media){
+        this.decodedSong=decoded;
+        if(decoded.length>0){
+          summarizeWaveform(decoded);
+          if(options.preparedBands){
+            // Bundles own the hit lanes and grid, but carry no continuous spectrum.
+            analyzeBands(decoded,undefined,'energy-only');
+          }else{
+            analyzeBands(decoded,options.hostedAnalysis||options.preparedRhythm?undefined:grid=>{
+              // The worker may finish after Play, a manual change, or a restore.
+              // Never move the playhead or replace a prepared song map.
+              if(this.mediaElement!==media || requestId!==this.analysisRequestId || this._playing ||
+                 this._bpmLocked || this._tempo!==1 || this.beatGrid.length || this._analysisStatus!=='fallback')return;
+              this._analysisStatus='local';
+              this._analysisDuration=grid.duration;
+              this._analysisError=null;
+              this._analysisBpm=this._bpm=grid.bpm;
+              this.beatGrid=grid.beats;
+              this.setAnalysisOnsets(grid.onsets);
+              this.transportClock.setBeatGrid(this.beatGrid,grid.bpm,this.getTransportTime());
+              audioTimeline.setBeatGrid(this.beatGrid,grid.bpm);
+              fitBlankArrangementToSong(grid.duration,grid.bpm);
+            });
+          }
+        }
+      }
     }catch{
       // Unsupported audio retains the established media-element route.
       if(this.mediaElement===media)this.decodedSong=null;
     }finally{if(this.mediaElement===media)songAudioPending.set(false);}
   }
 
-  private canUseDecodedSong(){
-    return !!this.decodedSong&&this._tempo===1&&this._pitchSemitones+this._keyShift===0
-      &&get(playbackWorkspace)==='perform'&&!get(isMobileShell);
+  private needsProcessing() {
+    return this._tempo !== 1 || this._pitchSemitones + this._keyShift !== 0;
   }
 
-  private startDecodedSong(position:number):number|null{
-    if(!this.canUseDecodedSong()||!this.ctx||!this.gainNode||!this.mediaElement)return null;
-    const source=this.ctx.createBufferSource();source.buffer=this.decodedSong;
-    source.loop=this.mediaElement.loop;
-    source.connect(this.gainNode);
-    this.mediaSource?.disconnect();this.soundTouchNode?.disconnect();
-    const start=audioTimeline.getAudioSchedulingTime();
-    source.start(start,position%this.decodedSong!.duration);
-    this.sourceNode=source;this.decodedSourceActive=true;
+  private canUseDecodedSong() {
+    // Once Play has chosen a clock, a tab change must not take it away.
+    return !!this.decodedSong && !get(isMobileShell)
+      && (this.decodedSourceActive || get(playbackWorkspace) === 'perform')
+      && (!this.needsProcessing() || !!this.soundTouchNode);
+  }
+
+  private startDecodedSong(position: number): number | null {
+    const song = this.decodedSong;
+    if (!this.canUseDecodedSong() || !song || !this.ctx || !this.gainNode || !this.mediaElement) return null;
+    const source = this.ctx.createBufferSource();
+    source.buffer = song;
+    source.loop = this.mediaElement.loop;
+    this.mediaSource?.disconnect();
+    this.livePitch?.disconnect();
+    this.soundTouchNode?.disconnect();
+    const start = audioTimeline.getAudioSchedulingTime();
+    let delay = 0;
+    if (this.soundTouchNode) {
+      source.playbackRate.value = this._tempo;
+      this.livePitch = new LivePitch(this.ctx, this.gainNode, this.soundTouchNode, start - position);
+      delay = this.livePitch.connect(source, this.needsProcessing());
+    } else {
+      source.connect(this.gainNode);
+    }
+    source.start(start, source.loop ? position % song.duration : Math.min(position, song.duration));
+    this.sourceNode = source;
+    this.decodedSourceActive = true;
     audioTimeline.setOutputPresentation(true);
-    return start;
+    return start + delay;
   }
 
   private restoreMediaAudio(){
     if(!this.decodedSourceActive)return;
     this.decodedSourceActive=false;
+    this.livePitch?.disconnect();
+    this.livePitch = null;
     audioTimeline.setOutputPresentation(false);
     if(this.soundTouchNode&&this.gainNode)this.soundTouchNode.connect(this.gainNode);
     if(this.mediaSource){this.mediaSource.disconnect();this.connectSourceToOutput(this.mediaSource);}
@@ -614,7 +666,7 @@ export class AudioEngine implements IAudioEngine {
       this.restoreMediaAudio();
       if(this.mediaElement)this.mediaElement.currentTime=position;
       audioTimeline.play(position);
-    }else if(this._playing&&!this.decodedSourceActive&&this.canUseDecodedSong()){
+    }else if(!this.soundTouchNode&&this._playing&&!this.decodedSourceActive&&this.canUseDecodedSong()){
       const position=audioTimeline.getPositionSeconds(),start=this.startDecodedSong(position);
       if(start!==null)audioTimeline.play(position,start);
     }
@@ -624,9 +676,10 @@ export class AudioEngine implements IAudioEngine {
       keySemitones: this._keyShift,
       mediaElement: this.mediaElement,
     });
-    if (this.sourceNode && 'playbackRate' in this.sourceNode) {
-      (this.sourceNode as AudioBufferSourceNode).playbackRate.value = this._tempo;
+    if (this.livePitch && this.sourceNode && this.needsProcessing()) {
+      this.sourceNode = this.livePitch.engage(this.sourceNode, this._tempo);
     }
+    if (this.sourceNode?.playbackRate) this.sourceNode.playbackRate.value = this._tempo;
   }
 
   private prepareUploadedTrack(trackName: string, hostedAnalysisRequested: boolean) {
@@ -640,6 +693,7 @@ export class AudioEngine implements IAudioEngine {
     this._keyShift = 0;
     this._pitchSemitones = 0;
     this.beatGrid = [];
+    this.setAnalysisOnsets([]);
     this.applyTempoRate(1);
     this.transportClock.setBeatGrid([], this._bpm, 0);
     audioTimeline.setBeatGrid([], this._bpm, this._bpm / this._tempo);
@@ -657,7 +711,7 @@ export class AudioEngine implements IAudioEngine {
   }
 
   private disposeMediaElement() {
-    this.decodedSong=null;songAudioPending.set(false);
+    this.decodedSong=null;waveform.set([]);clearBands();songAudioPending.set(false);
     this.invalidatePlaybackStart();
     this.mediaTimelineAbort?.abort();
     this.mediaTimelineAbort = null;
@@ -787,14 +841,13 @@ export class AudioEngine implements IAudioEngine {
     // ran on every step of a hold and rebuilt the grid — which copies the whole
     // beat array — on top of the decoder re-rate.
     this._tempo = Math.max(0.5, Math.min(2, ratio));
-    this._bpm = Math.round(this._analysisBpm * this._tempo);
+    this._bpm = this._tempo === ratio ? target : this._analysisBpm * this._tempo;
     this.applyTempoRate(this._tempo);
   }
 
   unlockBPM() {
     this._bpmLocked = false;
     this.applyTempoRate(1);
-    this._bpm = Math.round(this._analysisBpm);
   }
 
   /** Playback rate — shifts markers via source-time advance; does not re-analyze. */
@@ -867,7 +920,9 @@ export class AudioEngine implements IAudioEngine {
       this.getTransportTime(),
     );
     if (!this._bpmLocked) {
-      this._bpm = Math.round(this._analysisBpm * this._tempo);
+      // Only the transport label is rounded. The grid and export clocks
+      // need the measured song rate even after returning to 1×.
+      this._bpm = this._analysisBpm * this._tempo;
     }
     this.scheduleTempoCommit();
   }
@@ -930,7 +985,7 @@ export class AudioEngine implements IAudioEngine {
     return this.analysisOnsets;
   }
 
-  /** Hosted beat times in transport seconds. Empty on the realtime fallback. */
+  /** Source beat times in transport seconds. Empty on the realtime fallback. */
   getBeatGrid(): readonly number[] {
     return this.beatGrid;
   }
@@ -1007,6 +1062,7 @@ export class AudioEngine implements IAudioEngine {
 
   configureTimeSampler(config: TimeSamplerConfig) {
     const input: LiveTimeSamplerInput = {
+      beatTriggers: config.beatTriggers,
       liveFftTriggers: config.liveFftTriggers,
       controls: config.controls,
       sourceDurationSeconds: config.sourceDurationSeconds,
@@ -1164,6 +1220,7 @@ export class AudioEngine implements IAudioEngine {
     this.soundTouchNode = soundTouchNode;
     this.soundTouchReady = this.soundTouchNode !== null;
     if (this.soundTouchNode) {
+      if (!get(isMobileShell)) this.soundTouchNode.setStretchParameters?.(liveStretch);
       this.soundTouchNode.connect(this.gainNode);
       this.syncSoundTouch();
     }
@@ -1348,10 +1405,11 @@ export class AudioEngine implements IAudioEngine {
   }
 
   /** Apply locally supplied rhythm only after the caller verifies its matching song. */
-  applyPreparedRhythm(analysis: {bpm:number;beats:number[];onsets:number[];duration:number;keyIndex?:number}) {
+  applyPreparedRhythm(analysis: {bpm:number;beats:number[];onsets:number[];duration:number;keyIndex?:number;local?:boolean}) {
     if(!Number.isFinite(analysis.bpm)||analysis.bpm<=0||!Number.isFinite(analysis.duration)||analysis.duration<=0||analysis.beats.length<2||analysis.beats.some((b,i)=>!Number.isFinite(b)||b<0||(i>0&&b<=analysis.beats[i-1])))throw new Error('Invalid prepared song grid');
     if(analysis.keyIndex!==undefined&&(!Number.isInteger(analysis.keyIndex)||analysis.keyIndex<0||analysis.keyIndex>11))throw new Error('Invalid prepared song key');
     this.applyRhythmAnalysis({...analysis,keyIndex:analysis.keyIndex??0,confidence:0});
+    if(analysis.local){this._analysisStatus='local';this._analysisConfidence=null;}
   }
 
   private applyRhythmAnalysis(

@@ -6,7 +6,7 @@ vi.mock('$lib/runtime/timing/ResidentFrameBank',()=>({
     ready=false; width=480;height=270;stats={};view={};dispose=vi.fn();
     resolve!:()=>void;reject!:(error:Error)=>void;
     load=vi.fn(()=>new Promise<void>((resolve,reject)=>{this.resolve=()=>{this.ready=true;resolve();};this.reject=reject;}));
-    frameAt=vi.fn((seconds:number)=>this.ready?{view:this.view,pts:Math.floor(seconds*24)/24}:null);
+    frameAt=vi.fn((seconds:number)=>this.ready?{view:this.view,pts:Math.floor(seconds*24)/24,clipSeconds:Math.floor(seconds*24)/24}:null);
     constructor(public device:unknown,public budget:unknown){harness.banks.push(this);}
   }
 }));
@@ -24,9 +24,22 @@ describe('Perform sampler original-frame ownership',()=>{
     expect(cache.textureFor('bottom-0',source)).toBe(b);
     expect(a.pts).not.toBe(b.pts);
     expect(a.rate).toBe(.5);expect(b.rate).toBe(2);
-    expect(harness.banks[0].frameAt).toHaveBeenCalledWith(1,'top-0');
-    expect(harness.banks[0].frameAt).toHaveBeenCalledWith(3,'bottom-0');
+    expect(harness.banks[0].frameAt).toHaveBeenCalledWith(1,'top-0','on-draw');
+    expect(harness.banks[0].frameAt).toHaveBeenCalledWith(3,'bottom-0','on-draw');
     expect(cache.select('top-0',source,1)?.frameId).toBe(a.frameId);
+    cache.dispose();
+  });
+  it('passes the selected atlas copy to the renderer without submitting it eagerly',()=>{
+    const cache=new PerformTimeSamplerFrames();
+    cache.update(device,[source],720,1000);
+    const bank=harness.banks[0],encodeCopy=vi.fn();
+    bank.frameAt.mockReturnValue({view:bank.view,pts:1.375,clipSeconds:1,encodeCopy});
+    cache.select('top-0',source,1.01);
+    const current=cache.textureFor('top-0',source);
+    expect(current).toMatchObject({pts:1.375,clipSeconds:1});
+    expect(cache.diagnostics.selected?.pts).toBe(1.375);
+    expect(current?.encodeCopy).toBe(encodeCopy);
+    expect(encodeCopy).not.toHaveBeenCalled();
     cache.dispose();
   });
   it('retries failed banks explicitly without replacing healthy shared banks',async()=>{

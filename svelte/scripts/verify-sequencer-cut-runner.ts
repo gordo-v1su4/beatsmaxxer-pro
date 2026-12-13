@@ -2,7 +2,7 @@ import {
   dispatchUserGesture,
   evalPage,
   navigateAndReady,
-  waitForQaSongAndRhythm,
+  waitForArmedClips,
   withChrome
 } from './cdp.ts';
 
@@ -12,19 +12,7 @@ const CLIP_WAIT_MS = Number(process.env.CLIP_WAIT_MS ?? 45_000);
 
 await withChrome('verify-sequencer-cut', 9612, async (session) => {
   await navigateAndReady(session, QA_URL);
-  await evalPage(
-    session,
-    `window.__BMX_QA__?.waitForSequencerArmed?.(90000)`,
-    95_000,
-    'wait for qaSequencerArm autoload'
-  );
-
-  await evalPage(
-    session,
-    `window.__BMX_QA__?.waitForClips?.(4, ${CLIP_WAIT_MS})`,
-    CLIP_WAIT_MS + 10_000
-  );
-  await waitForQaSongAndRhythm(session);
+  await waitForArmedClips(session, CLIP_WAIT_MS);
 
   for (let attempt = 0; attempt < 3; attempt++) {
     await dispatchUserGesture(session);
@@ -39,10 +27,13 @@ await withChrome('verify-sequencer-cut', 9612, async (session) => {
   }
   await evalPage(session, `window.__BMX_QA__?.waitForPlaying?.(20000)`, 25_000);
 
+  // A cold software Vulkan pipeline can take longer than the entire
+  // eight-second fixture to compile. The gate still requires a real cut.
+  const durationMs = process.env.BMX_CI_SWIFTSHADER === '1' ? 180_000 : 20_000;
   const nudge = (await evalPage(
     session,
-    `window.__BMX_QA__?.exerciseQaArmedSequencerCut?.({ durationMs: 20000, pollMs: 200 })`,
-    90_000
+    `window.__BMX_QA__?.exerciseQaArmedSequencerCut?.({ durationMs: ${durationMs}, pollMs: 200 })`,
+    Math.max(90_000, durationMs + 10_000)
   )) as {
     stepMoved?: boolean;
     pgmMoved?: boolean;

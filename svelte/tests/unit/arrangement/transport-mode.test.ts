@@ -6,6 +6,7 @@ import {
   backToArrangement,
   setArrangementMode,
 } from '$lib/arrangement/transportMode';
+import { setWorkspaceView, viewMode } from '$lib/stores/rackUi';
 import { sequencerArmed } from '$lib/stores/sequencer';
 import { arrangementRecording } from '$lib/stores/arrangement';
 
@@ -28,6 +29,27 @@ describe('arrangement transport modes (Ableton model)', () => {
     setArrangementMode('live', 2);
     expect(get(arrangementRecording)).toBe(false);
     expect(get(sequencerArmed)).toBe(false);
+  });
+
+  test('keeps armed cuts on a live rack round trip but releases them when changing the renderer', async () => {
+    viewMode.set('perform');
+    viewMode.set('arrange');
+    await setArrangementMode('play', 0);
+    viewMode.set('perform');
+    expect(get(arrangementMode)).toBe('play');
+    viewMode.set('arrange');
+    expect(get(arrangementMode)).toBe('play');
+    viewMode.set('perform');
+    setWorkspaceView('perform', 'timing');
+    expect(get(arrangementMode)).toBe('live');
+    viewMode.set('perform');
+  });
+
+  test('ends a recording when leaving its lanes', () => {
+    viewMode.set('arrange');
+    setArrangementMode('rec', 0);
+    viewMode.set('perform');
+    expect(get(arrangementMode)).toBe('live');
   });
 
   test('flags set directly (QA gates) still read as a mode', () => {

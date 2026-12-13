@@ -23,6 +23,8 @@ export interface TimeSamplerControlParams {
 }
 
 export interface LiveTimeSamplerInput {
+  /** Exclusive beat-grid events, independent of onset detection and MIDI parts. */
+  beatTriggers?: boolean;
   /** Use PGM's actual rearmed FFT crossing instead of the separate bass-onset detector. */
   liveFftTriggers?: boolean;
   controls: TimeSamplerControlParams;
@@ -61,6 +63,8 @@ export interface PgmScheduleInput<T> {
   liveFft?: { threshold: number; everyTriggers: 1 | 2 };
   /** Selected Perform musical accents (MIDI or analysis). Absent uses the beat grid. */
   midiNotes?: readonly { time: number }[];
+  /** Percentage of grid steps held. Queued picks and MIDI triggers are independent. */
+  skipPercent?: number;
   /** Cadence for RAND / LINEAR auto-advance. */
   intervalBeats: number;
   /**
@@ -268,6 +272,7 @@ function isTriggerEvent(event: TransportEvent): event is TransportEvent &
   return (
     event.type === "manual-trigger" ||
     event.type === "midi-trigger" ||
+    event.type === "beat-trigger" ||
     event.type === "onset-trigger"
   );
 }
@@ -281,6 +286,7 @@ export class LiveScheduleRuntime<T = string> {
   private pgmInput: PgmScheduleInput<T> | null = null;
   private frame: LiveScheduleFrame<T> | null = null;
   private lastTriggerScanSeconds: number | null = null;
+  private lastTriggerScanBeat: number | null = null;
   private lastTriggerGeneration: number | null = null;
   private pgmGeneration: number | null = null;
   private pgmNextBoundary: number | null = null;
@@ -352,14 +358,26 @@ export class LiveScheduleRuntime<T = string> {
     const previousSeconds = discontinuity
       ? null
       : this.lastTriggerScanSeconds;
+    const previousBeat = previousSeconds === null ? null : this.lastTriggerScanBeat;
 
     this.lastTriggerGeneration = transport.discontinuityGeneration;
     this.lastTriggerScanSeconds = transport.transportSeconds;
+    this.lastTriggerScanBeat = transport.beatPosition;
 
     if (!transport.playing || input.bypassed || previousSeconds === null || input.liveFftTriggers) {
       return [];
     }
 
+    if (input.beatTriggers) {
+      if (previousBeat === null || transport.beatPosition < previousBeat) return [];
+      const events: TimeSamplerTriggerEvent[] = [];
+      for (let beat = Math.max(0, Math.floor(previousBeat) + 1); beat <= transport.beatPosition; beat++) {
+        const seconds = transport.transportSecondsAtBeat?.(beat)
+          ?? transport.transportSeconds - (transport.beatPosition - beat) * transport.beatIntervalSeconds;
+        events.push({type: 'beat-trigger', transportSeconds: seconds});
+      }
+      return events;
+    }
     const notes = input.midiNotes ?? [];
     if (notes.length > 0) {
       const noteTime = nextMidiNoteTime(
@@ -399,7 +417,9 @@ export class LiveScheduleRuntime<T = string> {
         this.configureTimeSampler({...this.timeSamplerInput, actionKey});
       }
     }
-    const triggers: TimeSamplerTriggerEvent[] = this.timeSamplerInput.liveFftTriggers
+    const triggers: TimeSamplerTriggerEvent[] = this.timeSamplerInput.beatTriggers
+      ? orderedTransportEvents.filter(event => event.type === 'manual-trigger' || event.type === 'beat-trigger') as TimeSamplerTriggerEvent[]
+      : this.timeSamplerInput.liveFftTriggers
       ? orderedTransportEvents.filter(event => event.type === 'manual-trigger') as TimeSamplerTriggerEvent[]
       : orderedTransportEvents.filter(isTriggerEvent);
     if (this.timeSamplerInput.liveFftTriggers && !this.timeSamplerInput.bypassed &&
@@ -466,8 +486,8 @@ export class LiveScheduleRuntime<T = string> {
     if (input.queued !== null) {
       return { source: input.queued, boundaryBeat: this.pgmNextBoundary };
     }
-    if (input.linear && !input.autoRandom && input.sources.length > 1) {
-      return { source: input.sources[(input.sources.indexOf(input.active)+1)%input.sources.length], boundaryBeat: this.pgmNextBoundary };
+    if (input.linear && !input.autoRandom) {
+      return { source: this.nextLinearSource(input.sources, input.active), boundaryBeat: this.pgmNextBoundary };
     }
     if (!input.autoRandom) {
       return { source: null, boundaryBeat: this.pgmNextBoundary };
@@ -483,10 +503,14 @@ export class LiveScheduleRuntime<T = string> {
     };
   }
 
+  private nextLinearSource(sources: readonly T[], active: T): T | null {
+    // A hand cut or a bank change can leave the current source outside the list.
+    if (!sources.length || (sources.length === 1 && sources[0] === active)) return null;
+    return sources[(sources.indexOf(active) + 1) % sources.length];
+  }
+
   private nextAutoPgmSource(input: PgmScheduleInput<T>, active: T): T | null {
-    if (input.linear && !input.autoRandom && input.sources.length > 1) {
-      return input.sources[(input.sources.indexOf(active) + 1) % input.sources.length];
-    }
+    if (input.linear && !input.autoRandom) return this.nextLinearSource(input.sources, active);
     if (!input.autoRandom) return null;
     const candidates = this.randomCandidates(input, active);
     if (candidates.length === 0) return null;
@@ -536,7 +560,7 @@ export class LiveScheduleRuntime<T = string> {
       configurationChanged
     ) {
       this.pgmCadenceOrigin = 0;
-      this.pgmNextBoundary = input.midiNotes ? transport.beatPosition : nextQuantizedBeat(
+      this.pgmNextBoundary = input.midiNotes || input.liveFft ? transport.beatPosition : nextQuantizedBeat(
         transport.beatPosition,
         input.intervalBeats,
         input.feel,
@@ -590,9 +614,10 @@ export class LiveScheduleRuntime<T = string> {
         }
       }
       if (crossing) this.fftTrigger = { time: transport.transportSeconds, strength: Math.max(0, Math.min(1, liveFftLevel)) };
-      if (crossing && !queuePending && !consumedQueued &&
+      if (crossing && transport.beatPosition + 1e-9 >= this.pgmNextBoundary! && !queuePending && !consumedQueued &&
           (!input.canAutoAdvance || input.canAutoAdvance(transport.beatPosition, transport.discontinuityGeneration, transport.transportSeconds))) {
         selected = this.nextAutoPgmSource(input, input.active);
+        if (selected !== null) this.pgmNextBoundary = transport.beatPosition + Math.max(1, input.intervalBeats);
       }
       return { selected, consumedQueued, fftTrigger: this.fftTrigger, midiCueSeconds: selected !== null && !consumedQueued ? transport.transportSeconds : undefined,
         nextBoundaryBeat: null, queuedBoundaryBeat: queuePending ? this.pgmQueueBoundary : null };
@@ -615,7 +640,6 @@ export class LiveScheduleRuntime<T = string> {
           selected = this.nextAutoPgmSource(input, input.active);
           if (selected !== null) {
             midiCueSeconds = note;
-            const noteBeat = transport.beatPosition - (transport.transportSeconds - note) / transport.beatIntervalSeconds;
             this.pgmNextBoundary = input.canAutoAdvance ? noteBeat
               : noteBeat + grooveSegment(noteBeat, input.intervalBeats, input.feel).length;
           }
@@ -631,7 +655,13 @@ export class LiveScheduleRuntime<T = string> {
     ) {
       // A hand cut owns the program while it is queued or just landed; the
       // cadence only advances its clock.
-      if (!queuePending && !consumedQueued &&
+      // Distribute holds across the grid without advancing the clip cursor.
+      // Derive the step from the quantized boundary so seeking and replay
+      // retain the pattern. Swing's 4/3 step rounds back to the odd index.
+      const skip = input.skipPercent ?? 0;
+      const step = Math.round((this.pgmNextBoundary-this.pgmCadenceOrigin)/(input.intervalBeats*(input.feel===2?1.5:1)));
+      const hit = !skip || Math.round(step*skip/100) === Math.round((step-1)*skip/100);
+      if (hit && !queuePending && !consumedQueued &&
           (!input.canAutoAdvance || input.canAutoAdvance(this.pgmNextBoundary, transport.discontinuityGeneration, transport.transportSecondsAtBeat(this.pgmNextBoundary)))) {
         selected = this.nextAutoPgmSource(input, selected ?? input.active) ?? selected;
       }

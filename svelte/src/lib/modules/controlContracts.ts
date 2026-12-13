@@ -76,7 +76,7 @@ const GPU_DIRECT: Record<string, Record<string, GpuUniformSlot>> = {
   dutch: { mix: 'mix', tilt: 'p0', drift: 'p1', snap: 'p2' },
   halation: { mix: 'mix', threshold: 'p0', spread: 'p1', tint: 'p2' },
   bulge: { mix: 'mix', amount: 'p0', center: 'p1', falloff: 'p2', beat: 'p3' },
-  vhs: { mix: 'mix', tracking: 'p0', chroma: 'p1', noise: 'p2', beat: 'p3' },
+  vhs: { mix: 'mix', tracking: 'p0', chroma: 'p1', noise: 'p2', beat: 'p3', look: 'aux1' },
   prism: { mix: 'mix', split: 'p0', angle: 'p1', edge: 'p2' },
   streak: { mix: 'mix', length: 'p0', angle: 'p1', decay: 'p2' },
   mirror: { mix: 'mix', fold: 'p0', offset: 'p1', spin: 'p2', beat: 'p3' },
@@ -170,6 +170,10 @@ export function gpuUniformsForModule(
     const value = params[key];
     if (value != null) out[slot] = value;
   }
+
+  // aux1 normally defaults to 1 in the renderer; legacy VHS workflows must
+  // explicitly select Classic (0) when no look has been saved.
+  if (moduleId === 'vhs') out.aux1 = params.look ?? 0;
 
   if (moduleId === 'leak') {
     out.aux1 = (params.freq ?? 45) / 100;

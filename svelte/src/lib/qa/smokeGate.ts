@@ -35,6 +35,7 @@ export function evaluateSmokeGate(input: SmokeGateInput): SmokeGateResult {
   const playbackObserved = videoDelta > 0.15;
   const rhythmSettled =
     snapshot.analysisStatus === 'ready' ||
+    snapshot.analysisStatus === 'local' ||
     snapshot.analysisStatus === 'fallback' ||
     snapshot.analysisStatus === 'error';
 

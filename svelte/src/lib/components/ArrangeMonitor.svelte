@@ -16,6 +16,8 @@
   import { getModuleDef } from '$lib/modules/catalog';
   import { MAX_RACK_SLOTS_PER_ROW, bypassed, rackBottom, rackTop, videoLayers } from '$lib/stores/rack';
   import { playbackWorkspace } from '$lib/stores/rackUi';
+  import { autoEditOpen, draft, score, override } from '$lib/studio/session';
+  import { shotPosters } from '$lib/studio/shotPosters';
   import { timingSettings, timingStatus, effectiveClipTiming } from '$lib/stores/timing';
   import { timingEffectAccent } from '$lib/components/timing/presentation';
   import { pgmSource, queuedPgmSource } from '$lib/stores/pgm';
@@ -23,6 +25,7 @@
   import { selectRackSource } from '$lib/runtime/pgm/selection';
   import { arrangementMode, arrangementOverridden } from '$lib/arrangement/transportMode';
 
+  const activeEdit = $derived($autoEditOpen && $playbackWorkspace === 'timing' && $score ? $draft ?? $score : null);
   const slots = $derived(
     Array.from({ length: $rackTop.length + $rackBottom.length }, (_, index) => {
       const moduleId = moduleForSlotIndex($rackTop, $rackBottom, index);
@@ -31,6 +34,11 @@
       // From TIMING, a slot identifies its deck and assigned retiming effect.
       if ($playbackWorkspace === 'timing') {
         const effect = effectiveClipTiming($timingSettings,slotId).effect;
+        const shot = activeEdit?.shots.find(shot => shot.slot === index);
+        if (shot) return {
+          index, moduleId, name: 'S'+index+' '+shot.name, effectName: shot.name,
+          accent: shot.color, ready: !!moduleId && !$draft && $timingStatus[slotId]?.state === 'ready'
+        };
         return {
           index,
           moduleId,
@@ -54,6 +62,9 @@
   const live = $derived(getModuleDef($pgmSource));
   const liveSlot = $derived(slots.find((slot) => slot.moduleId === $pgmSource));
   const hint = $derived(
+    activeEdit ? $draft ? 'Apply or cancel the draft to audition individual shots.'
+      : $override ? 'Auditioning S'+$override.slot+' · Press the same pad to return to the edit.'
+      : 'Press a pad to audition a shot. Press again to return to the edit.' :
     $arrangementMode === 'rec'
       ? 'REC — cut on the pads or keys 0-9; each cut paints into its lane'
       : $arrangementMode === 'play'
@@ -64,7 +75,7 @@
   );
 </script>
 
-<div class="am" data-mode={$arrangementMode}>
+<div class="am" class:with-edit={!!activeEdit} data-mode={$arrangementMode}>
   <div class="am-screen">
     <WebGpuCanvas id={PGM_MONITOR_ID} />
     <span class="am-tag" style="--c:{liveSlot?.accent ?? live?.accentColor ?? '#38bdf8'}">PGM · {liveSlot?.name ?? live?.shortName ?? '—'}</span>
@@ -81,8 +92,12 @@
           data-queued={slot.moduleId != null && slot.moduleId === $queuedPgmSource}
           disabled={!slot.ready}
           onclick={() => slot.moduleId && selectRackSource(slot.moduleId)}
-          title={slot.ready ? `Cut PGM to ${slot.name} (key ${slot.index})` : `${slot.name}: no clip loaded`}
+          title={activeEdit ? ($draft ? 'Draft preview' : $override?.slot===slot.index ? 'Return to edit' : 'Audition '+slot.name)
+            : slot.ready ? 'Cut PGM to '+slot.name+(slot.index<10?' (key '+slot.index+')':'') : slot.name+' · No clip loaded'}
         >
+          {#if activeEdit && $shotPosters[slot.index]}
+            <img class="am-still" src={$shotPosters[slot.index] ?? ''} alt="" draggable="false" />
+          {/if}
           <span class="am-key">S{slot.index}</span>
           <span class="am-name">{slot.effectName}</span>
         </button>
@@ -106,13 +121,13 @@
     height: 150px;
     aspect-ratio: 16 / 9;
     flex-shrink: 0;
-    border: 1px solid #1f2329;
-    border-radius: 3px;
+    border: 1px solid var(--control-hairline);
+    border-radius: var(--control-radius);
     overflow: hidden;
     background: #050607;
   }
   .am[data-mode='rec'] .am-screen {
-    border-color: #ef444488;
+    border-color: #ef444480;
     box-shadow: 0 0 0 1px #ef444433;
   }
   .am-tag {
@@ -153,7 +168,7 @@
   }
   .am-pads {
     display: grid;
-    grid-template-columns: repeat(5, minmax(64px, 110px));
+    grid-template-columns: repeat(6, minmax(0, 120px));
     gap: 5px;
   }
   .am-pad {
@@ -163,7 +178,7 @@
     height: 34px;
     padding: 0 8px;
     border: 0;
-    border-radius: 3px;
+    border-radius: var(--control-radius);
     background: linear-gradient(180deg,#1e2124,#181a1c 55%,#141618);
     color: var(--c);
     font-size: 10px;
@@ -171,12 +186,36 @@
     letter-spacing: 0.08em;
     cursor: pointer;
   }
+  .with-edit .am-pads {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .with-edit .am-pad {
+    min-width: 0;
+    height: 64px;
+    padding: 4px 8px 4px 4px;
+    gap: 8px;
+    box-shadow: var(--control-shadow);
+    font-size: 11px;
+    letter-spacing: .025em;
+  }
+  .am-still {
+    width: min(42%, 98px);
+    aspect-ratio: 16/9;
+    object-fit: cover;
+    opacity: .83;
+    border-radius: 1px;
+  }
+  .with-edit .am-pad[data-live='true'] {
+    box-shadow: var(--control-selected-shadow);
+  }
+  .am-pad:hover .am-still,.am-pad[data-live='true'] .am-still { opacity: 1; }
+  .am-pad[data-live='true'] .am-key { background: var(--c); color: #101417; }
   .am-pad:hover:not(:disabled) {
     background: #171a1e;
     color: var(--c);
   }
   .am-pad[data-live='true'],.am-pad[data-live='true']:hover:not(:disabled) {
-    background: linear-gradient(180deg,color-mix(in srgb,var(--c) 16%,#1e2124),color-mix(in srgb,var(--c) 8%,#141618));
+    background: color-mix(in srgb,var(--c) 20%,#171b20);
     color: var(--c);
   }
   .am-pad[data-queued='true'] {
@@ -190,8 +229,8 @@
   .am-key {
     display: inline-grid;
     place-items: center;
-    width: 21px;
-    height: 15px;
+    flex: 0 0 24px;
+    height: 16px;
     border-radius: 2px;
     background: #1d2126;
     color: #8b95a1;
@@ -205,8 +244,8 @@
   }
   .am-hint {
     margin: 0;
-    color: #6b7580;
-    font-size: 9px;
+    color: #96a0ac;
+    font-size: 10px;
     letter-spacing: 0.1em;
     text-transform: uppercase;
   }

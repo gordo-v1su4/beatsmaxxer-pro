@@ -1,4 +1,5 @@
 import { get, writable } from 'svelte/store';
+import { editing } from '$lib/studio/session';
 import { finalizeRecording } from './finalizeRecording';
 import { prepareNativeTimingTake } from './nativeTimingTake';
 import { renderExportSong } from './exportSong';
@@ -103,6 +104,15 @@ async function waitForProgramPaint(){
   });
 }
 
+function downloadBlob(downloadable:Blob,resolveTimeline:boolean){
+    const url=URL.createObjectURL(downloadable),link=document.createElement('a');
+    const name=resolveTimeline?exportFileName().replace(/\.[^.]+$/, '-resolve.zip'):exportFileName();
+    const previousDownload=get(exportDownload);if(previousDownload)URL.revokeObjectURL(previousDownload.url);
+    exportDownload.set({url,name});
+    link.href=url;link.download=name;document.body.appendChild(link);link.click();link.remove();
+    exportState.set({status:'idle'});
+}
+
 export async function startArrangementExport(options: ExportOptions): Promise<void> {
   const state=get(exportState);
   if(state.status==='recording'||state.status==='preparing'||state.status==='finalizing')return;
@@ -115,6 +125,31 @@ export async function startArrangementExport(options: ExportOptions): Promise<vo
   const display=get(transportDisplay),previousLoop=get(arrangementLoopRegion);
   const range=resolveExportRange(options.range,display.duration,previousLoop);
   if(!range)return fail(options.range==='loop'?'Set a LOOP range first.':'Load a song first.');
+  if(editing()){
+    if(options.resolveTimeline)return fail('Auto Edit uses shot timing and GPU effects that require MP4 export.');
+    const song=audioEngine.getExportSong();
+    if(!song)return fail('Load a song before exporting the edit.');
+    cancelRequested=false;
+    finalizationController=new AbortController();
+    const {signal}=finalizationController;
+    let take:Awaited<ReturnType<typeof prepareNativeTimingTake>>=null;
+    exportState.set({status:'preparing',totalSeconds:range.endSeconds-range.startSeconds});
+    try{
+      take=await prepareNativeTimingTake(range.startSeconds,range.endSeconds,display.bpm||120,song.rate,signal,output);
+      if(!take)throw new Error('The edit is no longer available.');
+      const audio=await renderExportSong(song,range.startSeconds,range.endSeconds,signal);
+      if(!audio)throw new Error('The song could not be decoded. Reload it before exporting.');
+      const {encodeStudioEdit}=await import('./encodeStudioEdit');
+      const blob=await encodeStudioEdit(take.video,audio,options.fps,signal,
+        progress=>exportState.set({status:'finalizing',progress,fps:options.fps}));
+      signal.throwIfAborted();
+      downloadBlob(blob,false);
+    }catch(error){
+      if(signal.aborted)exportState.set({status:'idle'});
+      else fail(error instanceof Error?error.message:'Edit export failed.');
+    }finally{take?.release();finalizationController=null;}
+    return;
+  }
   // ARRANGE paints this monitor; its hidden main canvas may not feed captureStream.
   const canvas=webGpuEngine.getCanvas(PGM_MONITOR_ID)??webGpuEngine.getCanvas('pgm');
   if(!canvas||typeof canvas.captureStream!=='function')return fail('Program monitor is not available to record.');
@@ -242,12 +277,7 @@ export async function startArrangementExport(options: ExportOptions): Promise<vo
     if(blob.type!=='video/mp4')throw new Error('MP4 finalization failed. No alternate video format was saved. Retry export in current Chrome or Edge.');
     const downloadable=options.resolveTimeline&&native
       ? await (await import('./resolveBundle')).resolveBundle(blob,native.video,options.fps,finalizationController.signal):blob;
-    const url=URL.createObjectURL(downloadable),link=document.createElement('a');
-    const name=options.resolveTimeline&&native?exportFileName().replace(/\.[^.]+$/, '-resolve.zip'):exportFileName();
-    const previousDownload=get(exportDownload);if(previousDownload)URL.revokeObjectURL(previousDownload.url);
-    exportDownload.set({url,name});
-    link.href=url;link.download=name;document.body.appendChild(link);link.click();link.remove();
-    exportState.set({status:'idle'});
+    downloadBlob(downloadable,!!(options.resolveTimeline&&native));
   }catch(error){if(cancelRequested)exportState.set({status:'idle'});else fail(error instanceof Error?error.message:'Arrangement export failed.');}
   finally{
     stopPresentation?.();

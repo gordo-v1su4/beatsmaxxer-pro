@@ -2,7 +2,7 @@ import {
   dispatchUserGesture,
   evalPage,
   navigateAndReady,
-  waitForQaSongAndRhythm,
+  waitForArmedClips,
   withChrome
 } from './cdp.ts';
 
@@ -13,18 +13,7 @@ const CLIP_WAIT_MS = Number(process.env.CLIP_WAIT_MS ?? 45_000);
 
 await withChrome('verify-sequencer-loop', 9613, async (session) => {
   await navigateAndReady(session, QA_URL);
-  await evalPage(
-    session,
-    `window.__BMX_QA__?.waitForSequencerArmed?.(90000)`,
-    95_000,
-    'wait for qaSequencerArm autoload'
-  );
-  await evalPage(
-    session,
-    `window.__BMX_QA__?.waitForClips?.(4, ${CLIP_WAIT_MS})`,
-    CLIP_WAIT_MS + 10_000
-  );
-  await waitForQaSongAndRhythm(session);
+  await waitForArmedClips(session, CLIP_WAIT_MS);
 
   const loopSnap = await evalPage<{ loopStartSeconds: number | null; loopEndSeconds: number | null; sequencerArmed: boolean }>(
     session,

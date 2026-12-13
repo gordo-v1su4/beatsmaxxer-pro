@@ -149,7 +149,7 @@ rendering path to keep in sync.
 
 ### Sentinel MIDI connection
 
-On the desktop, open **View → Sentinel · Off** to enable the connection. It starts off each time the app opens. Load a song with MIDI parts and assign the parts to the lighting groups in the Sentinel panel. The matching Sentinel scene receives the transport and MIDI hits over loopback. Choose **View → Sentinel · On** to turn the connection off while the song keeps playing.
+Open **Sentinel** in the top bar to preview up to six MIDI parts and assign them to lighting groups. The web app previews the routing locally. In the desktop app, choose **Connect OSC** to send transport and MIDI hits over loopback. Check reception in the matching Sentinel scene. Closing the menu leaves the sender running. Choose **Disconnect** to stop sending while the song keeps playing. Routing and response settings are saved locally, and sending starts off each time the app opens.
 
 ### Installed desktop media service
 

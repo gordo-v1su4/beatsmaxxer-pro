@@ -41,7 +41,8 @@ export interface AudioTimelineContext {
   readonly currentTime: number;
   readonly sampleRate: number;
   readonly outputLatency?:number;
-  getOutputTimestamp?():{contextTime?:number};
+  readonly state?:string;
+  getOutputTimestamp?():{contextTime?:number;performanceTime?:number};
 }
 
 export interface TimelineSourceConfig {
@@ -67,6 +68,7 @@ const finiteNonNegative = (value: number) =>
 export class AudioTimeline {
   private context: AudioTimelineContext | null = null;
   private outputPresentation=false;
+  private lastPresentation=0;
   private beatGrid = new BeatGrid([], DEFAULT_BPM);
   private bpm = DEFAULT_BPM;
   private sourceId: string | null = null;
@@ -92,6 +94,7 @@ export class AudioTimeline {
     if (this.context === context) return;
     const position = this.positionAt(this.readContextTime());
     this.context = context;
+    this.lastPresentation=0;
     this.anchorContextTimeSeconds = this.readContextTime();
     this.anchorPositionSeconds = position;
     this.mutate("context-change", position, position, true);
@@ -279,13 +282,29 @@ export class AudioTimeline {
   private readContextTime() {
     const processing=this.getAudioSchedulingTime();
     if(!this.outputPresentation)return processing;
-    const output=this.context?.getOutputTimestamp?.().contextTime;
-    return output&&output>0?output:Math.max(0,processing-(this.context?.outputLatency??0));
+    // The paired timestamps describe the same sample. The hardware clock
+    // alone can be a callback behind or ahead of the current display frame.
+    // Never move the scheduling head or extrapolate across a device stall.
+    const stamp=this.context?.getOutputTimestamp?.();
+    let heard=processing-finiteNonNegative(this.context?.outputLatency??0);
+    if(stamp?.contextTime && stamp.contextTime>0 && Number.isFinite(stamp.contextTime)){
+      const paired=stamp.performanceTime;
+      if(!paired || !Number.isFinite(paired))heard=stamp.contextTime;
+      else if(!this.context?.state || this.context.state==='running'){
+        const age=(performance.now()-paired)/1000;
+        if(Math.abs(age)<=.1)heard=stamp.contextTime+age;
+      }else heard=stamp.contextTime;
+    }
+    this.lastPresentation=Math.min(processing,Math.max(this.lastPresentation,heard));
+    return this.lastPresentation;
   }
 
   /** Hardware scheduling and audible presentation are two readings of this clock. */
   getAudioSchedulingTime(){return finiteNonNegative(this.context?.currentTime??0);}
-  setOutputPresentation(enabled:boolean){this.outputPresentation=enabled;}
+  setOutputPresentation(enabled:boolean){
+    this.outputPresentation=enabled;
+    this.lastPresentation=0;
+  }
 
   private positionAt(contextTimeSeconds: number) {
     if (!this.playing) return this.anchorPositionSeconds;

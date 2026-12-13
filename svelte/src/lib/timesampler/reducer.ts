@@ -208,7 +208,7 @@ function queuedParamsFrom(
 
 function triggerPriority(trigger: TimeSamplerTriggerKind): number {
   if (trigger === "manual-trigger") return 3;
-  if (trigger === "midi-trigger") return 2;
+  if (trigger === "midi-trigger" || trigger === "beat-trigger") return 2;
   return 1;
 }
 

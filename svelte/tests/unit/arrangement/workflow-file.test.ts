@@ -98,6 +98,16 @@ test('restores performance controls and explicitly empty live slots', async () =
   expect(clear).toHaveBeenCalledTimes(12);
 });
 
+test('permits a legacy workflow with no live source and rejects invalid rack slots',()=>{
+  const doc=JSON.parse(serializeWorkflow());
+  delete doc.workflow.perform.slot;
+  expect(parseWorkflow(JSON.stringify(doc)).settings.perform.slot).toBeUndefined();
+  doc.workflow.perform.slot='bottom-5';
+  expect(parseWorkflow(JSON.stringify(doc)).settings.perform.slot).toBe('bottom-5');
+  doc.workflow.perform.slot='bottom-6';
+  expect(()=>parseWorkflow(JSON.stringify(doc))).toThrow('Invalid workflow performance settings');
+});
+
 test('rejects invalid performance controls before replacing the current take', async () => {
   const doc = JSON.parse(serializeWorkflow()), before = get(arrangement);
   doc.workflow.perform.intervalBeats = -1;

@@ -26,7 +26,6 @@
   // size, so it moved somewhere both surfaces import from — the values are
   // unchanged, and a new variant now lands on both at once.
   import { COMPACT_CONTROLS, primaryTolerance } from '$lib/mobile/moduleControlSpecs';
-  import MidiTimeline from '$lib/components/MidiTimeline.svelte';
   import { moduleTriggerSource, setModuleTriggerSource } from '$lib/stores/midiTrigger';
   import { moduleMidiContract } from '$lib/modules/midiContracts';
   import { clipStatus as clipStatusStore } from '$lib/stores/clipStatus';
@@ -71,6 +70,11 @@
   const collapsed = $derived($moduleCollapsed[mod.id] === true);
 
   const spec = $derived(COMPACT_CONTROLS[mod.id]);
+  // Desktop rack access to Mirror rotation; the separate phone playground
+  // keeps its existing control specification and layout.
+  const compactSliders = $derived(spec
+    ? mod.id === 'mirror' ? [...spec.sliders, { param: 'spin', label: 'SPIN' }] : spec.sliders
+    : []);
   const midiContract = $derived(moduleMidiContract(mod.id));
   const midiBehavior = $derived(
     midiContract.timingClass === 'none' ? undefined : midiContract.timingClass
@@ -138,7 +142,7 @@
       aria-label={collapsed ? `Expand ${mod.name} controls` : `Collapse ${mod.name} controls`}
       aria-expanded={!collapsed}
       aria-controls={`${slotCanvasId}-advanced-controls`}
-      style="width:14px;height:14px;border:1px solid #1e2226;border-radius:2px;display:flex;align-items:center;justify-content:center;cursor:pointer;background:linear-gradient(180deg,#1c1e22,#141618);padding:0;flex-shrink:0"
+      style="width:14px;height:14px;border:0;border-radius:var(--control-radius);display:flex;align-items:center;justify-content:center;cursor:pointer;background:linear-gradient(180deg,#1c1e22,#141618);padding:0;flex-shrink:0"
     >
       <svg width="7" height="4" viewBox="0 0 7 4" style="transform:{collapsed ? 'rotate(180deg)' : 'none'};transition:transform 0.15s">
         <path d="M0 0 L3.5 4 L7 0" fill="none" stroke={collapsed ? mod.accentColor : '#3a4050'} stroke-width="1.2" />
@@ -174,21 +178,6 @@
         onDensityChange={(value) => updateParam(mod.id, 'density', Math.round(value))}
       />
     {/if}
-    {#if !collapsed && $midiUiOpen}
-      <div class="module-midi-strip">
-        {#if midiLayer && midiBehavior}
-          <MidiTimeline
-            color={mod.accentColor}
-            {midiLayer}
-            moduleId={mod.id}
-            behavior={midiBehavior}
-            source={$moduleTriggerSource[mod.id] ?? 'audio'}
-            density={params.density ?? 100}
-            compact
-          />
-        {/if}
-      </div>
-    {/if}
     <div class="module-preview">
     <WebGpuCanvas id={slotCanvasId} moduleId={mod.id} {color} class="absolute inset-0 w-full h-full" />
     {#if $screenFxModules}<ScreenOverlay variant="module" />{/if}
@@ -218,9 +207,9 @@
               title={btn.label}
               aria-label={btn.label}
               aria-pressed={isActive}
-              style="border-color:{isActive ? mod.accentColor + '66' : '#0e1012'};background:{isActive
-                ? `linear-gradient(180deg,${mod.accentColor}22,${mod.accentColor}11)`
-                : '#191b1d'};color:{isActive ? mod.accentColor : '#3a4050'}"
+              style="background:{isActive
+                ? `color-mix(in srgb,${mod.accentColor} 20%,#15181c)`
+                : '#191b1d'};color:{isActive ? mod.accentColor : '#8494a1'}"
               onclick={() => updateParams(mod.id, btn.set)}
             >
               <FoldGlyph kind={btn.label} color={mod.accentColor} dim={!isActive} />
@@ -249,10 +238,10 @@
         {/if}
       </div>
       <div style="display:flex;flex-direction:column;gap:3px">
-        {#each spec.sliders as sl (sl.param)}
+        {#each compactSliders as sl (sl.param)}
           <div style="display:flex;align-items:center;gap:4px">
             <span
-              style="width:44px;flex-shrink:0;font-size:7px;font-weight:500;color:#3a4050;font-family:var(--font-ui);letter-spacing:0.08em;white-space:nowrap"
+              style="width:44px;flex-shrink:0;font-size:8px;font-weight:500;color:#778391;font-family:var(--font-ui);letter-spacing:0.08em;white-space:nowrap"
             >
               {sl.label}
             </span>
@@ -276,7 +265,7 @@
              appear here a second time as a bare slider the moment it is set. -->
         {#each Object.keys(params).filter((k) => k !== 'mix' && k !== 'density') as key (key)}
           <div style="display:flex;align-items:center;gap:4px">
-            <span style="width:36px;flex-shrink:0;font-size:7px;font-weight:500;color:#3a4050;font-family:var(--font-ui);letter-spacing:0.08em;text-transform:uppercase">{key.slice(0, 5)}</span>
+            <span style="width:36px;flex-shrink:0;font-size:8px;font-weight:500;color:#778391;font-family:var(--font-ui);letter-spacing:0.08em;text-transform:uppercase">{key.slice(0, 5)}</span>
             <div style="flex:1">
               <HSlider
                 value={params[key] ?? 50}
@@ -292,7 +281,7 @@
     </div>
   {/if}
     </div>
-    <ModuleModulation moduleId={mod.id} {params} />
+    <ModuleModulation moduleId={mod.id} {params} color={mod.accentColor} />
     <MixSection
       {params}
       color={mod.accentColor}
@@ -327,14 +316,13 @@
     min-width: 0;
     height: 20px;
     padding: 0;
-    border-style: solid;
-    border-width: 1px;
-    border-radius: 2px;
+    border: 0;
+    border-radius: var(--control-radius);
     cursor: pointer;
     box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.4);
     transition: background 0.08s, border-color 0.08s;
   }
-  .fold-btn:hover {
+  .fold-btn:hover:not([aria-pressed=true]) {
     background: #1e2022 !important;
   }
 

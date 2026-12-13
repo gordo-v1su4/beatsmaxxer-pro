@@ -45,6 +45,13 @@ export function rhythmStatusBadge(input: {
         title: `Rhythm analysis succeeded — beat grid from Essentia (analyze once, shift in real time)${conf}`,
       };
     }
+    case 'local':
+      return {
+        label: 'RHY·LOC',
+        color: COLORS.ready,
+        tone: 'ready',
+        title: 'Beat grid estimated on this device from low, mid and high frequency hits',
+      };
     case 'fallback':
       return {
         label: 'RHY·RT',
@@ -103,7 +110,7 @@ export function arrangementStatusBadge(input: {
     };
   }
 
-  if (input.analysisStatus === 'fallback') {
+  if (input.analysisStatus === 'fallback' || input.analysisStatus === 'local') {
     return {
       label: 'ARR·—',
       color: COLORS.muted,

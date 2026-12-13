@@ -96,6 +96,11 @@
 	--dur-press: 90ms;
 	--dur-control: 140ms;
 	--dur-panel: 220ms;
+	--control-radius: 2px;
+	--control-hairline: rgb(70 79 88 / 36%);
+	--control-selected: #244640;
+	--control-selected-ink: #9aeada;
+	--control-selected-shadow: inset 0 1px 2px rgb(0 0 0 / 32%);
 	--control-face: linear-gradient(180deg, #20242a 0%, #181b1f 52%, #121417 100%);
 	--control-face-hover: linear-gradient(180deg, #272c32 0%, #1c2025 54%, #15181b 100%);
 	--control-edge: #30353c #171a1e #0d0f11 #171a1e;
@@ -269,6 +274,7 @@ input[type='range']::-moz-range-thumb {
 		linear-gradient(90deg, rgba(255, 255, 255, 0.01) 1px, transparent 1px);
 	background-size: 80px 80px;
 	-webkit-overflow-scrolling: touch;
+	scroll-padding-top: 34px;
 	scrollbar-width: thin;
 	scrollbar-gutter: stable;
 	scrollbar-color: #2a3038 var(--rack-bg);
@@ -280,6 +286,10 @@ input[type='range']::-moz-range-thumb {
 	*::after {
 		scroll-behavior: auto !important;
 	}
+}
+
+.app-shell :is(button, [role='button'], [role='slider'], [role='tab'], input, select):focus-visible {
+	outline: 1px solid var(--control-focus);
 }
 
 .app-viewport::-webkit-scrollbar {
@@ -297,6 +307,10 @@ input[type='range']::-moz-range-thumb {
 }
 
 .app-shell {
+	/* One desktop instrument face. Tabular figures keep readouts steady. */
+	--font-mono: var(--font-ui);
+	--control-focus: rgb(154 234 218 / 50%);
+	font-variant-numeric: tabular-nums;
 	display: flex;
 	flex-direction: column;
 	min-width: var(--app-min-width);
@@ -404,6 +418,21 @@ input[type='range']::-moz-range-thumb {
 	flex-direction: column;
 }
 
+/* Share header, media, controls, MOD and MIX tracks across each Perform row.
+   Shorter controls gain space above MOD without a fixed height or phone padding. */
+@media (min-width: 961px) {
+  .rack-workspace:not(.timing-workspace) .rack-row {
+    grid-template-rows: repeat(5, auto);
+  }
+  .rack-workspace:not(.timing-workspace) .rack-slot,
+  .rack-workspace:not(.timing-workspace) .rack-module {
+    display: grid;
+    grid-row: span 5;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: subgrid;
+  }
+}
+
 .mix-strip {
 	flex-shrink: 0;
 	/* Effect control stacks vary by module. Consume any spare slot height above
@@ -495,7 +524,7 @@ input[type='range']::-moz-range-thumb {
 
 .module-live-header.is-on-air {
 	background: linear-gradient(180deg,color-mix(in srgb,var(--module-accent) 26%,#1e2124),color-mix(in srgb,var(--module-accent) 15%,#141618));
-	border-top-color: color-mix(in srgb,var(--module-accent) 50%,#252729);
+	border-top-color: transparent;
 }
 
 .module-preview {
@@ -540,13 +569,6 @@ input[type='range']::-moz-range-thumb {
 .module-midi-lane-empty {
 	background: #08090a;
 	border-bottom: 1px solid #0d0e0f;
-}
-
-.module-midi-strip {
-	--module-midi-lane-height: 16px;
-	height: var(--module-midi-lane-height);
-	flex-shrink: 0;
-	background: #08090a;
 }
 
 .rack-module.is-collapsed .module-media-stack {
@@ -837,6 +859,28 @@ input[type='range']::-moz-range-thumb {
   .timing-workspace .curve-canvas svg { height: 100% !important; }
   .timing-workspace .stutter-grid { height:100%; min-height:0; }
   .timing-workspace .stutter-grid svg { height:calc(100% - 30px); }
+}
+
+/* Keep every loaded source mounted. Focus Edit is an optional single strip,
+   so switching layouts does not interrupt decoding or release a frame bank. */
+@media (min-width: 961px) {
+  .timing-workspace .rack-main:has(.auto-edit) {
+    grid-template-rows: max-content max-content max-content minmax(max-content, 1fr);
+  }
+  .timing-workspace .rack-main:has(.focus-edit) {
+    grid-template-rows: max-content max-content minmax(max-content, 1fr);
+  }
+  .timing-workspace .rack-main:has(.focus-edit) :is(.source-rail, nav.sections, .media-patch-bay, .interpolation-toggle, .effect-name) {
+    display: none;
+  }
+  .timing-workspace .rack-main:has(.focus-edit) .source-rows { flex-direction: row; }
+  .timing-workspace .rack-main:has(.focus-edit) .rack-row {
+    width: 50%;
+    min-width: 0;
+    border-top: 0 !important;
+  }
+  .timing-workspace .rack-main:has(.focus-edit) .source-number { font-size: 11px; }
+  .timing-workspace .rack-main:has(.focus-edit) .preview-badge { max-width: 100%; overflow: hidden; }
 }
 
 /* Compact Timing reduces whole cards together; headers stay above pictures. */

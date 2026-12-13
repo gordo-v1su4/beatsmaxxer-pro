@@ -256,7 +256,7 @@
     gap: 3px;
     height: 17px;
     padding: 0 5px;
-    border: 1px solid #1e2226;
+    border: 1px solid var(--control-hairline);
     border-radius: 2px;
     background: var(--control-face);
     color: #4a5260;
@@ -317,7 +317,7 @@
     padding: 2px;
     border-radius: 2px;
     background: #101214;
-    border: 1px solid #16181b;
+    border: 1px solid transparent;
     cursor: grab;
     user-select: none;
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.025);
@@ -336,11 +336,12 @@
     transform: translateY(0.5px);
   }
   .cb-tile:focus-visible {
-    outline: 2px solid var(--focus-ring);
+    outline: 1px solid var(--control-focus);
     outline-offset: 2px;
   }
   .cb-tile.is-mounted {
-    border-color: #35e08a44;
+    border-color: transparent;
+    background:#172a25;
   }
   .cb-tile.is-dragging {
     opacity: 0.35;

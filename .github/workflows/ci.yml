@@ -34,7 +34,15 @@ jobs:
           echo "CHROME_PATH=$CHROME" >> "$GITHUB_ENV"
 
       - name: Sequencer ARM QA autoload smoke (#25)
-        run: cd svelte && bash scripts/ci-sequencer-arm-smoke.sh
+        timeout-minutes: 25
+        working-directory: svelte
+        env:
+          BMX_CI_SWIFTSHADER: '1'
+          QA_AUTOPLAY_BYPASS: '1'
+          QA_VIEWPORT_W: '1140'
+          QA_VIEWPORT_H: '740'
+          CLIP_WAIT_MS: '180000'
+        run: xvfb-run --auto-servernum --server-args="-screen 0 1280x900x24" bash scripts/ci-sequencer-arm-smoke.sh
 
       - name: Desktop frontend smoke (#25)
         run: bun run smoke:desktop

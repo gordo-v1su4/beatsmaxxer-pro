@@ -7,12 +7,23 @@ import {
   dispatchVisibleButtonClick,
   evalPage,
   navigateAndReady,
+  waitForArmedClips,
   type CdpSession
 } from '../../../scripts/cdp';
 
 const svelteRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 
 describe('CDP browser isolation', () => {
+  it('allows Windows headless GPU testing without forcing a software adapter',()=>{
+    vi.stubEnv('QA_NATIVE_GPU','1');
+    try{
+      const flags=chromeLaunchArgs('chrome',9222,'profile',false,false,'win32');
+      expect(flags).toContain('--headless=new');
+      expect(flags.join(' ')).not.toContain('swiftshader');
+      expect(chromeLaunchArgs('chrome',9222,'profile',false,false,'linux')).toContain('--use-webgpu-adapter=swiftshader');
+    }finally{vi.unstubAllEnvs();}
+  });
+
   it('keeps Chrome profiles repo-local and outside Vite\'s watched root', () => {
     expect(browserProfilesRoot()).toBe(resolve(svelteRoot, '../.artifacts/browser-profiles'));
     expect(browserProfilesRoot().startsWith(`${svelteRoot}/`)).toBe(false);
@@ -79,7 +90,59 @@ describe('CDP browser isolation', () => {
     expect(args.some((arg) => /swiftshader|llvmpipe|disable-gpu|use-angle|use-gl/i.test(arg))).toBe(false);
   });
 
-  it('confines software WebGPU flags to explicitly headless test runs', () => {
+  it('uses X11 and software Vulkan only for the Linux CI smoke window', () => {
+    const argsFor = (platform: NodeJS.Platform) =>
+      chromeLaunchArgs('/chrome', 10036, '/test-profile', true, false, platform);
+    const softwareFlags = /swiftshader|use-angle|use-gl|ozone-platform|unsafe-webgpu/;
+    expect(argsFor('linux').some(arg => softwareFlags.test(arg))).toBe(false);
+
+    vi.stubEnv('BMX_CI_SWIFTSHADER', '1');
+    try {
+      const linux = argsFor('linux');
+      expect(linux).toEqual(expect.arrayContaining([
+        '--ozone-platform=x11', '--use-gl=angle', '--enable-features=Vulkan',
+        '--use-vulkan=swiftshader', '--use-webgpu-adapter=swiftshader',
+        '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding',
+        '--window-size=1180,880'
+      ]));
+      expect(linux.some(arg => arg.startsWith('--headless'))).toBe(false);
+      expect(linux).not.toContain('--autoplay-policy=no-user-gesture-required');
+      expect(argsFor('win32').some(arg => softwareFlags.test(arg))).toBe(false);
+      expect(argsFor('darwin').some(arg => softwareFlags.test(arg))).toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('opens Arrange only after the arm, media and song gates on software CI', async () => {
+    const events: string[] = [];
+    const session = {
+      async send(method: string, args: { expression?: string; type?: string }) {
+        if (method === 'Input.dispatchMouseEvent') {
+          events.push(args.type!);
+          return {};
+        }
+        const expr = args.expression ?? '';
+        const action = /waitFor\w+|ARRANGE|arrange-workspace/.exec(expr)?.[0] ?? 'unknown';
+        events.push(action);
+        const value = action === 'ARRANGE' ? { x: 300, y: 25 } : true;
+        return { result: { value } };
+      }
+    } as unknown as CdpSession;
+    const ready = ['waitForSequencerArmed', 'waitForClips', 'waitForSongReady', 'waitForRhythmReady'];
+    await waitForArmedClips(session, 45_000);
+    expect(events).toEqual(ready);
+    vi.stubEnv('BMX_CI_SWIFTSHADER', '1');
+    try {
+      events.length = 0;
+      await waitForArmedClips(session, 180_000);
+      expect(events).toEqual([...ready, 'ARRANGE', 'mousePressed', 'mouseReleased', 'arrange-workspace']);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('keeps the explicit Windows headless software fallback', () => {
     const args = chromeLaunchArgs('/Applications/Google Chrome', 10036, '/repo/.artifacts/browser-profiles/test', false, true, 'win32');
 
     expect(args).toContain('--headless=new');

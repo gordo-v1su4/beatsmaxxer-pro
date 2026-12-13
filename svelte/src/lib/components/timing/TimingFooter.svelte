@@ -57,21 +57,24 @@
   <section class="perform-cut-panel" aria-label="Perform cuts and timing">
     <header>CUTS &amp; TIMING <button aria-label="Close Cuts and Timing" onclick={()=>cutsOpen=false}>×</button></header>
     <PerformCutControls/>
-    <p>{$timingSettings.performCutSource === 'beat' ? 'The rail sets the beat interval.' : 'Automatic cuts wait for the current effect to finish.'} Manual picks launch on the next bar.</p>
+    <p>{#if $timingSettings.performCutSource==='beat'}
+      Choose the interval and groove in the PGM rail.
+      {$timingSettings.performEveryStep?'Skip holds the current clip. At 0% every step cuts, even during an effect.':'The current effect finishes before the next cut.'}
+    {:else}Automatic cuts wait for the current effect to finish.{/if} Manual picks launch on the next bar.</p>
   </section>
 {/if}
 <style>
-  .perform-cut-panel { position:fixed;bottom:42px;left:12px;z-index:1050;width:320px;padding:12px;background:#131416;border:1px solid #25282c;box-shadow:0 10px 32px #000b;color:#8d9ca9; }
+  .perform-cut-panel { position:fixed;bottom:42px;left:12px;z-index:1050;width:320px;padding:12px;background:#131416;border:1px solid var(--control-hairline);box-shadow:0 10px 32px #000b;color:#8d9ca9; }
   .perform-cut-panel header { display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;font:10px var(--font-ui);letter-spacing:.1em; }
-  .perform-cut-panel button { background:#191b1d;border:1px solid #303438;color:#9ab8b2;padding:4px 7px;cursor:pointer; }
-  .perform-cut-panel p { font:8px/1.5 var(--font-mono);color:#6a7a8a;margin:10px 0 0; }
+  .perform-cut-panel button { font:500 9px/1.25 var(--font-ui);border-radius:var(--control-radius);background:#191b1d;border:1px solid var(--control-hairline);color:#9ab8b2;padding:4px 7px;cursor:pointer; }
+  .perform-cut-panel p { font:9px/1.5 var(--font-ui);color:#a5b3bf;margin:10px 0 0; }
   .frame-progress { position:relative; flex-shrink:0; }
-  .frame-progress summary { cursor:pointer; font:8px var(--font-ui); color:#7faaa3; padding:4px 6px; }
-  .frame-progress-panel { position:absolute; bottom:calc(100% + 10px); right:0; z-index:50; width:320px; max-height:280px; overflow:auto; padding:8px; background:#131416; border:1px solid #25282c; box-shadow:0 10px 28px #000a; }
+  .frame-progress summary { cursor:pointer; font:500 9px/1.25 var(--font-ui); color:#7faaa3; padding:4px 6px; }
+  .frame-progress-panel { position:absolute; bottom:calc(100% + 10px); right:0; z-index:50; width:320px; max-height:280px; overflow:auto; padding:8px; background:#131416; border:1px solid var(--control-hairline); box-shadow:0 10px 28px #000a; }
   .frame-progress-panel > div { display:flex; justify-content:space-between; gap:12px; padding:5px 3px; font:8px var(--font-mono); }
   .frame-progress-panel span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .frame-progress-panel strong { color:#7faaa3; white-space:nowrap; font-weight:400; }
-  .timing-footer { display:flex; align-items:center; gap:10px; min-height:28px; padding:4px 8px; border-top:1px solid #1e2226; background:#131416; font:7px var(--font-mono); color:#6a7a8a; flex-wrap:wrap; }
+  .timing-footer { display:flex; align-items:center; gap:10px; min-height:28px; padding:4px 8px; border-top:1px solid #1e2226; background:#131416; font:500 9px/1.25 var(--font-ui); color:#99a7b1; flex-wrap:wrap; }
   .timing-footer > span:first-child { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .timing-footer button { font:8px var(--font-ui); color:#7faaa3; background:linear-gradient(#1a1c1f,#131517); border:1px solid #1e2226; border-radius:2px; padding:3px 6px; letter-spacing:.06em; }
+  .timing-footer button { font:500 9px/1.25 var(--font-ui); color:#7faaa3; background:linear-gradient(#1a1c1f,#131517); border:1px solid var(--control-hairline); border-radius:var(--control-radius); padding:3px 6px; letter-spacing:.06em; }
 </style>

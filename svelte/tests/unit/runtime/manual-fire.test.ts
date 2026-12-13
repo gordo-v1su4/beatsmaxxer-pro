@@ -2,10 +2,21 @@ import { describe, expect, test } from 'vitest';
 import {
   advanceManualFire,
   mergeTriggerAge,
+  shaderTriggerAge,
   transitionDurationBeats
 } from '$lib/runtime/manualFire';
 
 describe('TRANSITION manual FIRE', () => {
+  test('unrouted Punch and Prism keep pulsing after shot completion', () => {
+    for (const id of ['punch', 'prism']) {
+      expect(shaderTriggerAge(id, 211, undefined, undefined)).toBe(-1);
+      expect(shaderTriggerAge(id, .2, undefined, .2)).toBe(.2);
+      expect(shaderTriggerAge(id, 1e6, 1e6, undefined)).toBe(1e6);
+      expect(shaderTriggerAge(id, 211, 211, undefined)).toBe(211);
+      expect(shaderTriggerAge(id, .1, 0, undefined)).toBe(.1);
+    }
+    expect(shaderTriggerAge('transition', 211, undefined, undefined)).toBe(211);
+  });
   test('matches the shader duration window', () => {
     expect(transitionDurationBeats(40)).toBeCloseTo(0.15 + 0.4 * 0.85);
   });

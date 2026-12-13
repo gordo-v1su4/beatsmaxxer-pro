@@ -22,43 +22,60 @@
     accent = false,
     danger = false,
     disabled = false,
-    active = false,
+    active,
     title,
     icon
   }: Props = $props();
-  let hov = $state(false);
-  const c = $derived(danger ? '#ef4444' : accent ? '#14b8a6' : '#6a7080');
-  const lit = $derived((hov || active) && !disabled);
 </script>
 
 <button
   type="button"
   class="top-btn"
+  class:accent
+  class:danger
   {disabled}
   {onclick}
   {title}
-  aria-pressed={active ? true : undefined}
-  onmouseenter={() => (hov = true)}
-  onmouseleave={() => (hov = false)}
-  style="height:var(--top-control-height,26px);padding-inline:7px;background:{lit
-    ? `linear-gradient(180deg,${c}${active ? '2c' : '18'},${c}0c)`
-    : 'linear-gradient(180deg,#191b1d,#131517)'};border-style:solid;border-width:1px;border-color:{lit
-    ? `${c}${active ? '55' : '22'}`
-    : '#222428'} {lit ? `${c}${active ? '55' : '33'}` : '#1a1c1e'} {lit
-    ? `${c}${active ? '55' : '33'}`
-    : '#1a1c1e'} {lit
-    ? `${c}${active ? '55' : '33'}`
-    : '#1a1c1e'};border-radius:3px;cursor:{disabled ? 'not-allowed' : 'pointer'};color:{lit ? c : 'var(--ink-faint)'};opacity:{disabled ? 0.45 : 1};font-family:var(--font-ui);font-weight:500;font-size:9px;letter-spacing:0.1em;display:flex;align-items:center;gap:4px;transition:background var(--dur-control) var(--ease-out),border-color var(--dur-control) var(--ease-out),color var(--dur-control) var(--ease-out),box-shadow var(--dur-control) var(--ease-out),transform var(--dur-press) var(--ease-out);box-shadow:{lit ? `inset 0 1px 0 rgba(255,255,255,0.04),0 0 8px ${c}20` : 'var(--control-shadow)'}"
+  aria-pressed={active}
 >
   {#if icon}{@render icon()}{/if}{label}
 </button>
 
 <style>
+  .top-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: var(--top-control-height, 26px);
+    padding-inline: 7px;
+    border: 1px solid var(--control-hairline);
+    border-radius: var(--control-radius);
+    box-shadow: var(--control-shadow);
+    color: var(--ink-faint);
+    background: var(--control-face);
+    cursor: pointer;
+    font: 500 9px/1.15 var(--font-ui);
+    letter-spacing: .1em;
+    transition: color var(--dur-control) var(--ease-out), transform var(--dur-press) var(--ease-out);
+  }
+  .top-btn:disabled { opacity: .45; cursor: not-allowed; }
+  .top-btn:hover:not(:disabled, [aria-pressed="true"]) {
+    color: var(--ink);
+    background: var(--control-face-hover);
+  }
+  .top-btn.accent:hover:not(:disabled) { color: var(--control-selected-ink); }
+  .top-btn.danger:hover:not(:disabled) { color: #ffb5b5; background: #48262b; }
+  .top-btn[aria-pressed="true"] {
+    color: var(--control-selected-ink);
+    background: var(--control-selected);
+    box-shadow: var(--control-selected-shadow);
+    border-color: transparent;
+  }
   .top-btn:active:not(:disabled) {
     transform: translateY(0.5px);
-    box-shadow: var(--control-shadow-pressed) !important;
+    box-shadow: var(--control-shadow-pressed);
   }
   @media (prefers-reduced-motion: reduce) {
-    .top-btn { transition-duration: 0ms !important; }
+    .top-btn { transition-duration: 0ms; }
   }
 </style>

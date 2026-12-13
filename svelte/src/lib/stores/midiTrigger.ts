@@ -2,7 +2,7 @@ import { writable } from 'svelte/store';
 import type { MidiLayer } from '$lib/stores/rack';
 
 /**
- * Which clock fires a module: the track's own onsets, or a MIDI part.
+ * Which clock fires a module: beat-grid boundaries, track onsets, or a MIDI part.
  *
  * Deliberately exclusive, never a blend. Onset detection reacts to whatever the
  * mix is doing and MIDI fires on written notes; running both means two
@@ -14,7 +14,7 @@ import type { MidiLayer } from '$lib/stores/rack';
  * jobs, so cutting PUNCH on a written kick while LEAK still breathes with the
  * mix is the point of having the choice at all.
  */
-export type ModuleTriggerSource = 'audio' | 'midi';
+export type ModuleTriggerSource = 'audio' | 'midi' | 'beat';
 
 export const moduleTriggerSource = writable<Record<string, ModuleTriggerSource>>({});
 
@@ -22,13 +22,20 @@ export function setModuleTriggerSource(moduleId: string, source: ModuleTriggerSo
   moduleTriggerSource.update((map) => ({ ...map, [moduleId]: source }));
 }
 
-/** Hand every module back to the track. Used when the MIDI surface is hidden. */
+/** Explicitly change every configured module route. */
 export function setAllModuleTriggerSources(source: ModuleTriggerSource) {
   moduleTriggerSource.update((map) => {
     const next: Record<string, ModuleTriggerSource> = { ...map };
     for (const id of Object.keys(next)) next[id] = source;
     return next;
   });
+}
+
+/** Hiding MIDI releases its routes without changing independent beat choices. */
+export function resetModuleMidiTriggerSources() {
+  moduleTriggerSource.update((map) => Object.fromEntries(
+    Object.entries(map).map(([id, source]) => [id, source === 'midi' ? 'audio' : source]),
+  ));
 }
 
 /**

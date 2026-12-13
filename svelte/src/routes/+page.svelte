@@ -1,11 +1,16 @@
 <script lang="ts">
   import { requireHostedAccess, serviceUnlockRequested } from '$lib/access/accessGate';
+  import { changeRackClips } from '$lib/studio/session';
+  import { intervalBeats, setClipOrder, linearOrder, autoRandom } from '$lib/stores/pgm';
+  import { timingSettings } from '$lib/stores/timing';
+  import { pgmMidiNotes } from '$lib/stores/midiChannels';
+  import { isVideoFile } from '$lib/media/videoFile';
   import TimingPanel from '$lib/components/timing/TimingPanel.svelte';
   import { timingSourcesCompact } from '$lib/stores/timingLayout';
   import TimingSections from '$lib/components/timing/TimingSections.svelte';
   import TimingFooter from '$lib/components/timing/TimingFooter.svelte';
-  import { onMount, onDestroy, tick, type Component } from 'svelte';
-  import { isTauriRuntime } from '$lib/platform/runtime';
+  import { onMount, onDestroy, tick } from 'svelte';
+  import SentinelMenu from '$lib/components/SentinelMenu.svelte';
   import { waitForStartupReady } from '$lib/runtime/startupReady';
   import { SPLASH_REVEAL_SECONDS } from '$lib/rendering/webgpu/splashTimeline';
   import { installArrangementPersistence } from '$lib/arrangement/persistence';
@@ -54,7 +59,7 @@
   import { setModuleTriggerSource } from '$lib/stores/midiTrigger';
   import { arrangementLoopRegion, loadDemoArrangement } from '$lib/stores/arrangement';
   import { sequencerArmed } from '$lib/stores/sequencer';
-  import { loadRackClipsFromFiles } from '$lib/media/loadRackClips';
+  import { loadRackClipsFromFiles, rackClipTargets } from '$lib/media/loadRackClips';
   import { addClipsToLibrary, type LibraryClip } from '$lib/stores/clipLibrary';
   import { initVideoSourcePort } from '$lib/platform/videoSource';
   import LoadingSplash from '$lib/components/LoadingSplash.svelte';
@@ -63,26 +68,6 @@
   import { bootStep, bootLogSettle } from '$lib/stores/bootLog';
   import { get } from 'svelte/store';
   import { skipDevSplashReplay } from '$lib/runtime/devBoot';
-
-  const desktopSentinel = import.meta.env.BMX_DESKTOP_SENTINEL && isTauriRuntime();
-  let sentinelEnabled = $state(false);
-  let sentinelLoadError = $state('');
-  let SentinelConnection = $state<Component>();
-
-  async function toggleSentinel() {
-    if (!import.meta.env.BMX_DESKTOP_SENTINEL || !desktopSentinel) return;
-    sentinelEnabled = !sentinelEnabled;
-    sentinelLoadError = '';
-    if (!sentinelEnabled || SentinelConnection) return;
-    try {
-      SentinelConnection = (await import('$lib/components/SentinelConnection.svelte')).default;
-    } catch (error) {
-      if (!sentinelEnabled) return;
-      sentinelEnabled = false;
-      sentinelLoadError = 'Could not open the Sentinel connection. Try turning it on again.';
-      console.error('[sentinel]', error);
-    }
-  }
 
   const skipSplash = skipDevSplashReplay() && !(
     typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('splash') === 'hold'
@@ -292,11 +277,11 @@
 
   async function setSlotVideo(slotId: string, file: File) {
     if (!await requireHostedAccess()) return;
-    await loadRackClipsFromFiles([file], slotId);
+    await fillRack([file], slotId);
   }
 
   async function clearSlotVideo(slotId: string) {
-    await mediaRuntime.removeModuleClip(slotId);
+    await changeRackClips([slotId], () => mediaRuntime.removeModuleClip(slotId));
   }
 
   async function setModuleMidi(id: string, file: File) {
@@ -321,26 +306,57 @@
     setModuleTriggerSource(id, 'audio');
   }
 
+  let transport=$state<ReturnType<typeof TopBar>>();
+  function fileDrag(e:DragEvent) {
+    return !$isMobileShell&&e.dataTransfer?.types.includes('Files')&&!e.defaultPrevented;
+  }
+  async function importDrop(e:DragEvent) {
+    if(!fileDrag(e)||!e.dataTransfer)return;
+    e.preventDefault();
+    const files=Array.from(e.dataTransfer.files);
+    const song=files.find(f=>f.type.startsWith('audio/')&&!/\.midi?$/i.test(f.name));
+    const videos=files.filter(isVideoFile);
+    if(song)await transport?.loadSongFile(song);
+    if(videos.length)await loadClips(videos);
+  }
+  async function fillRack(files:File[],startId?:string) {
+    const clips=files.filter(isVideoFile);
+    if(!clips.length)return false;
+    const fresh=!loadedClipCount&&!$autoRandom&&!$linearOrder&&$viewMode==='perform';
+    const targets=rackClipTargets(clips,startId).filter((slot,i)=>$videoLayers[slot]?.file!==clips[i]);
+    const result=await changeRackClips(targets,()=>loadRackClipsFromFiles(clips,startId));
+    if(!result)return false;
+    if(fresh&&result.loaded>1){
+      // On the first multi-file drop use the resident Perform path. Never
+      // override a saved sequence or the artist's chosen cut order on swaps.
+      if(!$pgmMidiNotes?.length)timingSettings.update(s=>({...s,performCutSource:'beat'}));
+      intervalBeats.set(4);setClipOrder('random');
+    }
+    return true;
+  }
   async function loadClips(files: File[]) {
     if (!await requireHostedAccess()) return;
     // The picker fills the rack as it always has; the bank keeps the same files
     // so a clip can be re-assigned later without reopening the picker.
-    await loadRackClipsFromFiles(files);
-    void addClipsToLibrary(files);
+    if(await fillRack(files))void addClipsToLibrary(files);
   }
 
   /** Drop from the clip bank — swaps that slot's media, leaving its effect alone. */
   async function assignLibraryClip(clip: LibraryClip, row: 'top' | 'bottom', slotIndex: number) {
     const slotId = `${row}-${slotIndex}`;
-    if (clip.source.kind === 'file') await loadRackClipsFromFiles([clip.source.file], slotId);
-    else await mediaRuntime.registerModuleClip(slotId, clip.name, clip.source.url);
+    const source = clip.source;
+    if (source.kind === 'file') await fillRack([source.file], slotId);
+    else if ($videoLayers[slotId]?.url !== source.url)
+      await changeRackClips([slotId], () => mediaRuntime.registerModuleClip(slotId, clip.name, source.url));
   }
 
   async function loadClipsFromModule(startId: string, files: File[]) {
     if (!await requireHostedAccess()) return;
-    await loadRackClipsFromFiles(files, startId);
+    if(await fillRack(files,startId)&&files.length>1)void addClipsToLibrary(files);
   }
 </script>
+
+<svelte:window ondragover={e=>{if(fileDrag(e))e.preventDefault();}} ondrop={importDrop}/>
 
 {#snippet rackRows()}
       <div
@@ -420,20 +436,17 @@
 
 <div class="app-shell">
   <RackViewportFit active={$viewMode!=='arrange'} />
-  <TopBar
+  <TopBar bind:this={transport}
     onRandomize={randomize}
     onClear={clearParams}
     onLoadClips={loadClips}
     {loadedClipCount}
     clipSlotCount={activeClipSlotCount}
-    {sentinelEnabled}
-    onToggleSentinel={desktopSentinel ? toggleSentinel : undefined}
-  />
-  {#if desktopSentinel && sentinelEnabled && SentinelConnection}
-    <SentinelConnection />
-  {:else if sentinelLoadError}
-    <p role="alert">{sentinelLoadError}</p>
-  {/if}
+  >
+    {#snippet sentinel(openId, onOpen)}
+      <SentinelMenu {openId} {onOpen} />
+    {/snippet}
+  </TopBar>
 
   <!-- Two screens, not two panes. Programming wants ten lanes across a whole
        song; performing wants the picture. Stacked in one window each made the

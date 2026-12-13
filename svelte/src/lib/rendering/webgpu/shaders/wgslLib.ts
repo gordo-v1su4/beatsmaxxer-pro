@@ -273,6 +273,9 @@ fn mirrorFoldPoint(
   p0: vec2f, kind: f32, shift: f32, band: f32, spin: f32, asp: f32, pulse: f32
 ) -> vec2f {
   var p = p0;
+  // Fold first, then rotate the sampled image as one coherent pair. Rotating
+  // into and back out of plane space cancelled motion on the original half,
+  // leaving only its reflection twitching while the main image stayed still.
   if (kind < 0.5) {                        // MIR-L: keep the left, mirror right
     p.x = foldHalf(p.x, shift, 1.0);
   } else if (kind < 1.5) {                 // MIR-R
@@ -305,6 +308,7 @@ fn mirrorFoldPoint(
     let r = rot2(p, spin);
     p = rot2(vec2f(foldBand(r.x, shift, band), r.y), -spin);
   }
+  if (kind < 9.5) { p = rot2(p, -spin); }
   return p;
 }
 

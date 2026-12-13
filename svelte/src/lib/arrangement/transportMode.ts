@@ -4,7 +4,7 @@ import { arrangement, activeSectionIndex, arrangementRecording } from '$lib/stor
 import { beginArrangementRecording, endArrangementRecording } from './recorder';
 import { rememberLiveWorkspace, restoreLiveWorkspace, captureTakeSection, captureRecalledTakeSection, applyTakeAt } from './takeSnapshot';
 import { transportDisplay } from '$lib/stores/transportDisplay';
-import { viewMode } from '$lib/stores/rackUi';
+import { playbackWorkspace, viewMode } from '$lib/stores/rackUi';
 import { timingPreparationBlocked } from '$lib/runtime/timing/readiness';
 
 /**
@@ -71,8 +71,18 @@ export function backToArrangement() {
   arrangementOverridden.set(false);
 }
 
+// Opening the Live Rack is a view change. Keep its armed timeline on air.
+// Changing engines, or leaving the recording lanes, ends the take.
+let previousRenderer = get(playbackWorkspace);
+playbackWorkspace.subscribe(renderer => {
+  if (renderer !== previousRenderer) setArrangementMode('live', get(transportDisplay).time);
+  previousRenderer = renderer;
+});
 let previousView = get(viewMode);
 viewMode.subscribe(mode => {
-  if (previousView === 'arrange' && mode !== 'arrange') setArrangementMode('live',get(transportDisplay).time);
+  if (previousView === 'arrange' && mode !== 'arrange' &&
+      (mode !== 'perform' || get(playbackWorkspace) !== 'perform' || get(arrangementMode) !== 'play')) {
+    setArrangementMode('live', get(transportDisplay).time);
+  }
   previousView = mode;
 });

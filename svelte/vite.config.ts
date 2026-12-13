@@ -8,6 +8,7 @@ import { isAnalysisUploadPathEnabled } from '../api/analyze/policy';
 import { accessGateConfigFromEnv } from '../api/gate/policy';
 import { mediaGatewayConfigFromEnv } from '../api/_lib/mediaGateway';
 import { playbackBenchmarkPlugin } from './vite/playbackBenchmark';
+import { redlineSelects } from './vite/redlineSelects';
 import { serveDemoMedia } from '../runtime/demoMedia';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -52,8 +53,12 @@ export default defineConfig(({ mode, command }) => {
 		// No `base` here either: SvelteKit derives it from kit.paths and overrides
 		// ours. Relative asset paths (what Tauri needs) come from kit.paths.relative,
 		// which is on by default.
+		optimizeDeps: { include: ['@mediabunny/aac-encoder', 'onnxruntime-web/webgpu'] },
+		// Permit lazy model imports inside the optional map-preparation worker.
+		worker: { format: 'es' },
 		plugins: [
 			{ name:'public-demo-media', configureServer:configureDemoMedia, configurePreviewServer:configureDemoMedia },
+			{ name:'redline-selects', configureServer:redlineSelects(__dirname), configurePreviewServer:redlineSelects(__dirname) },
 			playbackBenchmarkPlugin(),
 			tailwindcss(),
 			// Options live in svelte.config.js — passing any here makes SvelteKit
@@ -97,7 +102,9 @@ export default defineConfig(({ mode, command }) => {
 			 */
 			allowedHosts: ['.ts.net'],
 			fs: {
-				allow: ['..']
+				allow: ['..'],
+				// Keep local recordings and the source media outside Vite's static file URLs.
+				deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/.artifacts/**']
 			}
 		},
 		resolve: {

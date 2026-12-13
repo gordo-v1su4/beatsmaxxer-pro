@@ -84,7 +84,7 @@ export function parseArrangementFile(raw:string) {
       ||Object.values(params).some(values=>!values||typeof values!=='object'||Array.isArray(values)||Object.keys(values).length>100
         ||Object.values(values).some(value=>typeof value!=='number'||!Number.isFinite(value)))))throw new Error('Invalid take effect parameters');
     if(sources!==undefined&&(!sources||typeof sources!=='object'||Array.isArray(sources)||Object.keys(sources).length>100
-      ||Object.values(sources).some(source=>source!=='audio'&&source!=='midi')))throw new Error('Invalid take trigger sources');
+      ||Object.values(sources).some(source=>source!=='audio'&&source!=='midi'&&source!=='beat')))throw new Error('Invalid take trigger sources');
     // Analysis timestamps are rounded independently of the decoded audio length.
     for(const t of [s.timeStartS,s.timeEndS])if(t!==undefined&&(!Number.isFinite(t)||t<0||t>doc.song.duration+.05))throw new Error('Invalid section time');
     if(s.timeStartS!==undefined&&s.timeEndS!==undefined&&s.timeEndS<=s.timeStartS)throw new Error('Invalid section time');

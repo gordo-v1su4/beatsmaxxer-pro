@@ -1,6 +1,6 @@
-import { writable, derived, get } from 'svelte/store';
+import { writable, derived, get, type Writable } from 'svelte/store';
 import { rackTop, rackBottom } from '$lib/stores/rack';
-import { setAllModuleTriggerSources } from '$lib/stores/midiTrigger';
+import { resetModuleMidiTriggerSources } from '$lib/stores/midiTrigger';
 
 /** Per-module control collapse — preview-only strip when true. */
 export const moduleCollapsed = writable<Record<string, boolean>>({});
@@ -43,12 +43,23 @@ export function setAllModulesCollapsed(ids: string[], collapsed: boolean) {
  * each made the other worse. They are two activities, so they are two screens.
  */
 export type ViewMode = 'perform' | 'arrange' | 'timing';
-export const viewMode = writable<ViewMode>('perform');
-/** Arrange edits the active workflow without implicitly switching its renderer. */
-export const playbackWorkspace = writable<'perform' | 'timing'>('perform');
-viewMode.subscribe(mode => {
-  if (mode !== 'arrange') playbackWorkspace.set(mode);
-});
+type PlaybackWorkspace = Exclude<ViewMode, 'arrange'>;
+const currentView = writable<ViewMode>('perform');
+export const playbackWorkspace = writable<PlaybackWorkspace>('perform');
+
+/** Choose the renderer once. Opening the rack for live FX can keep Timing on air. */
+export function setWorkspaceView(mode: ViewMode, renderer?: PlaybackWorkspace) {
+  if (renderer) playbackWorkspace.set(renderer);
+  else if (mode !== 'arrange') playbackWorkspace.set(mode);
+  currentView.set(mode);
+}
+
+/** Demo loads and restored workflows select their own renderer, even in the same view. */
+export const viewMode: Writable<ViewMode> = {
+  subscribe: currentView.subscribe,
+  set: mode => setWorkspaceView(mode),
+  update: change => setWorkspaceView(change(get(currentView)))
+};
 
 /**
  * Collapse module controls. Perform keeps its rails open until the layout can
@@ -99,7 +110,7 @@ export const midiUiOpen = writable(false);
 
 export function setMidiUiOpen(open: boolean) {
   midiUiOpen.set(open);
-  if (!open) setAllModuleTriggerSources('audio');
+  if (!open) resetModuleMidiTriggerSources();
 }
 
 /** Loaded parts stay available; the Top Bar AUD/MIDI toggle opens the surface. */

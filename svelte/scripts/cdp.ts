@@ -214,22 +214,35 @@ export function chromeLaunchArgs(
   allowAutoplayBypass =
     process.env.QA_AUTOPLAY_BYPASS === '1' ||
     (!headed && process.env.QA_AUTOPLAY_BYPASS !== '0'),
-  platform:NodeJS.Platform=process.platform
+  platform: NodeJS.Platform = process.platform
 ) {
+  // The cloud smoke test has a virtual X display and no physical GPU. Keep
+  // this opt-in separate from native desktop runs and from proof capture.
+  const ciWindow = headed && platform === 'linux' && process.env.BMX_CI_SWIFTSHADER === '1';
+  const nativeWindows = platform === 'win32' && process.env.QA_NATIVE_GPU === '1';
+  const software = ciWindow || (!headed && !nativeWindows);
   return [
     chrome,
-    ...(headed ? [] : [
-      '--headless=new',
+    ...(headed ? [] : ['--headless=new']),
+    ...(!headed && nativeWindows ? [
+      '--disable-backgrounding-occluded-windows',
+      '--disable-renderer-backgrounding'
+    ] : []),
+    ...(ciWindow ? ['--ozone-platform=x11'] : []),
+    ...(software ? [
       '--enable-unsafe-swiftshader',
       '--enable-unsafe-webgpu',
-      // Linux's GL compositor can reject Dawn's WebGPU swap images. Keep
-      // compositor, ANGLE and WebGPU on one Vulkan backend on GPU-less CI.
-      ...(platform==='linux'?[
-        '--enable-features=Vulkan','--use-angle=vulkan','--use-vulkan=swiftshader',
-        '--use-webgpu-adapter=swiftshader','--disable-vulkan-surface'
-      ]:['--use-angle=swiftshader']),
-      '--use-gl=angle'
-    ]),
+      '--use-gl=angle',
+      // Dawn's swap textures need the Vulkan compositor on Linux. Under
+      // X11 use ANGLE's software path without a native Vulkan surface.
+      ...(platform === 'linux' ? [
+        '--enable-features=Vulkan',
+        ciWindow ? '--use-angle=swiftshader' : '--use-angle=vulkan',
+        '--use-vulkan=swiftshader',
+        '--use-webgpu-adapter=swiftshader',
+        '--disable-vulkan-surface'
+      ] : ['--use-angle=swiftshader'])
+    ] : []),
     '--no-sandbox',
     '--disable-dev-shm-usage',
     '--disable-background-networking',
@@ -239,18 +252,16 @@ export function chromeLaunchArgs(
     // Chrome was launched as an automation session. This does not make the
     // browser headless or select a GPU backend.
     '--enable-automation',
-    // Windows occlusion can suspend rAF before startup reaches the QA hook.
-    // Keep headed automation progressing without selecting a software GPU.
-    // This does not attest that a person physically observed the window.
-    ...(headed && platform === 'win32' ? [
+    // Window occlusion can suspend rAF before startup reaches the QA hook.
+    ...(headed && (platform === 'win32' || ciWindow) ? [
       '--disable-backgrounding-occluded-windows',
-      '--disable-renderer-backgrounding',
-      '--disable-features=CalculateNativeWinOcclusion'
+      '--disable-renderer-backgrounding'
     ] : []),
+    ...(headed && platform === 'win32' ? ['--disable-features=CalculateNativeWinOcclusion'] : []),
     ...(allowAutoplayBypass ? ['--autoplay-policy=no-user-gesture-required'] : []),
     // default window was 774x441, which cropped every module preview out of the
     // screenshot artifact — a "proof" PNG that could not show a rendered frame
-    '--window-size=1680,1050',
+    ciWindow ? '--window-size=1180,880' : '--window-size=1680,1050',
     `--remote-debugging-port=${debugPort}`,
     `--user-data-dir=${userDataDir}`,
     'about:blank'
@@ -329,11 +340,38 @@ export async function waitForQaSongAndRhythm(session: CdpSession, timeoutMs = 90
   await evalPage(session, `window.__BMX_QA__?.waitForRhythmReady?.(${timeoutMs})`, budget);
 }
 
+/** Load through the same Arrange controls a sequencer user has on screen. */
+export async function waitForArmedClips(session: CdpSession, clipWaitMs: number) {
+  await evalPage(
+    session,
+    'window.__BMX_QA__?.waitForSequencerArmed?.(90000)',
+    95_000,
+    'wait for qaSequencerArm autoload'
+  );
+  await evalPage(
+    session,
+    `window.__BMX_QA__?.waitForClips?.(4, ${clipWaitMs})`,
+    clipWaitMs + 10_000
+  );
+  await waitForQaSongAndRhythm(session);
+  if (process.env.BMX_CI_SWIFTSHADER === '1') {
+    // Keep Program visible in Arrange while the software renderer handles
+    // playback. Perform would also draw twelve independent preview effects.
+    await dispatchVisibleButtonClick(session, 'ARRANGE');
+    const visible = await evalPage(session, `new Promise(resolve => {
+      const check = () => document.querySelector('.arrange-workspace')?.clientHeight
+        ? resolve(true) : requestAnimationFrame(check);
+      check();
+    })`, 30_000, 'open Arrange');
+    if (!visible) throw new Error('Arrange did not open');
+  }
+}
+
 export async function navigateAndReady(
   session: CdpSession,
   url: string,
   readyExpr = 'document.documentElement?.dataset.bmxQa === "1"',
-  timeoutMs = 30_000
+  timeoutMs = process.env.BMX_CI_SWIFTSHADER === '1' ? 90_000 : 30_000
 ) {
   const startedAt = Date.now();
   console.log(`[cdp] navigating to ${url}`);
@@ -430,13 +468,17 @@ export async function withChrome<T>(
     if(chromeStderr)console.error(`[${label}] Chrome stderr tail`,chromeStderr);
     throw error;
   } finally {
-    proc.kill(9);
+    // SIGKILL on a Linux browser can leave an orphaned GPU process
+    // holding the stderr pipe. Let Chrome close its own children first.
+    const graceful = process.platform === 'linux';
+    const deadline = graceful ? setTimeout(() => proc.kill(9), 5_000) : undefined;
     try {
+      proc.kill(graceful ? 15 : 9);
       await proc.exited;
+    } finally {
+      clearTimeout(deadline);
       stderrAbort.abort();
       await stderrDrain;
-    } catch {
-      /* ignore */
     }
   }
 }

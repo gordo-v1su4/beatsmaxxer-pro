@@ -16,7 +16,6 @@
   import ScreenOverlay from '$lib/components/rack/ScreenOverlay.svelte';
   import { screenFxModules } from '$lib/stores/screenFx';
   import MixSection from '$lib/components/rack/MixSection.svelte';
-  import MidiTimeline from '$lib/components/MidiTimeline.svelte';
   import { moduleTriggerSource, setModuleTriggerSource } from '$lib/stores/midiTrigger';
   import { transportDisplay } from '$lib/stores/transportDisplay';
   import {
@@ -134,7 +133,7 @@
       aria-label={collapsed ? `Expand ${mod.name} controls` : `Collapse ${mod.name} controls`}
       aria-expanded={!collapsed}
       aria-controls={`${slotCanvasId}-advanced-controls`}
-      style="width:14px;height:14px;border:1px solid #1e2226;border-radius:2px;display:flex;align-items:center;justify-content:center;cursor:pointer;background:linear-gradient(180deg,#1c1e22,#141618);padding:0"
+      style="width:14px;height:14px;border:0;border-radius:var(--control-radius);display:flex;align-items:center;justify-content:center;cursor:pointer;background:linear-gradient(180deg,#1c1e22,#141618);padding:0"
     >
       <svg width="7" height="4" viewBox="0 0 7 4" style="transform:{collapsed ? 'rotate(180deg)' : 'none'};transition:transform 0.15s">
         <path d="M0 0 L3.5 4 L7 0" fill="none" stroke={collapsed ? mod.accentColor : '#3a4050'} stroke-width="1.2" />
@@ -171,21 +170,6 @@
         onDensityChange={(v) => updateParam(mod.id, 'density', Math.round(v))}
       />
     {/if}
-    {#if !collapsed && $midiUiOpen}
-      <div class="module-midi-strip">
-        {#if midiLayer && midiBehavior}
-          <MidiTimeline
-            color={mod.accentColor}
-            {midiLayer}
-            moduleId={mod.id}
-            behavior={midiBehavior}
-            source={$moduleTriggerSource[mod.id] ?? 'audio'}
-            density={params.density ?? 100}
-            compact
-          />
-        {/if}
-      </div>
-    {/if}
     <div class="module-preview">
       <WebGpuCanvas id={slotCanvasId} moduleId={mod.id} {color} class="absolute inset-0 w-full h-full" />
       {#if $screenFxModules}<ScreenOverlay variant="module" />{/if}
@@ -201,7 +185,7 @@
         onUpdate={(p, v) => updateParam(mod.id, p, Math.round(v))}
       />
     </div>
-    <ModuleModulation moduleId={mod.id} {params} />
+    <ModuleModulation moduleId={mod.id} {params} color={mod.accentColor} />
     <MixSection
       {params}
       color={mod.accentColor}

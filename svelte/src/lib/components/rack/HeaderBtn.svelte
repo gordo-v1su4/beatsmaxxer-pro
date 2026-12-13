@@ -17,20 +17,14 @@
   onmouseenter={() => (hov = true)}
   onmouseleave={() => (hov = false)}
   style="width:18px;height:14px;background:{active
-    ? `linear-gradient(180deg,${activeColor}33,${activeColor}22)`
+    ? `color-mix(in srgb,${activeColor} 20%,#15181c)`
     : hov
       ? '#1e2022'
-      : '#191b1d'};border-style:solid;border-width:1px;border-color:{active
-    ? `${activeColor}33`
-    : '#232527'} {active ? `${activeColor}55` : '#0e1012'} {active
-    ? `${activeColor}55`
-    : '#0e1012'} {active ? `${activeColor}55` : '#0e1012'};border-radius:2px;cursor:pointer;color:{active
+      : '#191b1d'};border:0;border-radius:var(--control-radius);cursor:pointer;color:{active
     ? activeColor
     : hov
       ? '#7a8090'
-      : '#3a4050'};font-family:var(--font-ui);font-weight:500;font-size:8px;letter-spacing:0.05em;display:flex;align-items:center;justify-content:center;box-shadow:{active
-    ? `inset 0 1px 3px rgba(0,0,0,0.6),0 0 5px ${activeColor}33`
-    : 'var(--control-shadow)'};transition:background var(--dur-control) var(--ease-out),border-color var(--dur-control) var(--ease-out),color var(--dur-control) var(--ease-out),box-shadow var(--dur-control) var(--ease-out),transform var(--dur-press) var(--ease-out)"
+      : '#3a4050'};font-family:var(--font-ui);font-weight:500;font-size:8px;letter-spacing:0.05em;display:flex;align-items:center;justify-content:center;line-height:1;padding:0;white-space:nowrap;box-shadow:{active ? 'var(--control-selected-shadow)' : 'var(--control-shadow)'};transition:background var(--dur-control) var(--ease-out),border-color var(--dur-control) var(--ease-out),color var(--dur-control) var(--ease-out),box-shadow var(--dur-control) var(--ease-out),transform var(--dur-press) var(--ease-out)"
 >{label}</button>
 
 <style>

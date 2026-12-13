@@ -1,3 +1,11 @@
+import { OutputPass } from './OutputPass';
+import { liveRack, outputRevision, usesMaps } from '$lib/modules/outputRack';
+import { mapTime, sourceForMap, mapRevision } from '$lib/media/maps/mapAtlas';
+import { drivenInserts, outputAttack } from '$lib/modules/musicDrive';
+import { liveMusic, musicRevision } from '$lib/stores/outputMusic';
+import { program, revision } from '$lib/studio/session';
+import { StudioCompositor } from '$lib/studio/compositor';
+import { RACK_SLOT_IDS } from '$lib/modules/rackSlots';
 import {
   getPreferredCanvasFormat,
   getSharedWebGpuDevice,
@@ -20,7 +28,7 @@ import { BlitBindGroupCache } from './BindGroupCache';
 import { isTauriRuntime } from '$lib/platform/runtime';
 import { PREVIEW_TARGET_FPS } from '$lib/platform/desktopPerformance';
 import { latencyMarkNow, recordLatencySince } from '$lib/qa/performance';
-import type { TimingTextureProvider } from '$lib/runtime/timing/contracts';
+import { timingView, type TimingTextureProvider } from '$lib/runtime/timing/contracts';
 import type { OwnedVideoFrameProvider } from './OwnedVideoFrame';
 
 export interface ModuleRenderParams {
@@ -103,10 +111,13 @@ export interface CanvasBinding {
   placeholderFeedback: GPUTexture;
   placeholderFeedbackView: GPUTextureView;
   active: boolean;
+  /** A newly attached or revealed Arrange monitor has no picture yet. */
+  monitorPresented?: boolean;
 }
 
 interface BindingScheduleState {
   lastOutputFrame: string;
+  lastProgramFrame: TimelineFrame|null;
   lastRenderContextTimeSeconds: number;
   nextRenderContextTimeSeconds: number;
   lastChangeKey: string;
@@ -203,6 +214,10 @@ export class WebGpuEngine {
   private pgmLiveSourceId = 'top-0';
   /** PGM's last finished frame, for the monitor. */
   private pgmOutputView: GPUTextureView | null = null;
+  private inserts?:OutputPass;
+  private studio?:StudioCompositor;
+  private studioOutput?:GPUTexture;
+  private studioView?:GPUTextureView;
   private timingTextures: TimingTextureProvider | null = null;
   private ownedVideoFrames: OwnedVideoFrameProvider | null = null;
   private timingVersion = 0;
@@ -279,6 +294,7 @@ export class WebGpuEngine {
    * the dead one.
    */
   private handleDeviceLost() {
+    this.inserts?.dispose();this.inserts=undefined;
     this.device = null;
     this.initPromise = null;
     this.sampler = null;
@@ -354,8 +370,18 @@ export class WebGpuEngine {
       },
       primitive: { topology: 'triangle-list' }
     });
-    await this.ensureModulePipelines(this.device);
-    return true;
+    const device=this.device,generation=this.deviceGeneration;
+    // A silent opening can leave the output shader cold until the first
+    // vocal or drum hit. Build it alongside the catalog before enabling Play.
+    const inserts=OutputPass.prepare(device,this.format).then(pass=>{
+      if(this.device!==device||generation!==this.deviceGeneration||this.inserts)pass.dispose();
+      else this.inserts=pass;
+    }).catch(error=>{
+      if(this.device===device&&generation===this.deviceGeneration)
+        console.warn('[webgpu] insert warmup failed, retrying on first use',error);
+    });
+    await Promise.all([this.ensureModulePipelines(device),inserts]);
+    return this.device===device&&generation===this.deviceGeneration;
   }
 
   /**
@@ -507,6 +533,7 @@ export class WebGpuEngine {
   setCanvasActive(canvasId: string, active: boolean): boolean {
     const binding = this.bindings.get(canvasId);
     if (!binding) return false;
+    if (canvasId === PGM_MONITOR_ID && !active) binding.monitorPresented = false;
     binding.active = active;
     return true;
   }
@@ -571,6 +598,7 @@ export class WebGpuEngine {
 
     const existing = this.bindings.get(id);
     if (existing) {
+      if (id === 'pgm') this.pgmOutputView = null;
       existing.uniformBuffer.destroy();
       existing.feedback.textures[0].destroy();
       existing.feedback.textures[1].destroy();
@@ -630,6 +658,7 @@ export class WebGpuEngine {
   detachCanvas(id: string) {
     const binding = this.bindings.get(id);
     if (binding) {
+      if (id === 'pgm') this.pgmOutputView = null;
       binding.uniformBuffer.destroy();
       binding.feedback.textures[0].destroy();
       binding.feedback.textures[1].destroy();
@@ -675,7 +704,12 @@ export class WebGpuEngine {
       scheduled.push([id, binding, moduleId, sourceId, changeKey, stateKey]);
     }
 
-    if (scheduled.length === 0) return;
+    if (scheduled.length === 0) {
+      // Switching from Perform while stopped can mount a blank Arrange monitor
+      // without changing PGM. Present the cached image without stepping effects.
+      if (!frame.playing) this.encodePgmMonitor();
+      return;
+    }
     this.frameIndex += 1;
     if (!this.timingTextures) {
       this.markLoopWraps(scheduled);
@@ -807,6 +841,8 @@ export class WebGpuEngine {
     }
     return [
       this.timingVersion,
+      binding.bindingId==='pgm'?outputRevision+musicRevision+mapRevision:0,
+      binding.bindingId==='pgm'&&program ? revision+':'+program.index+':'+program.progress : '',
       this.timingTextures?.(sourceId)?.pts ?? 'empty',
       JSON.stringify(this.timingTextures?.(sourceId)?.sampler?.controls ?? null),
       moduleId,
@@ -874,7 +910,11 @@ export class WebGpuEngine {
     // processing clock can jitter relative to it, so a separate deadline can
     // otherwise render the same source sample twice and skip the next one.
     if (frame.playing && (this.ownedVideoFrames || this.timingTextures)) {
-      return state.lastOutputFrame === this.outputFrameKey(frame) ? 'cadence' : 'none';
+      if(id==='pgm'&&program?.transition==='Jump cut'&&stateKey!==state.lastStateKey)return 'none';
+      if(state.lastOutputFrame!==this.outputFrameKey(frame))return 'none';
+      if(id==='pgm'&&outputAttack(liveRack,program?.main.slot??RACK_SLOT_IDS.findIndex(s=>s===this.pgmLiveSourceId),
+          liveMusic,state.lastProgramFrame,frame,program?.main))return 'none';
+      return 'cadence';
     }
     const contextTimeSeconds = frame.contextTimeSeconds ?? frame.positionSeconds ?? 0;
     if (contextTimeSeconds + Number.EPSILON < state.nextRenderContextTimeSeconds) return 'cadence';
@@ -908,6 +948,7 @@ export class WebGpuEngine {
     }
     const state: BindingScheduleState = {
       lastOutputFrame: this.outputFrameKey(frame),
+      lastProgramFrame:id==='pgm'?frame:null,
       lastRenderContextTimeSeconds: contextTimeSeconds,
       nextRenderContextTimeSeconds,
       lastChangeKey: changeKey,
@@ -975,6 +1016,7 @@ export class WebGpuEngine {
     const shaderKey = def?.shaderKey ?? moduleId;
     const effectMode = SHADER_EFFECT_MODE[shaderKey] ?? 0;
     const ownedFrame=this.ownedVideoFrames?.(sourceId)??null;
+    ownedFrame?.encodeCopy?.(encoder);
     // An installed resident provider owns this path, including missing frames.
     // Never hide an incomplete bank behind streaming decoder playback.
     const video = this.ownedVideoFrames && !ownedFrame ? null : videoPool.get(sourceId);
@@ -1238,6 +1280,8 @@ export class WebGpuEngine {
       swapFeedback(fb);
     }
 
+    if(binding.bindingId==='pgm')blitSource=this.finishProgram(encoder,binding,sourceId,blitSource,
+      ownedFrame?.clipSeconds??cachedLoopSeamPts??video?.currentTime);
     const blitBindGroup = this.blitBindGroupCache.get(blitSource, () =>
       this.device!.createBindGroup({
         layout: binding.blitBindGroupLayout,
@@ -1270,15 +1314,17 @@ export class WebGpuEngine {
   }
 
   /** Blit PGM's finished frame into the monitor canvas (ARRANGE's program view). */
-  private encodePgmMonitor(encoder: GPUCommandEncoder) {
+  private encodePgmMonitor(encoder?: GPUCommandEncoder) {
     const monitor = this.bindings.get(PGM_MONITOR_ID);
     const view = this.pgmOutputView;
-    if (!monitor || monitor.active === false || !view || !this.device || !this.sampler) return;
+    if (!monitor || !monitor.active || !view || !this.device || !this.sampler) return;
+    if (!encoder && monitor.monitorPresented) return;
+    const commands = encoder ?? this.device.createCommandEncoder();
     const group = this.blitBindGroupCache.get(view, () => this.device!.createBindGroup({
       layout: monitor.blitBindGroupLayout,
       entries: [{ binding: 0, resource: view }, { binding: 1, resource: this.sampler! }]
     }));
-    const pass = encoder.beginRenderPass({ colorAttachments: [{
+    const pass = commands.beginRenderPass({ colorAttachments: [{
       view: monitor.context.getCurrentTexture().createView(),
       clearValue: { r: 0.02, g: 0.025, b: 0.03, a: 1 }, loadOp: 'clear', storeOp: 'store'
     }] });
@@ -1286,6 +1332,8 @@ export class WebGpuEngine {
     pass.setBindGroup(0, group);
     pass.draw(3);
     pass.end();
+    if (!encoder) this.device.queue.submit([commands.finish()]);
+    monitor.monitorPresented = true;
   }
 
   /** A separate processing path, sharing canvases, cadence and the GPU device. */
@@ -1298,15 +1346,56 @@ export class WebGpuEngine {
     this.bindingSchedule.clear();
   }
 
+  private finishProgram(encoder: GPUCommandEncoder,binding:CanvasBinding,sourceId:string,source:GPUTextureView,clipSeconds?:number) {
+    if(!liveRack.inserts.length || !this.device) {
+      this.inserts?.releaseImages();
+      return source;
+    }
+    const slot=program?.main.slot??RACK_SLOT_IDS.findIndex(s=>s===sourceId);
+    const frame=this.frameCtx.timeline;
+    if(!frame)return source;
+    // Map samples start at the first displayed picture, even on a nonzero-PTS track.
+    const time=usesMaps ? mapTime(sourceForMap(slot),clipSeconds??NaN,program) : undefined;
+    const chain=drivenInserts(liveRack,slot,liveMusic,frame,time);
+    if(!chain.length)return source;
+    this.inserts??=new OutputPass(this.device,this.format);
+    const {width,height}=binding.canvas;
+    return this.inserts.draw(encoder,source,width,height,chain);
+  }
+
   private encodeTimingBinding(encoder: GPUCommandEncoder, binding: CanvasBinding, sourceId: string) {
     const disabled=this.timingTextures?.isDisabled?.(sourceId)===true;
     const selected = disabled?null:this.timingTextures?.(sourceId) ?? null;
     // Until a clip's frame bank has decoded (one clip at a time, seconds each),
     // show its plain video frame rather than an empty tile.
     const fallbackView = disabled||selected ? null : this.timingFallbackView(sourceId);
-    const view = selected?.view ?? fallbackView;
+    let view = timingView(selected,encoder) ?? fallbackView;
+    if(binding.bindingId==='pgm'&&this.device&&program&&this.timingTextures){
+      const src=timingView(this.timingTextures(RACK_SLOT_IDS[program.a.slot]),encoder);
+      const dst=program.b?timingView(this.timingTextures(RACK_SLOT_IDS[program.b.slot]),encoder):undefined;
+      if(src){
+        const {width,height}=binding.canvas;
+        if(this.studio?.device!==this.device){
+          this.studio?.dispose();this.studioOutput?.destroy();this.studioOutput=undefined;
+          this.studio=new StudioCompositor(this.device,this.format);
+        }
+        if(!this.studioOutput||this.studioOutput.width!==width||this.studioOutput.height!==height){
+          this.studioOutput?.destroy();
+          this.studioOutput=this.device.createTexture({size:[width,height],format:this.format,usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING});
+          this.studioView=this.studioOutput.createView();
+        }
+        view=this.studioView!;
+        this.studio.draw(encoder,view,program,src,dst,timingView(this.timingTextures('studio-history'),encoder));
+      }
+    }
     const frame = this.frameCtx.timeline;
-    if (binding.bindingId === 'pgm') this.pgmOutputView = view;
+    if (binding.bindingId === 'pgm') {
+      if(view){
+        const picture=usesMaps&&program?this.timingTextures?.(RACK_SLOT_IDS[program.main.slot]):selected;
+        view=this.finishProgram(encoder,binding,sourceId,view,picture?.clipSeconds);
+      }
+      this.pgmOutputView = view;
+    }
     const pass = encoder.beginRenderPass({ colorAttachments: [{
       view: binding.context.getCurrentTexture().createView(),
       clearValue: { r: 0.02, g: 0.025, b: 0.03, a: 1 }, loadOp: 'clear', storeOp: 'store'
@@ -1401,6 +1490,8 @@ export class WebGpuEngine {
   }
 
   dispose() {
+    this.inserts?.dispose();this.inserts=undefined;
+    this.studio?.dispose();this.studio=undefined;this.studioOutput?.destroy();this.studioOutput=undefined;this.studioView=undefined;
     this.stop();
     this.unsubscribeDeviceLost?.();
     this.unsubscribeDeviceLost = null;

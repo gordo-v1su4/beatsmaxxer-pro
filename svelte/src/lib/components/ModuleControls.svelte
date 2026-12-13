@@ -195,13 +195,9 @@
             title={sh.key}
             aria-pressed={activeRampKey === sh.key}
             onclick={() => applyRamp(sh.pts)}
-            style="width:100%;height:26px;padding:0;cursor:pointer;border:1px solid {activeRampKey === sh.key
-              ? color + '77'
-              : '#1e2226'};border-radius:2px;background:{activeRampKey === sh.key
-              ? `linear-gradient(180deg,${color}22,${color}0e)`
-              : 'linear-gradient(180deg,#181a1c,#141618)'};box-shadow:{activeRampKey === sh.key
-              ? `inset 0 1px 3px rgba(0,0,0,0.5), 0 0 6px ${color}22`
-              : 'inset 0 1px 2px rgba(0,0,0,0.4)'}"
+            style="width:100%;height:26px;padding:0;cursor:pointer;border:0;border-radius:var(--control-radius);
+              background:{activeRampKey === sh.key ? `color-mix(in srgb,${color} 20%,#15181c)` : '#191c1f'};
+              box-shadow:var(--control-selected-shadow)"
           >
             <svg viewBox="0 0 {W} {H}" width="100%" height="100%" preserveAspectRatio="none" style="display:block">
               <line x1="0" y1={Y(50)} x2={W} y2={Y(50)} stroke="#2a2e34" stroke-width="0.6" stroke-dasharray="2 2" />
@@ -275,9 +271,9 @@
             class="feel-btn"
             title={o.l}
             aria-pressed={on}
-            style="border-color:{on ? color + '66' : '#0e1012'};background:{on
-              ? `linear-gradient(180deg,${color}22,${color}11)`
-              : '#191b1d'};color:{on ? color : '#3a4050'}"
+            style="background:{on
+              ? `color-mix(in srgb,${color} 20%,#15181c)`
+              : '#191b1d'};color:{on ? color : '#8494a1'}"
             onclick={() => onUpdate('feel', o.v)}
           >
             <FeelGlyph kind={o.l} {color} dim={!on} />
@@ -433,7 +429,7 @@
           // round six. Leaving them where the last type left them is how the
           // selector stops meaning anything.
           { l: 'IRIS', set: { type: 0, edge: 55, warmth: 34, drift: 30, blades: 25, squeeze: 0 } },
-          { l: 'ANAMO', set: { type: 1, edge: 60, warmth: 18, drift: 35, blades: 100, squeeze: 85 } },
+          { l: 'ANA', set: { type: 1, edge: 60, warmth: 18, drift: 35, blades: 100, squeeze: 85 } },
           { l: 'SPIKE', set: { type: 2, edge: 45, warmth: 26, drift: 45, blades: 0, squeeze: 0 } },
           { l: 'RINGS', set: { type: 3, edge: 50, warmth: 42, drift: 30, blades: 50, squeeze: 0 } },
           { l: 'EDGE', set: { type: 4, edge: 45, warmth: 72, drift: 30, blades: 50, squeeze: 0 } },
@@ -584,9 +580,19 @@
   </div>
 {:else}
   <div style="display:flex;flex-direction:column;flex:1;padding:6px 7px;gap:6px">
+    {#if moduleId === 'vhs'}
+      <Section label="LOOK" {color}>
+        <div style="display:flex;gap:2px;flex-wrap:wrap">
+          {#each [{ l: 'CLASSIC', v: 0 }, { l: 'CRT', v: 1 }, { l: 'TAPE', v: 2 }] as look (look.v)}
+            <RackBtn label={look.l} active={Math.round(params.look ?? 0) === look.v} {color}
+              width={48} onclick={() => onUpdate('look', look.v)} />
+          {/each}
+        </div>
+      </Section>
+    {/if}
     <Section label="FX" {color} noBorder>
       <div style="display:flex;flex-direction:column;gap:4px">
-        {#each Object.keys(params).filter((k) => k !== 'mix' && k !== 'in_' && k !== 'out') as key (key)}
+        {#each Object.keys(params).filter((k) => k !== 'mix' && k !== 'in_' && k !== 'out' && !(moduleId === 'vhs' && k === 'look')) as key (key)}
           <div style="display:flex;align-items:center;gap:4px">
             <span style="width:36px;flex-shrink:0;font-size:7px;font-weight:500;color:#3a4050;font-family:var(--font-ui);letter-spacing:0.08em;text-transform:uppercase">{key.slice(0, 4)}</span>
             <div style="flex:1">
@@ -612,14 +618,13 @@
     min-width: 0;
     height: 26px;
     padding: 0 2px;
-    border-style: solid;
-    border-width: 1px;
-    border-radius: 2px;
+    border: 0;
+    border-radius: var(--control-radius);
     cursor: pointer;
     box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.4);
     transition: background 0.08s, border-color 0.08s;
   }
-  .feel-btn:hover {
+  .feel-btn:hover:not([aria-pressed=true]) {
     background: #1e2022 !important;
   }
   .feel-btn-label {

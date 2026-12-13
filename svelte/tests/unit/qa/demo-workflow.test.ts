@@ -85,6 +85,13 @@ test('the complete Perform demo replaces stale custom MIDI routing without erasi
     expect(modules).not.toContain('streak');
     expect(modules.some(id=>['halation','anamorphic','grain'].includes(id))).toBe(false);
     expect(modules).toEqual(expect.arrayContaining(['bulge','mirror','vhs','punch','tapdelay','shake','focus','prism','leak']));
+    // The ten originals plus the atlas tails and sample surfaces exceed 12 GiB.
+    expect(section.deckSnapshot?.timing).toMatchObject({preloadHeight:720,budgetGiB:16,outputFps:24});
     expect(section.deckSnapshot?.bank).toEqual(section.bank);
   }
+  await loadCompleteDemo('perform');
+  const batches=vi.mocked(library.addClipsToLibrary).mock.calls;
+  const last=batches.at(-1)![0], initial=batches.at(-2)![0];
+  expect(last).toHaveLength(10);
+  for (let i=0;i<last.length;i++) expect(last[i]).toBe(initial[i]);
 });

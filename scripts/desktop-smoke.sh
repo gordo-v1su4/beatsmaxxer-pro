@@ -11,10 +11,11 @@ bun run build:desktop-frontend
 
 case "$(uname -s)" in
   MINGW*|MSYS*|CYGWIN*|Windows*)
-    echo "▶ tauri build (debug, Windows)"
+    echo "▶ tauri build (unsigned debug, Windows)"
     cd desktop
-    bunx tauri build --debug
-    echo "desktop-smoke PASSED (Windows bundle built)"
+    # Exercise both installers without accessing release keys or creating updates.
+    bunx tauri build --debug --no-sign --config '{"bundle":{"createUpdaterArtifacts":false}}'
+    echo "desktop-smoke PASSED (unsigned Windows debug bundles built)"
     ;;
   *)
     echo "desktop-smoke: frontend build OK; full Tauri shell requires Windows (WebView2)."

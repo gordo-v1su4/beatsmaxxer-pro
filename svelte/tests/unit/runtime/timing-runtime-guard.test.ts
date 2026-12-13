@@ -12,11 +12,12 @@ import { rackTop } from '$lib/stores/rack';
 import { timingLive } from '$lib/stores/timing';
 import * as timingSignals from '$lib/stores/timingSignals';
 import { defaultClipTiming } from '$lib/runtime/timing/envelope';
+import { activeSectionIndex, arrangement } from '$lib/stores/arrangement';
 
 const runtime = new TimingRuntime();
 afterEach(() => { runtime.dispose();setClipOrder('hold'); videoLayers.set({}); vi.restoreAllMocks(); });
 
-it('keeps a landed manual cut on air through its reset interval during dense MIDI switching',async()=>{
+async function startMidiDecks() {
   setClipOrder('random');
   const settings=parseTimingSettings(null);
   settings.master={...defaultClipTiming(),effect:'stutter',lastEffect:'stutter'};
@@ -32,6 +33,39 @@ it('keeps a landed manual cut on air through its reset interval during dense MID
   runtime.setActive(true,{} as GPUDevice);
   await vi.waitFor(()=>expect(get(timingStatus)['top-1']?.state).toBe('ready'));
   const frame=(at:number)=>({positionSeconds:at,beatPosition:at*2,beatIntervalSeconds:.5,fixedStepSeconds:1/60,fixedStepIndex:at*60,fixedStepPhase:0,generation:1,bpm:120,playbackRate:1,playing:true} as TimelineFrame);
+  return frame;
+}
+
+it('follows the assigned bank on MIDI triggers without unloading other decks', async () => {
+  const sections = get(arrangement), index = get(activeSectionIndex);
+  const frame = await startMidiDecks();
+  const decks = get(rackTop), clips = get(videoLayers);
+  try {
+    arrangement.set(['top-1', 'top-0'].map(slot => ({
+      ...sections[0], id: slot, clipGroupId: slot, scene: { slots: { [slot]: clips[slot] } }
+    })));
+    activeSectionIndex.set(0);
+    commitPgmCut(decks[0]);
+    for (const at of [.25, 1, 2, 3]) {
+      runtime.tick(frame(at));
+      expect(get(pgmSource)).toBe(decks[1]);
+    }
+    activeSectionIndex.set(1);
+    runtime.tick(frame(4.5));
+    expect(get(pgmSource)).toBe(decks[0]);
+    expect(runtime.textureFor('top-1')).not.toBeNull();
+    activeSectionIndex.set(0);
+    runtime.tick(frame(5.5));
+    expect(get(pgmSource)).toBe(decks[1]);
+    expect(StreamingFrameSource.prototype.load).toHaveBeenCalledTimes(2);
+  } finally {
+    arrangement.set(sections);
+    activeSectionIndex.set(index);
+  }
+});
+
+it('keeps a landed manual cut on air through its reset interval during dense MIDI switching',async()=>{
+  const frame = await startMidiDecks();
   const decks=get(rackTop);commitPgmCut(decks[0]);runtime.tick(frame(0));
   markManualCut();selectPgmSource(decks[1]);runtime.tick(frame(.25));
   expect(get(queuedPgmSource)).toBe(decks[1]);

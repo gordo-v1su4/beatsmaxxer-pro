@@ -1,129 +1,295 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { LIGHT_TARGETS, defaultLightTarget } from '$lib/connections/sentinelEvents';
-  import { enableSentinel, sentinelChannels, sentinelInputs, sentinelTargets, sentinelSettings, sentinelStatus } from '$lib/connections/sentinel';
-  let open=$state(true);
+  import {
+    canSendSentinel, enableSentinel, mapSentinelInputs, monitorSentinel, sentinelChannels,
+    sentinelInputs, sentinelOutput, sentinelSettings, sentinelStatus, sentinelTargets,
+    type SentinelOutput,
+  } from '$lib/connections/sentinel';
+  import type { TimingEvent } from '$lib/runtime/timing/triggers';
+
+  let { open, onOutput }: {
+    open: boolean;
+    onOutput: (state: SentinelOutput) => void;
+  } = $props();
+
+  const desktop = canSendSentinel();
+  const lanes = [1, 2, 3, 4, 5, 6];
+  const controls = [
+    { key: 'threshold', label: 'Min. velocity', aria: 'minimum velocity', min: 0, max: 1, step: 0.05 },
+    { key: 'gapMs', label: 'Min. gap', aria: 'minimum gap', min: 20, max: 1000, step: 10 },
+    { key: 'decayMs', label: 'Fade', aria: 'fade', min: 30, max: 2000, step: 10 },
+  ] as const;
+  const sources = $derived($sentinelInputs.map(name =>
+    $sentinelChannels.find(channel => channel.name === name)));
+  const missing = $derived($sentinelInputs.some((name, i) => name && !sources[i]));
+  const status = $derived(!desktop ? 'Web preview'
+    : $sentinelOutput === 'error' ? 'Send failed'
+    : $sentinelOutput === 'sending' ? 'Sending OSC'
+    : $sentinelOutput === 'starting' ? 'Starting OSC' : 'Preview');
+
   onMount(() => {
-    enableSentinel(true);
-    return () => enableSentinel(false);
+    const unsubscribe = sentinelOutput.subscribe(onOutput);
+    return () => {
+      unsubscribe();
+      enableSentinel(false);
+    };
   });
-  function source(index:number,name:string) {
-    sentinelInputs.update(inputs=>inputs.map((value,i)=>i===index?name:value));
-    sentinelTargets.update(targets=>targets.map((value,i)=>i===index?defaultLightTarget(name):value));
+
+  function route(index: number, group: number) {
+    sentinelTargets.update(targets => targets.map((target, i) => i === index ? group : target));
   }
-  function route(index:number,value:number) {sentinelTargets.update(targets=>targets.map((target,i)=>i===index?value:target));}
-  function preview(name:string,position:number) {
-    const events=$sentinelChannels.find(channel=>channel.name===name)?.events??[];
-    let low=0,high=events.length;
-    while(low<high){const middle=(low+high)>>>1;if(events[middle].time<position-2)low=middle+1;else high=middle;}
-    const result=[];
-    for(let i=low;i<events.length&&events[i].time<=position+6&&result.length<180;i++)result.push(events[i]);
-    return result;
+
+  function source(index: number, name: string) {
+    sentinelInputs.update(inputs => inputs.map((value, i) => i === index ? name : value));
+    route(index, defaultLightTarget(name));
+  }
+
+  function commitSetting(input: HTMLInputElement, key: keyof typeof $sentinelSettings) {
+    if (input.value && input.validity.valid) {
+      sentinelSettings.update(settings => ({ ...settings, [key]: input.valueAsNumber }));
+    } else {
+      input.value = String($sentinelSettings[key]);
+    }
+  }
+
+  // One short SVG path per lane instead of a DOM node for every note on every frame.
+  function preview(events: readonly TimingEvent[] | undefined, position: number) {
+    if (!events?.length) return '';
+    const start = position - 2;
+    let low = 0, high = events.length;
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      if (events[middle].time < start) low = middle + 1;
+      else high = middle;
+    }
+    let path = '';
+    for (let i = low; i < Math.min(events.length, low + 180); i++) {
+      const note = events[i];
+      if (note.time > position + 6) break;
+      const x = Math.round((note.time - start) * 20);
+      const height = Math.max(2, Math.round(note.strength * 19));
+      path += `M${x} 21v-${height}`;
+    }
+    return path;
   }
 </script>
 
-  <section class="connection" aria-label="Sentinel music connection">
-    <header>
-      <button onclick={()=>open=!open} aria-expanded={open}>SENTINEL · MUSIC CONNECTION {open?'▾':'▸'}</button>
-      <span role="status">{$sentinelStatus.message}</span>
-      <span>{$sentinelStatus.bpm.toFixed(1)} BPM · {$sentinelStatus.position.toFixed(1)}s · {$sentinelStatus.packets} packets</span>
-    </header>
-    {#if open}
+{#if open}
+  <section aria-label="Sentinel music connection" {@attach monitorSentinel}>
+    <div class="output">
+      <strong role="status" class={{ failed: $sentinelStatus.error }}>{status}</strong>
+      {#if desktop}
+        <span>{$sentinelStatus.enabled ? `${$sentinelStatus.packets} packets · Check reception in Sentinel` : 'Local OSC output is off'}</span>
+        <button
+          type="button"
+          class={['connect', { active: $sentinelStatus.enabled }]}
+          onclick={() => enableSentinel(!$sentinelStatus.enabled)}
+        >{$sentinelStatus.enabled ? 'Disconnect' : 'Connect OSC'}</button>
+      {:else}
+        <span>OSC output requires the desktop app.</span>
+      {/if}
+    </div>
+    {#if $sentinelStatus.error}
+      <p class="failed" role="alert">{$sentinelStatus.message} · Use Connect OSC to retry.</p>
+    {/if}
+
+    {#if !$sentinelChannels.length}
+      <p class="empty">
+        No MIDI parts loaded. Open a workflow with MIDI, or turn off <b>Auto Edit</b> in
+        <b>Timing</b> and choose <b>Import MIDI / Data</b>.
+      </p>
+    {:else}
+      <div class="readout">
+        <span>{$sentinelStatus.bpm.toFixed(1)} BPM</span>
+        <span>{$sentinelStatus.position.toFixed(2)} s</span>
+        <span class="playhead">Gold line = now</span>
+        <button
+          type="button"
+          title="Use the first six imported parts and their default light groups"
+          onclick={mapSentinelInputs}
+        >Auto-map</button>
+      </div>
+      {#if missing}
+        <p role="status">Some saved parts are unavailable. Choose new inputs or use Auto-map.</p>
+      {/if}
       <div class="routes">
-        {#each $sentinelInputs as name,index (index)}
-          {@const channel=$sentinelChannels.find(channel=>channel.name===name)}
-          <label class:hit={$sentinelStatus.levels[index]>.1}>
-            <strong>MIDI INPUT {index+1}</strong>
-            <select aria-label={`MIDI input ${index+1} source`} value={name} onchange={event=>source(index,event.currentTarget.value)}>
-              <option value="">Choose an imported MIDI part…</option>
-              {#if name&&!channel}<option value={name}>{name} · unavailable</option>{/if}
-              {#each $sentinelChannels as channel (channel.name)}<option value={channel.name}>{channel.name}</option>{/each}
-            </select>
-            <svg viewBox="0 0 320 34" role="img" aria-label={`MIDI input ${index+1}: events from two seconds before to six seconds after the playhead`}>
-              {#each preview(name,$sentinelStatus.position) as event,index (index)}
-                <rect x={(event.time-$sentinelStatus.position+2)*40} y={32-Math.max(2,event.strength*29)} width="2" height={Math.max(2,event.strength*29)} fill="currentColor" opacity={event.time<=$sentinelStatus.position?.8:.4}/>
+        <div class="lane headings" aria-hidden="true">
+          <span>#</span><span>MIDI part</span><span>Activity</span><span>Hits</span><span>Light group</span>
+        </div>
+        {#each lanes as lane (lane)}
+          {@const i = lane - 1}
+          {@const name = $sentinelInputs[i]}
+          {@const channel = sources[i]}
+          {@const level = $sentinelStatus.levels[i] ?? 0}
+          <div class={['lane', { hit: level > 0.1 }]}>
+            <span class="number">{lane.toString().padStart(2, '0')}</span>
+            <select
+              aria-label={`MIDI input ${lane} source`}
+              title={channel ? `${name} · ${channel.events.length} notes` : 'Choose a MIDI part'}
+              class={{ missing: name && !channel }}
+              value={name}
+              onchange={event => source(i, event.currentTarget.value)}
+            >
+              <option value="">Unassigned</option>
+              {#if name && !channel}<option value={name}>{name} · unavailable</option>{/if}
+              {#each $sentinelChannels as part (part)}
+                <option value={part.name}>{part.name}</option>
               {/each}
-              <line x1="80" x2="80" y1="0" y2="34" stroke="#f6d583"/>
-            </svg>
-            <select aria-label={`MIDI input ${index+1} light group`} value={$sentinelTargets[index]??0} onchange={event=>route(index,Number(event.currentTarget.value))}>
-              {#each LIGHT_TARGETS as target,index (target)}<option value={index}>{target}</option>{/each}
             </select>
-            <span>{channel?.events.length??0} notes · {$sentinelStatus.counts[index]??0} hits</span>
-            <meter aria-label={`MIDI input ${index+1} activity`} min="0" max="1" value={$sentinelStatus.levels[index]??0}></meter>
-          </label>
+            <div class="signal">
+              <svg viewBox="0 0 160 22" preserveAspectRatio="none" role="img"
+                aria-label={`MIDI input ${lane} · ${channel?.events.length ?? 0} notes · two seconds before to six seconds after the playhead`}>
+                <path d={preview(channel?.events, $sentinelStatus.position)} stroke="currentColor" stroke-width="2" />
+                <line x1="40" x2="40" y1="0" y2="22" stroke="#f6d583" stroke-width="2" />
+              </svg>
+              <meter aria-label={`MIDI input ${lane} activity`} min="0" max="1" value={level}></meter>
+            </div>
+            <span class="hits" title={`${channel?.events.length ?? 0} notes`}>{$sentinelStatus.counts[i] ?? 0}</span>
+            <select
+              aria-label={`MIDI input ${lane} light group`}
+              title={LIGHT_TARGETS[$sentinelTargets[i]]}
+              disabled={!channel}
+              value={$sentinelTargets[i]}
+              onchange={event => route(i, Number(event.currentTarget.value))}
+            >
+              {#each LIGHT_TARGETS as target, group (target)}
+                <option value={group}>{target}</option>
+              {/each}
+            </select>
+          </div>
         {/each}
       </div>
-      <footer>
-        <label>Minimum velocity <input aria-label="Sentinel minimum velocity" type="number" min="0" max="1" step=".05" bind:value={$sentinelSettings.threshold}/></label>
-        <label>Minimum gap ms <input aria-label="Sentinel minimum gap" type="number" min="20" max="1000" step="10" bind:value={$sentinelSettings.gapMs}/></label>
-        <label>Fade ms <input aria-label="Sentinel fade" type="number" min="30" max="2000" step="10" bind:value={$sentinelSettings.decayMs}/></label>
-        <span>Six MIDI inputs · choose sources, compare events, then assign lights. Gold line = now. Choices are saved on this computer. Tempo changes reuse the original analysis.</span>
-      </footer>
     {/if}
+
+    <footer>
+      {#each controls as control (control.key)}
+        <label>
+          {control.label}
+          <input
+            aria-label={`Sentinel ${control.aria}`}
+            type="number" min={control.min} max={control.max} step={control.step}
+            value={$sentinelSettings[control.key]}
+            onchange={event => commitSetting(event.currentTarget, control.key)}
+          />
+          {#if control.key !== 'threshold'}ms{/if}
+        </label>
+      {/each}
+    </footer>
   </section>
+{/if}
 
 <style>
-  .connection {
-    background: #111615;
-    border: 1px solid #34443e;
-    color: #d6ded9;
-    font: 11px var(--font-mono, monospace);
-    margin: 4px 8px;
-    padding: 8px;
-    flex-shrink: 0;
+  section {
+    color: var(--ink-dim);
+    font: 11px/1.4 var(--font-ui);
   }
 
-  header, footer {
+  .output, .readout, footer, label {
     display: flex;
     align-items: center;
-    gap: 12px;
-    flex-wrap: wrap;
-  }
-
-  header { justify-content: space-between; }
-
-  button, select, input {
-    background: #1b2320;
-    border: 1px solid #43564c;
-    color: inherit;
-    padding: 5px;
-    font: inherit;
-  }
-
-  button { cursor: pointer; }
-
-  .routes {
-    display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: 8px;
+  }
+
+  .output, .empty {
+    margin-top: 7px;
+    padding: 8px;
+    border: 1px solid var(--edge-soft);
+    border-radius: var(--control-radius);
+    background: var(--surface-sunken);
+  }
+
+  .output strong {
+    color: var(--focus-ring);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .readout {
     margin: 8px 0;
+    font: 10px var(--font-mono);
+    font-variant-numeric: tabular-nums;
   }
 
-  .routes label {
-    display: grid;
-    gap: 5px;
+  .readout span:first-child { color: var(--ink); }
+  .playhead { color: #e1c683; font: 11px var(--font-ui); }
+  p { margin: 6px 0; overflow-wrap: anywhere; }
+  .empty { font-size: 12px; line-height: 1.55; }
+  b { color: var(--ink); font-weight: 600; }
+  .output strong.failed, .failed, .missing { color: #ffb49e; }
+
+  button, input, select {
     min-width: 0;
-    border-left: 3px solid #34443c;
-    padding: 6px;
+    height: 25px;
+    border: 1px solid var(--control-hairline);
+    border-radius: var(--control-radius);
+    color: var(--ink);
+    font: 11px var(--font-ui);
   }
 
-  .routes label.hit {
-    border-color: #83e7b7;
-    background: #203a2d;
+  button {
+    margin-left: auto;
+    background: var(--control-face);
+    box-shadow: var(--control-shadow);
+    padding-inline: 9px;
+    white-space: nowrap;
   }
 
-  .routes select { width: 100%; min-width: 0; }
-  .routes svg { width: 100%; height: 34px; background: #0b100e; color: #83e7b7; }
-  .routes meter { width: 100%; height: 5px; accent-color: #83e7b7; }
-  .routes span, footer span { color: #a1b2a9; }
-  footer label { display: flex; align-items: center; gap: 6px; }
-  input { width: 55px; }
+  button:hover, select:not(:disabled):hover { background: var(--control-face-hover); }
+  .connect { color: var(--control-selected-ink); background: var(--control-selected); border-color: transparent; }
+  .connect.active { color: #ffb49e; background: #462d27; border-color: transparent; }
+  :is(input, select):focus-visible { outline: 1px solid var(--focus-ring); outline-offset: 1px; }
 
-  @media (max-width: 1400px) {
-    .routes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .lane {
+    display: grid;
+    grid-template-columns: 18px minmax(0, 1fr) minmax(0, 1fr) 38px minmax(0, 1.34fr);
+    align-items: center;
+    gap: 6px;
+    padding: 4px 0;
+    border-bottom: 1px solid var(--edge-soft);
   }
 
-  @media (max-width: 850px) {
-    .routes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .headings {
+    color: #abb5bf;
+    font: 600 9px var(--font-ui);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .number, .hits {
+    font: 10px var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .hit .number, .hit .hits { color: var(--focus-ring); }
+  .hit .signal { color: #87fde6; }
+
+  select {
+    width: 100%;
+    padding: 3px 5px;
+    align-items: center;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    background: var(--surface-panel);
+    cursor: pointer;
+  }
+
+  select:disabled { color: var(--ink-dim); cursor: default; }
+  .signal { background: var(--surface-sunken); color: #52aa9e; min-width: 0; }
+  .signal svg, meter { display: block; width: 100%; height: 22px; }
+  meter { height: 3px; border: 0; accent-color: var(--focus-ring); }
+  meter::-webkit-meter-bar { background: var(--edge-lit); border: none; border-radius: 0; }
+  meter::-webkit-meter-optimum-value { background: var(--focus-ring); }
+
+  footer { justify-content: space-between; flex-wrap: wrap; margin-top: 10px; }
+  label { gap: 5px; }
+  input {
+    width: 60px;
+    padding-inline: 4px;
+    color-scheme: dark;
+    background: var(--surface-sunken);
+    font: 11px var(--font-mono);
+    text-align: right;
   }
 </style>

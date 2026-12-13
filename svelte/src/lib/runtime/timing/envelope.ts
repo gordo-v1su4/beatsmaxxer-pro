@@ -5,14 +5,17 @@ import { getModuleDef } from '$lib/modules/catalog';
 export type CurveShape = 'linear' | 'smooth' | 'tension' | 'hold' | 'sine';
 export type Snap = 'off' | 'bar' | 'beat' | '16th' | '32nd' | '64th';
 export interface CurvePoint { id: string; x: number; y: number; tension: number }
-export interface RampConfig {
+export interface RampCurve {
   cycleBeats: number;
-  cycleMode?: 'fixed' | 'random';
-  cycleChoices?: number[];
-  retrigger?: 'finish' | 'restart';
   shape: CurveShape;
   points: CurvePoint[];
   legacy?: Record<string, number>;
+}
+export interface RampConfig extends RampCurve {
+  cycleMode?: 'fixed' | 'random' | 'sequence';
+  cycleChoices?: number[];
+  retrigger?: 'finish' | 'restart';
+  bank?: RampCurve[];
 }
 export interface StutterConfig { division: number; repeats: number; mode: 'repeat' | 'hold' | 'jump'; slices: number; groove?: 'straight' | 'swing' | 'dotted' }
 export interface SamplerConfig {

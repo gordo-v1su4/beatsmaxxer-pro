@@ -84,11 +84,13 @@ function presetsFor(id: string): ModulePreset[] {
       ];
     case 'vhs':
       return [
-        { n: '1', title: 'Clean deck', set: { tracking: 15, chroma: 25, noise: 15, beat: 15, mix: 45 } },
-        { n: '2', title: 'Worn tape', set: { tracking: 50, chroma: 55, noise: 40, beat: 35, mix: 60 } },
-        { n: '3', title: 'CCD cam', set: { tracking: 25, chroma: 65, noise: 55, beat: 25, mix: 65 } },
-        { n: '4', title: 'Beat glitch', set: { tracking: 45, chroma: 60, noise: 35, beat: 80, mix: 80 } },
-        { n: '5', title: 'Wrecked', set: { tracking: 85, chroma: 80, noise: 70, beat: 100, mix: 85 } }
+        { n: '1', title: 'Clean deck', set: { tracking: 15, chroma: 25, noise: 15, beat: 15, mix: 45, look: 0 } },
+        { n: '2', title: 'Worn tape', set: { tracking: 50, chroma: 55, noise: 40, beat: 35, mix: 60, look: 0 } },
+        { n: '3', title: 'CCD cam', set: { tracking: 25, chroma: 65, noise: 55, beat: 25, mix: 65, look: 0 } },
+        { n: '4', title: 'Beat glitch', set: { tracking: 45, chroma: 60, noise: 35, beat: 80, mix: 80, look: 0 } },
+        { n: '5', title: 'Wrecked', set: { tracking: 85, chroma: 80, noise: 70, beat: 100, mix: 85, look: 0 } },
+        { n: '6', title: 'Kinetograph CRT — curved glass, soft scanlines', set: { tracking: 35, chroma: 30, noise: 50, beat: 0, mix: 100, look: 1 } },
+        { n: '7', title: 'Kinetograph Tape — soft colour, gentle tracking', set: { tracking: 35, chroma: 40, noise: 25, beat: 0, mix: 100, look: 2 } }
       ];
     case 'bulge':
       return [
@@ -129,10 +131,10 @@ function presetsFor(id: string): ModulePreset[] {
     case 'mirror':
       return [
         { n: '1', title: 'Mirror wall', set: { fold: 0, offset: 50, spin: 50, beat: 20, mix: 100 } },
-        { n: '2', title: 'Twin sky', set: { fold: 25, offset: 45, spin: 50, beat: 20, mix: 100 } },
-        { n: '3', title: 'Quad fold', set: { fold: 50, offset: 50, spin: 50, beat: 30, mix: 100 } },
-        { n: '4', title: 'Kaleido six', set: { fold: 75, offset: 50, spin: 60, beat: 55, mix: 100 } },
-        { n: '5', title: 'Inception', set: { fold: 100, offset: 50, spin: 40, beat: 75, mix: 100 } }
+        { n: '2', title: 'Water reflection', set: { fold: 18, offset: 50, spin: 50, beat: 15, mix: 100 } },
+        { n: '3', title: 'Quad fold', set: { fold: 36, offset: 50, spin: 50, beat: 20, mix: 100 } },
+        { n: '4', title: 'Corner fold', set: { fold: 73, offset: 50, spin: 50, beat: 25, mix: 100 } },
+        { n: '5', title: 'Inception tunnel', set: { fold: 91, offset: 38, spin: 30, beat: 45, mix: 100 } }
       ];
     case 'lens':
       return [

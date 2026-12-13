@@ -250,7 +250,7 @@ const defs: ModuleDefinition[] = [
     shaderKey: 'vhs',
     description: 'Tape wave, tracking, chroma + beat glitch',
     midiControl: 'modulation',
-    params: { tracking: 35, chroma: 45, noise: 30, beat: 40, mix: 100 }
+    params: { tracking: 35, chroma: 45, noise: 30, beat: 40, mix: 100, look: 0 }
   },
   {
     id: 'prism',

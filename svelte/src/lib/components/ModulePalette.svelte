@@ -1,4 +1,5 @@
 <script lang="ts">
+  import OutputFx from './rack/OutputFx.svelte';
   import { dragState, endDrag, moveDrag, setHoverTarget, startDrag } from '$lib/stores/drag';
   import { getModuleDef, listByCategory, type ModuleCategory } from '$lib/modules/catalog';
   import { rackTop, rackBottom, applyModuleDrop } from '$lib/stores/rack';
@@ -119,6 +120,7 @@
     </section>
   {/if}
 
+  <OutputFx/>
   {#each CATEGORIES as cat (cat.key)}
     <span class="palette-category" style="margin-top:{cat.key === 'beat' ? '0' : '8px'}">{cat.label}</span>
     {#each listByCategory(cat.key) as mod (mod.id)}
@@ -128,7 +130,7 @@
         data-module-id={mod.id}
         aria-label="Grab {mod.name} to move to a rack slot"
         title={mod.description ? `${mod.name} — ${mod.description}` : mod.name}
-        style="border-left:2px solid {mod.accentColor};opacity:{inRack.has(mod.id) ? 0.45 : 1};background:{inRack.has(mod.id) ? '#131416' : '#101214'}"
+        style="border-left:1px solid color-mix(in srgb,{mod.accentColor} 45%,transparent);opacity:{inRack.has(mod.id) ? 0.45 : 1};background:{inRack.has(mod.id) ? '#131416' : '#101214'}"
         onpointerdown={(e) => beginDrag(mod.id, e)}
         onkeydown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
@@ -228,8 +230,8 @@
   .bank-recall {
     width: 100%;
     height: 18px;
-    border: 1px solid #23292d;
-    border-radius: 2px;
+    border: 1px solid var(--control-hairline);
+    border-radius: var(--control-radius);
     background: #131517;
     color: #8ba0a6;
     font-family: var(--font-ui);
@@ -244,7 +246,7 @@
   }
   /* Nothing to do — say so and stop soliciting the click. */
   .bank-recall:disabled {
-    border-color: #16181b;
+    border-color: transparent;
     background: transparent;
     color: #2f363a;
     cursor: default;
@@ -282,7 +284,7 @@
   .palette-desc {
     font-size: 7px;
     line-height: 1.2;
-    color: #4a5260;
+    color: #778492;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;

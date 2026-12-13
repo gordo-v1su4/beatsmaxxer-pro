@@ -1,4 +1,12 @@
 import {get} from 'svelte/store';
+import {mapTime} from '$lib/media/maps/mapAtlas';
+import {outputRack} from '$lib/modules/outputRack';
+import {drivenInserts,shotPulse} from '$lib/modules/musicDrive';
+import {liveMusic} from '$lib/stores/outputMusic';
+import {score,fxBypass,editing} from '$lib/studio/session';
+import {sample, usesHistory} from '$lib/studio/score';
+import {RACK_SLOT_IDS} from '$lib/modules/rackSlots';
+import {videoLayers} from '$lib/stores/rack';
 import {BeatGrid,audioTimeline,type TimelineFrame} from '$lib/transport';
 import {audioEngine} from '$lib/audio';
 import {applyTakeAt} from '$lib/arrangement/takeSnapshot';
@@ -14,11 +22,37 @@ import {NativeTimingVideo,resolveTimingExportSize,type TimingExportSize} from '.
 
 /** Step the same saved take/Timing runtime; the UI's stopped rAF cannot advance it. */
 export async function prepareNativeTimingTake(start:number,end:number,bpm:number,rate:number,signal:AbortSignal,output?:TimingExportSize){
-  if(get(playbackWorkspace)!=='timing')return null;
+  const edit=editing()?get(score):null;
+  if(!edit&&get(playbackWorkspace)!=='timing')return null;
   const size=resolveTimingExportSize(output);
+  const rack=get(outputRack), music=liveMusic;
+  const grid=new BeatGrid(get(analysisBeatGrid),bpm/Math.max(.01,rate));
+  if(edit){
+    const sources=get(videoLayers),states=get(timingStatus),bypass=get(fxBypass);
+    const source=(index:number,seconds:number)=>{
+      const id=RACK_SLOT_IDS[index],layer=sources[id];
+      if(!layer)throw new Error('Missing Auto Edit source '+(index+1));
+      const status=states[id];
+      return {source:layer.file??layer.url,name:layer.name,seconds,fps:status?.fps,prepared:(status?.interpolationFactor??1)>1};
+    };
+    const video=new NativeTimingVideo(async t=>{
+      signal.throwIfAborted();
+      const positionSeconds=Math.min(end-1e-6,start+t*rate);
+      const clock={positionSeconds,...grid.sample(positionSeconds)};
+      const scene=sample(edit,positionSeconds);
+      scene.pulse=shotPulse(music,clock,scene.main.look);
+      if(bypass)scene.main={...scene.main,look:'Clean',mix:0};
+      const time=mapTime(sources[RACK_SLOT_IDS[scene.main.slot]]?.file,scene.mix===1?scene.second:scene.seconds,scene);
+      return {...source(scene.a.slot,scene.seconds),stages:drivenInserts(rack,scene.main.slot,music,clock,time),
+        composition:{scene,
+        second:scene.b?source(scene.b.slot,scene.second):undefined,
+        history:usesHistory(scene.main.look)?source(scene.a.slot,scene.history):undefined}};
+    },signal,size);
+    try{await video.prepare();return {video,release:()=>video.dispose()};}
+    catch(error){video.dispose();throw error;}
+  }
   const session=timingRuntime.beginNativeExport();
   const base=audioTimeline.getLastFrame();
-  const grid=new BeatGrid(get(analysisBeatGrid),bpm/Math.max(.01,rate));
   const generation=(base?.generation??0)+1;
   let index=0;
   const video=new NativeTimingVideo(async timestamp=>{
@@ -43,7 +77,9 @@ export async function prepareNativeTimingTake(start:number,end:number,bpm:number
     const frame:TimelineFrame={...grid.sample(position),frameId:++index,audioFrameId:index,contextTimeSeconds:timestamp,
       positionSeconds:position,transportSeconds:position,playbackRate:rate,playing:true,generation,reason:'seek',
       bpm,fixedStepSeconds:1/60,fixedStepIndex:Math.floor(fixed),fixedStepPhase:fixed-Math.floor(fixed),deterministicSeed:0,events:[]};
-    return session.sample(frame,slot);
+    const selected=session.sample(frame,slot);
+    return {...selected,stages:drivenInserts(rack,RACK_SLOT_IDS.findIndex(s=>s===slot),music,frame,
+      mapTime(selected.source,selected.seconds))};
   },signal,size);
   try{await video.prepare();return {video,release:()=>{video.dispose();session.release();}};}
   catch(error){video.dispose();session.release();throw error;}

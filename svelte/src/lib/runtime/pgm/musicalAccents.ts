@@ -1,39 +1,71 @@
+import { beatAt } from '$lib/stores/triggerLane';
+
 interface AccentChannel {
   name: string;
   onsets: readonly number[];
-  notes?: readonly {time:number;velocity:number}[];
+  notes?: readonly {time: number; velocity: number}[];
 }
 
-/** Choose accents ahead of playback, retaining the original performed timestamps.
- * A weak early note must not consume the hold before a stronger nearby attack.
- * Velocity is normalized per part; phrase entrances and agreement across selected
- * parts increase salience without moving an offbeat note onto the beat grid.
- */
-export function musicalAccentCues(channels:readonly AccentChannel[],holdSeconds:number,bankChanges:readonly number[]=[] ) {
-  const hold=Math.max(.001,holdSeconds);
-  const candidates=channels.flatMap(channel=>{
-    const notes=channel.notes??[];
-    const maximum=Math.max(1,...notes.map(n=>n.velocity));
-    return channel.onsets.map((time,index)=>{
-      const velocity=notes.filter(n=>Math.abs(n.time-time)<=.025)
-        .reduce((value,n)=>Math.max(value,n.velocity/maximum),0);
-      const gap=index?time-channel.onsets[index-1]:hold*2;
-      return {time,part:channel.name,strength:(velocity||.5)+.5*Math.min(1,gap/(hold*2))};
-    });
-  }).filter(c=>Number.isFinite(c.time)&&c.time>=0).sort((a,b)=>a.time-b.time);
-  const clusters:typeof candidates=[];
-  for(let i=0;i<candidates.length;){
-    const start=candidates[i].time,group:typeof candidates=[];
-    while(i<candidates.length&&candidates[i].time-start<=.025)group.push(candidates[i++]);
-    const strongest=group.reduce((a,b)=>b.strength>a.strength?b:a);
-    clusters.push({...strongest,strength:strongest.strength+.5*(new Set(group.map(c=>c.part)).size-1)});
+/** Fixed seconds for a fixed hold, or one beat of the original song. */
+export type AccentSpacing = number | { grid: readonly number[]; bpm: number };
+
+const coincidence = .025;
+
+/** Resolve chords in a small window around each onset without scanning the
+ * entire part per note. Some imported tracks are not in timestamp order. */
+export function onsetStrengths({ notes = [], onsets }: AccentChannel) {
+  const ordered = [...notes].sort((a, b) => a.time - b.time);
+  const maximum = ordered.reduce((max, note) => Math.max(max, note.velocity), 1);
+  return onsets.map(time => {
+    let lo = 0, hi = ordered.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (ordered[mid].time < time - coincidence) lo = mid + 1;
+      else hi = mid;
+    }
+    let velocity = 0;
+    for (let i = lo; i < ordered.length && ordered[i].time <= time + coincidence; i++)
+      velocity = Math.max(velocity, ordered[i].velocity);
+    return { time, strength: velocity / maximum || .5 };
+  });
+}
+
+/** Rank the original performed accents ahead of playback. An early weak note
+ * cannot consume the hold before a stronger nearby attack. Phrase entrances
+ * and agreement across selected parts increase salience without moving notes. */
+export function musicalAccentCues(channels: readonly AccentChannel[], spacing: AccentSpacing, bankChanges: readonly number[] = []) {
+  const position = typeof spacing === 'number'
+    ? (time: number) => time / Math.max(.001, spacing)
+    : (time: number) => beatAt(time, spacing.grid, spacing.bpm);
+  const candidates = channels.flatMap(channel =>
+    onsetStrengths(channel).map(({ time, strength }, index) => {
+      const at = position(time);
+      const gap = index ? at - position(channel.onsets[index - 1]) : 2;
+      return { time, at, part: channel.name, strength: strength + .5 * Math.min(1, gap / 2) };
+    })
+  ).filter(c => Number.isFinite(c.time) && c.time >= 0).sort((a, b) => a.time - b.time);
+  const clusters: typeof candidates = [];
+  for (let i = 0; i < candidates.length;) {
+    const start = candidates[i].time, group: typeof candidates = [];
+    while (i < candidates.length && candidates[i].time - start <= coincidence) group.push(candidates[i++]);
+    const strongest = group.reduce((a, b) => b.strength > a.strength ? b : a);
+    clusters.push({ ...strongest, strength: strongest.strength + .5 * (new Set(group.map(c => c.part)).size - 1) });
   }
-  const chosen:typeof candidates=[];
-  for(const candidate of [...clusters].sort((a,b)=>b.strength-a.strength||a.time-b.time)){
-    // The scheduled bank change already changes the picture at its authored
-    // musical boundary. Do not create a second flash immediately around it.
-    if(bankChanges.some(at=>Math.abs(at-candidate.time)<hold-1e-8))continue;
-    if(chosen.every(other=>Math.abs(other.time-candidate.time)>=hold-1e-8))chosen.push(candidate);
+
+  // Each unit is one hold. Only neighboring bins can overlap. Reserve both
+  // sides of an authored bank change before considering individual accents.
+  const minimum = 1 - 1e-8;
+  const boundaries = bankChanges.map(position);
+  const chosen = new Map<number, typeof candidates[number]>();
+  for (const candidate of clusters.sort((a, b) => b.strength - a.strength || a.time - b.time)) {
+    const bin = Math.floor(candidate.at / minimum);
+    const overlaps = (at: number) => Math.abs(at - candidate.at) < minimum;
+    if (boundaries.some(overlaps)) continue;
+    if ([bin - 1, bin, bin + 1].some(id => {
+      const other = chosen.get(id);
+      return other && overlaps(other.at);
+    })) continue;
+    chosen.set(bin, candidate);
   }
-  return chosen.sort((a,b)=>a.time-b.time).map(({time})=>({time}));
+  return [...chosen.values()].sort((a, b) => a.time - b.time).map(({ time }) => ({ time }));
 }

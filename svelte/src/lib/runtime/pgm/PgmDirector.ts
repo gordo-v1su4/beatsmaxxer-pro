@@ -26,8 +26,9 @@ import { pgmMidiNotes, midiChannels, pgmMidiChannelIds } from '$lib/stores/midiC
 import { musicalAccentCues } from './musicalAccents';
 import {compilePerformCutCues,performMidiSignal,performCutStatus} from './PerformCutCues';
 import {timingInput,resolveTimingSignal} from '$lib/stores/timingSignals';
-import {analysisOnsets} from '$lib/stores/triggerLane';
+import {analysisBeatGrid, analysisOnsets} from '$lib/stores/triggerLane';
 import { arrangementMode } from '$lib/arrangement/transportMode';
+import { activeBankSlots } from '$lib/arrangement/clipEligibility';
 import { arrangement, autoClips } from '$lib/stores/arrangement';
 import { performEffectCompletion } from '../effectCompletion';
 
@@ -69,10 +70,12 @@ class PgmDirector {
       timingStatus.subscribe(sync),
       timingSettings.subscribe(sync),
       arrangementMode.subscribe(sync),
+      activeBankSlots.subscribe(sync),
       pgmMidiNotes.subscribe(sync),
       arrangement.subscribe(sync),
       autoClips.subscribe(sync),
       timingInput.subscribe(sync),
+      analysisBeatGrid.subscribe(sync),
       analysisOnsets.subscribe(sync),
       bypassed.subscribe(sync),
       videoLayers.subscribe(sync),
@@ -105,7 +108,9 @@ class PgmDirector {
 
   private syncSchedule() {
     this.normalizeSelection();
-    const sources = this.playableSources();
+    const playable = this.playableSources();
+    const bank = get(activeBankSlots);
+    const sources = bank ? playable.filter(id => bank.has(currentRackSlotForModule(id) ?? '')) : playable;
     const active = get(pgmSource);
     const queued = get(queuedPgmSource);
     const timingOwnsPgm = get(playbackWorkspace) === 'timing'
@@ -114,12 +119,12 @@ class PgmDirector {
       }));
     const canAdvance = get(arrangementMode) !== 'play' && !timingOwnsPgm && (get(playbackWorkspace)!=='timing'||get(timingSettings).order!=='hold');
     const notes=get(pgmMidiNotes);
-    // Every eligible accent reaches the live completion gate. A precompiled
-    // minimum hold would discard events before the current effect is known.
-    const hold=.001;
+    // Space automatic picture changes in song time. Inserts still hear the
+    // original full-rate events and may hold a shot longer to finish an effect.
+    const grid = get(analysisBeatGrid), bpm = audioEngine.getAnalysisBpm();
     const sections=get(arrangement),automatic=get(autoClips);
     const settings=get(timingSettings),source=settings.performCutSource??'midi';
-    const accentKey=[notes,hold,sections,automatic,source,settings.performCutEveryTriggers,settings.performCutDensity,settings.performCutThreshold,get(timingInput),get(analysisOnsets)];
+    const accentKey=[notes,grid,bpm,sections,automatic,source,settings.performCutEveryTriggers,settings.performCutDensity,settings.performCutThreshold,get(timingInput),get(analysisOnsets)];
     if(accentKey.some((value,index)=>value!==this.accentKey[index])){
       this.accentKey=accentKey;
       const selected=get(pgmMidiChannelIds);
@@ -133,7 +138,7 @@ class PgmDirector {
       });
       const signal=source==='midi'||source==='beat'||source==='live-fft'?null:resolveTimingSignal({...settings.trigger,source,channel:'all'},audioEngine.getAnalysisBpm(),300);
       const channels=source==='midi'?performMidiSignal(get(midiChannels).filter(c=>selected.includes(c.id))):signal?.channels??[];
-      this.accentCues=source==='beat'||source==='live-fft'?undefined:compilePerformCutCues(channels,hold,changes,settings.performCutDensity??100,settings.performCutThreshold??0,settings.performCutEveryTriggers??1);
+      this.accentCues=source==='beat'||source==='live-fft'?undefined:compilePerformCutCues(channels,{grid,bpm},changes,settings.performCutDensity??100,settings.performCutThreshold??0,settings.performCutEveryTriggers??1);
       performCutStatus.set({label:source.toUpperCase().replaceAll('-',' '),count:this.accentCues?.length??0,
         missing:source==='beat'||source==='live-fft'?undefined:source==='midi'&&!channels.length?'MIDI MISSING':signal?.missing??(!this.accentCues?.length?'NO ELIGIBLE ACCENTS':undefined)});
     }
@@ -146,15 +151,17 @@ class PgmDirector {
       },
       liveFft: canAdvance && get(playbackWorkspace)==='perform' && source==='live-fft'
         ? {threshold:settings.performLiveFftThreshold??.7,everyTriggers:settings.performCutEveryTriggers??1}:undefined,
-      queued: queued && sources.includes(queued) ? queued : null,
+      queued: queued && playable.includes(queued) ? queued : null,
       autoRandom: canAdvance && get(autoRandom),
       linear: canAdvance && get(linearOrder),
       midiNotes: canAdvance && get(playbackWorkspace) === 'perform' ? this.accentCues : undefined,
-      intervalBeats: get(playbackWorkspace)==='perform'&&source!=='beat' ? .001 : get(intervalBeats),
+      intervalBeats: get(playbackWorkspace)==='perform'&&source!=='beat' ? 1 : get(intervalBeats),
       queueIntervalBeats: PGM_LAUNCH_QUANTIZE_BEATS,
+      skipPercent: get(playbackWorkspace)==='perform'&&source==='beat'&&settings.performEveryStep
+        ? settings.performSkipPercent??0 : 0,
       feel: get(playbackWorkspace)==='perform'&&source!=='beat'?0:get(feel),
       canAutoAdvance: get(playbackWorkspace)==='perform'
-        ? (beat, _generation, seconds) => performEffectCompletion.complete(get(pgmSource), beat, seconds) : undefined
+        ? (beat, _generation, seconds) => performEffectCompletion.complete(get(pgmSource), beat, seconds, source==='beat'&&settings.performEveryStep===true) : undefined
     });
   }
 

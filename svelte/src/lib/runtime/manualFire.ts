@@ -49,3 +49,11 @@ export function mergeTriggerAge(midiAge: number | undefined, fireAge: number | u
   if (fireAge != null) return fireAge;
   return midiAge ?? -1;
 }
+
+/** Unrouted beat effects must not inherit a permanently expired shot age.
+ * Armed musical parts (including their silent sentinel) and FIRE keep the
+ * completion owner's explicit envelope. This changes rendering, not cut gates. */
+export function shaderTriggerAge(id: string, completedAge: number, musicalAge: number | undefined, fireAge: number | undefined): number {
+  const followsBeat = id === 'punch' || id === 'prism';
+  return followsBeat && musicalAge === undefined && fireAge === undefined ? -1 : completedAge;
+}

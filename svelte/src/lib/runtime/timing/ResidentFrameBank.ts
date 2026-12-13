@@ -2,6 +2,10 @@ import { ALL_FORMATS, BlobSource, Input, UrlSource, VideoSampleSink } from 'medi
 import { RACK_SLOT_COUNT } from '$lib/modules/rackSlots';
 import { getVideoFrameScaler } from '$lib/rendering/webgpu/VideoFrameScaler';
 
+// Each slot can sample this clip at a different time. Motion echo and
+// Time panels also sample an earlier frame on the same draw.
+const BANK_OUTPUTS = RACK_SLOT_COUNT + 1;
+
 // Error scopes belong to the device, so all resident loaders share one queue.
 const residentUploads = new WeakMap<GPUDevice, Promise<void>>();
 
@@ -30,10 +34,20 @@ export class ResidentMemoryBudget {
   release(bytes: number) { this.allocated = Math.max(0, this.allocated - bytes); }
 }
 
+/** Only used for a synchronous change of playback source. The caller disposes
+ * everything left in the previous workspace immediately after the switch. */
+export interface ResidentBankSource {
+  takeBank(key: File | string, device: GPUDevice, height: number, budget: ResidentMemoryBudget):
+    { bank: ResidentFrameBank; factor: number | null } | undefined;
+}
+
 export interface ResidentFrame {
   texture: GPUTexture;
+  encodeCopy?: (encoder:GPUCommandEncoder)=>void;
   view: GPUTextureView;
   pts: number;
+  /** Selected picture time measured from the first displayed sample. */
+  clipSeconds: number;
   duration: number;
 }
 
@@ -80,6 +94,7 @@ export class ResidentFrameBank {
   private loading = false;
   private ready = false;
   private bytes = 0;
+  private preloadHeight = 0;
   private decodedFrames = 0;
   private uploadedFrames = 0;
   private loadMs = 0;
@@ -90,6 +105,24 @@ export class ResidentFrameBank {
 
   constructor(private device: GPUDevice, private budget: ResidentMemoryBudget) {}
 
+  /** Move the allocation, never the previous workspace's selection or clock. */
+  static take<T extends { bank: unknown; loading: boolean; error: string | null; factor: number | null }>(
+    entries: Map<File | string, T>, key: File | string, device: GPUDevice, height: number, budget: ResidentMemoryBudget
+  ) {
+    const entry = entries.get(key);
+    if (!entry || entry.loading || entry.error || !(entry.bank instanceof ResidentFrameBank)) return;
+    const bank = entry.bank;
+    if (!bank.ready || bank.stopped || bank.loading || device !== bank.device || bank.preloadHeight !== height ||
+        budget.limit !== bank.budget.limit || bank.bytes > budget.available) return;
+    budget.claim(bank.bytes);
+    bank.budget.release(bank.bytes);
+    bank.budget = budget;
+    entries.delete(key);
+    bank.consumers.clear();
+    for (const output of bank.outputs) output.frameIndex = -1;
+    return { bank, factor: entry.factor };
+  }
+
   get stats() {
     return { ready: this.ready, frames: this.frames.length, bytes: this.bytes,
       width: this.width, height: this.height, fps: this.fps, duration: this.duration,
@@ -98,6 +131,7 @@ export class ResidentFrameBank {
 
   async load(source: Blob | string, progress: (p: BankProgress) => void = () => {}, maxHeight=0) {
     if (this.loading || this.ready || this.stopped) throw new Error('Frame bank cannot be loaded twice');
+    this.preloadHeight = maxHeight;
     this.loading = true;
     const operation = (residentUploads.get(this.device) ?? Promise.resolve()).then(() => {
       if (this.stopped) throw new Error('Frame-bank loading cancelled');
@@ -129,19 +163,19 @@ export class ResidentFrameBank {
       if (Math.max(width, height) > this.device.limits.maxTextureDimension2D) throw new Error('Video dimensions exceed the GPU texture limit');
       const size=residentDimensions(width,height,maxHeight);
       const frameBytes=size.width*size.height*4;
-      this.budget.check(frameBytes*(packets.packetCount+RACK_SLOT_COUNT));
-      let allocatedFrames=RACK_SLOT_COUNT;
+      this.budget.check(frameBytes*(packets.packetCount+BANK_OUTPUTS));
+      let allocatedFrames=BANK_OUTPUTS;
       for(let remaining=packets.packetCount;remaining>0;){
         const layout=atlasLayout(size.width,size.height,remaining,this.device.limits.maxTextureDimension2D);
         allocatedFrames+=layout.capacity;remaining-=layout.capacity;
       }
-      // Include an output surface for every independent rack slot.
+      // Reserve all sample surfaces before any allocation, including history.
       this.budget.check(frameBytes*allocatedFrames);
       this.width = size.width; this.height = size.height; this.fps = packets.averagePacketRate;
       const scaler=size.width!==width||size.height!==height?await getVideoFrameScaler(this.device):null;
       if(this.stopped)throw new Error('Frame-bank loading cancelled');
       progress({ frames: 0, total: packets.packetCount, bytes: 0 });
-      for(let i=0;i<RACK_SLOT_COUNT;i++){
+      for(let i=0;i<BANK_OUTPUTS;i++){
         this.budget.claim(frameBytes);this.bytes+=frameBytes;
         const output=this.device.createTexture({size:[size.width,size.height],format:'rgba8unorm',usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_DST});
         this.textures.push(output);this.outputs.push({texture:output,view:output.createView(),frameIndex:-1});
@@ -211,7 +245,7 @@ export class ResidentFrameBank {
     }
   }
 
-  frameAt(seconds: number,consumer='default'): ResidentFrame | null {
+  frameAt(seconds: number,consumer='default',batch?:GPUCommandEncoder|'on-draw'): ResidentFrame | null {
     if (!this.ready || this.stopped || !Number.isFinite(seconds)) return null;
     const remainder = seconds % this.duration;
     const wrapped = (remainder < 0 ? remainder + this.duration : remainder) + this.frames[0].pts;
@@ -220,15 +254,26 @@ export class ResidentFrameBank {
     let output=this.consumers.get(consumer);
     if(!output){
       output=this.outputs[this.consumers.size];
-      if(!output)throw new Error(`Frame bank supports ${RACK_SLOT_COUNT} independent rack slots.`);
+      if(!output)throw new Error(`Frame bank supports ${RACK_SLOT_COUNT} independent rack slots and one history sample.`);
       this.consumers.set(consumer,output);
     }
-    if(output.frameIndex!==index){
-      const encoder=this.device.createCommandEncoder();
-      encoder.copyTextureToTexture({texture:frame.texture,origin:frame.origin},{texture:output.texture},[this.width,this.height]);
-      this.device.queue.submit([encoder.finish()]);output.frameIndex=index;
+    const target=output;
+    const result:ResidentFrame={texture:target.texture,view:target.view,pts:frame.pts,
+      clipSeconds:frame.pts-this.frames[0].pts,duration:frame.duration};
+    if(target.frameIndex===index)return result;
+    const encode=(encoder:GPUCommandEncoder)=>{
+      // A preview and PGM can sample the same slot within one submit.
+      if(target.frameIndex===index||!this.ready||this.stopped)return;
+      encoder.copyTextureToTexture({texture:frame.texture,origin:frame.origin},{texture:target.texture},[this.width,this.height]);
+      target.frameIndex=index;
+    };
+    if(batch==='on-draw')result.encodeCopy=encode;
+    else{
+      const encoder=batch??this.device.createCommandEncoder();
+      encode(encoder);
+      if(!batch)this.device.queue.submit([encoder.finish()]);
     }
-    return {texture:output.texture,view:output.view,pts:frame.pts,duration:frame.duration};
+    return result;
   }
 
   private releaseFrames() {

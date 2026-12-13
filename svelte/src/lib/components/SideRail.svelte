@@ -127,7 +127,7 @@
   /* Inset rather than a border: a border here would shift the whole rack 1px
      sideways on every dragenter. */
   .side-rail.is-drop-target {
-    box-shadow: inset 0 0 0 1px #35e08a99;
+    box-shadow: inset 0 0 0 1px #35e08a80;
     background: linear-gradient(180deg, #0e1512, #0a0f0c);
   }
 
@@ -148,15 +148,12 @@
     justify-content: center;
     gap: 4px;
     border: 0;
-    /* The active marker is a top rule, not a background: two tabs sharing one
-       22px strip need the difference readable at a glance from across a room,
-       and a 2px accent line reads before a fill does. */
-    border-top: 2px solid transparent;
+    border-radius:var(--control-radius);
     background: transparent;
     padding: 0 4px;
-    color: #3f4653;
+    color: #8b9aa0;
     font-family: var(--font-ui);
-    font-size: 8px;
+    font-size: 9px;
     font-weight: 500;
     letter-spacing: 0.14em;
     transition: color 0.12s, background 0.12s, border-color 0.12s;
@@ -166,9 +163,9 @@
     background: #16181b;
   }
   .rail-tab[data-active='true'] {
-    color: #cfe0e2;
-    border-top-color: #35e08a;
-    background: #101214;
+    color: var(--control-selected-ink);
+    background: var(--control-selected);
+    box-shadow: var(--control-selected-shadow);
   }
 
   .rail-tab-count {
@@ -185,7 +182,7 @@
     width: 18px;
     flex-shrink: 0;
     border: 0;
-    border-left: 1px solid #0d0e0f;
+    border-left: 1px solid rgb(0 0 0 / 36%);
     background: transparent;
     color: #3f4653;
   }

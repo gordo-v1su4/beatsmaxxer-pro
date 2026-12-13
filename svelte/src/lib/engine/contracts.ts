@@ -19,7 +19,7 @@ export interface TransportSample {
   beatPhase: number;
 }
 
-export type AnalysisStatus = 'idle' | 'analyzing' | 'ready' | 'fallback' | 'error';
+export type AnalysisStatus = 'idle' | 'analyzing' | 'ready' | 'local' | 'fallback' | 'error';
 
 export interface AudioEngineState {
   bpm: number;
@@ -66,6 +66,7 @@ export interface IAudioEngine {
 }
 
 export interface TimeSamplerConfig {
+  beatTriggers?: boolean;
   liveFftTriggers?: boolean;
   finishRepeats?: boolean;
   onRepeatAction?: (endBeat: number, actionKey?: string) => void;

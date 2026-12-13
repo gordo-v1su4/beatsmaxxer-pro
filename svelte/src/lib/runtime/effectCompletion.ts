@@ -69,9 +69,12 @@ export class EffectCompletion {
     }
   }
 
-  complete(id: string, beat: number, positionSeconds?: number): boolean {
+  complete(id: string, beat: number, positionSeconds?: number, everyStep=false): boolean {
     if (id === this.active && this.minimumEndSeconds !== -Infinity &&
         (positionSeconds === undefined || positionSeconds + 1e-9 < this.minimumEndSeconds)) return false;
+    // The fixed-grid option may interrupt an effect, but the presenting
+    // deck still owns the minimum dwell above, including after a tempo change.
+    if(everyStep)return true;
     const action = this.actions.get(id);
     return !action || beat + 1e-9 >= action.end;
   }

@@ -1,6 +1,6 @@
 import { RACK_SLOT_COUNT } from '$lib/modules/rackSlots';
 import { BeatGrid } from '$lib/transport/BeatGrid';
-import { evaluateRamp, integratedRamp, type ClipTiming, type StutterConfig } from './envelope';
+import { evaluateRamp, integratedRamp, type ClipTiming, type RampCurve, type StutterConfig } from './envelope';
 import { timeSamplerParamsFromControls } from '$lib/timesampler/integration';
 import { nextGrooveBeat } from '$lib/runtime/groove';
 import { compileSamplerPhrase, compileSamplerHit, type SamplerPhrase } from './sampler';
@@ -41,6 +41,8 @@ export interface TimingBurst {
   at: number; end: number; blockedUntil: number; source: number; exitSource: number;
   repeats: number[]; triggerIndex: number; triggerAt?: number; phrase?: SamplerPhrase;
   rampDuration?: number;
+  curveIndex?: number;
+  ramp?: RampCurve;
 }
 export interface TimingSchedule { bursts: TimingBurst[]; initialSource: number; config: ClipTiming; duration: number }
 
@@ -128,7 +130,8 @@ export function buildTimingSchedule(config: ClipTiming, trigger: TimingTriggerCo
   const sorted=events.map(e=>e.strength).sort((a,b)=>a-b);
   const floor=densityFloor(sorted,density);
   const chance=config.effect==='ramp'?trigger.rampChance/100:config.effect==='timesampler'?(config.sampler.controls.chance??60)/100:1;
-  const rampArea=config.effect==='ramp'?integratedRamp(config.ramp,1):0;
+  const rampBank=config.effect==='ramp'&&config.ramp.cycleMode==='sequence'?config.ramp.bank:undefined;
+  let curveStep=0;
   let last:TimingBurst|undefined;
   const restart=config.effect==='timesampler'&&config.sampler.behavior!=='continuous'&&config.sampler.retrigger==='restart';
   for(const [index,event] of events.entries()){
@@ -186,17 +189,22 @@ export function buildTimingSchedule(config: ClipTiming, trigger: TimingTriggerCo
       if(!dynamic||!repeats.length||time-repeats.at(-1)!>=1/30-1e-9)repeats.push(time);
     }
     // The accepted ZigSwap ramp uses song BPM for its finite period.
+    const curveIndex=rampBank?.length?curveStep%rampBank.length:undefined;
+    const ramp=curveIndex===undefined?config.ramp:rampBank![curveIndex];
     const choices=config.ramp.cycleChoices?.filter(n=>Number.isFinite(n)&&n>=.125&&n<=32);
     const cycleBeats=config.effect==='ramp'&&config.ramp.cycleMode==='random'
-      ? (choices?.length?choices:[1,2,4,8])[Math.floor(random()*(choices?.length||4))] : config.ramp.cycleBeats;
+      ? (choices?.length?choices:[1,2,4,8])[Math.floor(random()*(choices?.length||4))] : ramp.cycleBeats;
     const end=config.effect==='ramp'?(event.pattern?.kind==='phrase-tail'?event.pattern.end:at+cycleBeats*60/signal.bpm):dynamic
       ? repeats.at(-1)!+(repeats.length>1?repeats.at(-1)!-repeats.at(-2)!:.5*60/signal.bpm):repeats.at(-1)!;
     if(config.effect==='stutter'&&dynamic)repeats.push(end);
     const anchor=config.effect==='stutter'&&config.stutter.mode==='jump'?Math.floor(random()*config.stutter.slices)*duration/config.stutter.slices:source;
-    const exitSource=config.effect==='ramp'?anchor+rampArea*(end-at):
+    const exitSource=config.effect==='ramp'?anchor+integratedRamp(ramp,1)*(end-at):
       config.stutter.mode==='hold'?anchor:anchor+end-repeats[repeats.length-2];
     last={at,end,blockedUntil:end+trigger.gapSeconds,source:anchor,exitSource,repeats,triggerIndex:index};
-    if(config.effect==='ramp'){last.rampDuration=end-at;last.blockedUntil=end+trigger.gapSeconds;}
+    if(config.effect==='ramp'){
+      last.rampDuration=end-at;last.blockedUntil=end+trigger.gapSeconds;
+      if(curveIndex!==undefined){last.ramp=ramp;last.curveIndex=curveIndex;curveStep++;}
+    }
     schedule.bursts.push(last);
   }
   return schedule;
@@ -215,10 +223,10 @@ export function sampleTimingSchedule(schedule: TimingSchedule, time: number) {
     if(time<burst.end){
       state='burst';phase=(time-burst.at)/(burst.end-burst.at);
       if(config.effect==='ramp'){
-        const period=burst.rampDuration??burst.end-burst.at;
+        const ramp=burst.ramp??config.ramp,period=burst.rampDuration??burst.end-burst.at;
         phase=(time-burst.at)/period;
-        rate=evaluateRamp(config.ramp,phase);
-        target=burst.source+integratedRamp(config.ramp,phase)*period;
+        rate=evaluateRamp(ramp,phase);
+        target=burst.source+integratedRamp(ramp,phase)*period;
       }else if(config.effect==='stutter'){
         let r=0;while(r<burst.repeats.length-2&&burst.repeats[r+1]<=time+1e-9)r++;
         target=burst.source+(config.stutter.mode==='hold'?0:time-burst.repeats[r]);
@@ -226,5 +234,5 @@ export function sampleTimingSchedule(schedule: TimingSchedule, time: number) {
       }
     }else if(time<burst.blockedUntil)state='gap';
   }
-  return {sourceTimelineSeconds:target,sourceSeconds:duration>0?wrap(target,duration):0,rate,phase,state,triggerTime:burst?.at??null,burstEnd:burst?.end??null};
+  return {sourceTimelineSeconds:target,sourceSeconds:duration>0?wrap(target,duration):0,rate,phase,state,triggerTime:burst?.at??null,burstEnd:burst?.end??null,curveIndex:burst?.curveIndex};
 }

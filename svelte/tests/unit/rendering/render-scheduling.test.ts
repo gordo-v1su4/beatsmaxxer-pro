@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { WebGpuEngine, type CanvasBinding } from '$lib/rendering/webgpu/WebGpuEngine';
+import { PGM_MONITOR_ID, WebGpuEngine, type CanvasBinding } from '$lib/rendering/webgpu/WebGpuEngine';
 import type { TimelineFrame } from '$lib/transport';
 import { PREVIEW_TARGET_FPS } from '$lib/platform/desktopPerformance';
 import { videoPool } from '$lib/media/VideoPool';
@@ -57,7 +57,7 @@ describe('bounded WebGPU render scheduling', () => {
     const { engine, encodeBinding } = scheduledEngine();
     let ready = false;
     engine.setOwnedVideoFrames(id => id === 'slot-0' && ready ? {
-      view: {} as GPUTextureView, pts: 0, frameId: 1, width: 1280, height: 720
+      view: {} as GPUTextureView, pts: 0, clipSeconds: 0, frameId: 1, width: 1280, height: 720
     } : null);
     engine.renderAll(frame(0, 0));
     encodeBinding.mockClear();
@@ -267,6 +267,49 @@ describe('bounded WebGPU render scheduling', () => {
       engine.renderAll(frame(i / 60, i));
     }
     expect(encodeBinding.mock.calls.filter(call => call[4] === 'slot-0')).toHaveLength(PREVIEW_TARGET_FPS);
+  });
+
+  test('presents the stopped program once on a new or reactivated Arrange monitor', () => {
+    const {engine,bindings,submit,encodeBinding,createCommandEncoder}=scheduledEngine();
+    const still=frame(0,0);
+    engine.renderAll(still);
+    submit.mockClear();
+    encodeBinding.mockClear();
+    engine.setCanvasActive('pgm',false);
+
+    const draw=vi.fn();
+    const pass={draw, setPipeline:vi.fn(), setBindGroup:vi.fn(), end:vi.fn()};
+    createCommandEncoder.mockImplementation(()=>({finish:vi.fn(),beginRenderPass:()=>pass}));
+    const view={} as GPUTextureView;
+    const get=vi.fn(()=>({}));
+    Object.assign(engine,{sampler:{},blitBindGroupCache:{get}});
+    const monitor=()=>Object.assign(binding(PGM_MONITOR_ID),{
+      context:{getCurrentTexture:()=>({createView:()=>({})})}
+    });
+    bindings.set(PGM_MONITOR_ID, monitor());
+    engine.renderAll(still);
+    expect(submit).not.toHaveBeenCalled(); // No finished program image yet.
+    Object.assign(engine,{pgmOutputView:view});
+    engine.renderAll(still);
+    engine.renderAll(still);
+    expect(get).toHaveBeenCalledWith(view,expect.any(Function));
+    expect(draw).toHaveBeenCalledOnce();
+    expect(submit).toHaveBeenCalledOnce();
+
+    engine.setCanvasActive(PGM_MONITOR_ID,false);
+    engine.renderAll(still);
+    expect(submit).toHaveBeenCalledOnce();
+    engine.setCanvasActive(PGM_MONITOR_ID,true);
+    engine.renderAll(still);
+    engine.setCanvasActive(PGM_MONITOR_ID,true);
+    engine.renderAll(still);
+    expect(submit).toHaveBeenCalledTimes(2);
+    bindings.set(PGM_MONITOR_ID, monitor()); // New backing store on resize.
+    engine.renderAll(still);
+    engine.renderAll(still);
+    expect(draw).toHaveBeenCalledTimes(3);
+    expect(submit).toHaveBeenCalledTimes(3);
+    expect(encodeBinding).not.toHaveBeenCalled();
   });
 
   test('never encodes inactive bindings and avoids empty command submissions', () => {

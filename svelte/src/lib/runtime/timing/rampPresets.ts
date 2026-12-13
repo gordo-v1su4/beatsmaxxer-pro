@@ -9,6 +9,16 @@ const curves:Record<string,number[]>={
   'INV-S':[0,90,100,10,0,100],SLAM:[0,96,0,99,100,100]
 };
 export const RAMP_PRESET_NAMES=['PHRASE-TAIL','HIT-SLOW','COSINE','SMASH',...Object.keys(curves)];
+/** Initial musical gestures; each entry owns its duration and editable anchors. */
+export function grooveRampBank(): RampConfig[] {
+  const gestures = [
+    [[0,2],[.2,.5],[.8,.5],[1,1]],
+    [[0,.5],[.55,.5],[.8,2],[1,1]],
+    [[0,2],[.25,.5],[.65,.5],[.85,2],[1,1]]
+  ];
+  return gestures.map((anchors,index)=>({cycleBeats:[4,8,16][index],shape:'smooth',
+    points:anchors.map(([x,rate],i)=>({id:`p${i}`,x,y:rateToY(rate),tension:0}))}));
+}
 export function rampPreset(name:string,cycleBeats=2):RampConfig {
   if(name==='PHRASE-TAIL')return {cycleBeats,shape:'smooth',points:[
     {id:'start',x:0,y:rateToY(1),tension:0},{id:'tail',x:1,y:rateToY(.35),tension:0}]};
@@ -33,6 +43,21 @@ export function rampPreset(name:string,cycleBeats=2):RampConfig {
   ramp.points=anchors.map((x,i)=>({id:`p${i}`,x,y:rateToY(evaluateRamp(ramp,x)),tension:0}));
   return ramp;
 }
+// Highlight what the curve represents now, including after undo or a slot change.
+// IDs are edit handles. Matching a shape only depends on its actual coordinates.
+const shapes = RAMP_PRESET_NAMES.map(name => ({ name, curve:rampPreset(name) }));
+export function activeRampPreset(ramp: RampConfig): string | undefined {
+  for (const { name, curve } of shapes) {
+    const preset = name === 'HIT-SLOW' ? rampPreset(name,ramp.cycleBeats) : curve;
+    if (preset.shape !== ramp.shape || !!preset.legacy !== !!ramp.legacy) continue;
+    if (preset.legacy && !Object.entries(preset.legacy).every(([key,v]) => ramp.legacy?.[key] === v)) continue;
+    if (preset.points.length === ramp.points.length && preset.points.every((p,i) => {
+      const q = ramp.points[i];
+      return Math.abs(p.x-q.x)<1e-6 && Math.abs(p.y-q.y)<1e-6 && p.tension === q.tension;
+    })) return name;
+  }
+}
+
 export function rampRange(ramp:RampConfig){
   const rates=Array.from({length:257},(_,i)=>evaluateRamp(ramp,i/256));
   return {min:Math.min(...rates),max:Math.max(...rates)};
@@ -54,5 +79,6 @@ export const RAMP_PREVIEW_PATHS=Object.fromEntries(RAMP_PRESET_NAMES.map(name=>{
 /** Migrate out-of-range ramps once at every settings ingress, including undo. */
 export function normalizeTimingRamp(ramp:RampConfig):RampConfig {
   const range=rampRange(ramp);
-  return range.max>2 ? scaleRampRange(ramp,Math.min(2,range.min),2) : ramp;
+  const normalized=range.max>2 ? scaleRampRange(ramp,Math.min(2,range.min),2) : ramp;
+  return ramp.bank ? {...normalized,bank:ramp.bank.map(curve=>normalizeTimingRamp(curve))} : normalized;
 }

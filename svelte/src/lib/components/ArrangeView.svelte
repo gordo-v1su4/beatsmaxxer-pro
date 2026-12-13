@@ -1,7 +1,11 @@
 <script lang="ts">
   import { timingPreparationBlocked } from "$lib/runtime/timing/readiness";
   import { tick, untrack } from 'svelte';
+  import { autoEditOpen, commitEdit, draft, focusedCue, override, score, selectedSlot } from '$lib/studio/session';
+  import { paintCue, transitionSpans } from '$lib/studio/score';
   import TimingPanel from '$lib/components/timing/TimingPanel.svelte';
+  import SongWave from '$lib/studio/SongWave.svelte';
+  import { panWindow } from '$lib/studio/wave';
   import ArrangeMonitor from '$lib/components/ArrangeMonitor.svelte';
   import { downloadArrangement, loadArrangementFile, arrangementSaveStatus } from '$lib/arrangement/persistence';
   let arrangementFileInput=$state<HTMLInputElement>();
@@ -42,7 +46,8 @@
     splitSection,
     type SectionEditContext,
   } from '$lib/arrangement/sectionEdits';
-  import { viewMode, playbackWorkspace } from '$lib/stores/rackUi';
+  import { playbackWorkspace } from '$lib/stores/rackUi';
+  import { openWorkspace, programSource, workspaceLocked } from '$lib/stores/workspace';
   import { transportDisplay } from '$lib/stores/transportDisplay';
   import {
     rackTop,
@@ -120,10 +125,13 @@
   let midiInput = $state<HTMLInputElement>();
   /** Which slot a click on empty track paints. */
   let paintSlot = $state(0);
+  const activeEdit = $derived($autoEditOpen && $playbackWorkspace === 'timing' && $score
+    ? $draft ?? $score : null);
   /** Visible time window — replaces width-only zoom. */
   let viewStartS = $state(0);
   let viewEndS = $state<number | null>(null);
   let showBeatGrid = $state(true);
+  let timeTrack: HTMLDivElement;
 
   let openSectionKindIndex = $state<number | null>(null);
   let kindMenuRect = $state<{ top: number; left: number; width: number } | null>(null);
@@ -178,7 +186,11 @@
   /** Keep the playhead in frame while zoomed during playback only. */
   $effect(() => {
     if (!isFramed || viewEndS == null || !$transportDisplay.playing) return;
-    const next = followPlayheadViewport(viewport, timeline, $transportDisplay.time);
+    const at = $transportDisplay.time;
+    // Page at the edge, otherwise following continuously would repaint the
+    // waveform and reposition every slot on each playback frame.
+    if (at >= viewport.startSeconds && at < viewport.endSeconds) return;
+    const next = followPlayheadViewport(viewport, timeline, at);
     if (!next) return;
     viewStartS = next.startSeconds;
     viewEndS = next.endSeconds;
@@ -230,14 +242,26 @@
   }
 
   function zoomAnchorSeconds() {
-    if ($transportDisplay.playing) return $transportDisplay.time;
-    return (viewport.startSeconds + viewport.endSeconds) / 2;
+    const now = $transportDisplay.time;
+    return now >= viewport.startSeconds && now < viewport.endSeconds
+      ? now : (viewport.startSeconds + viewport.endSeconds) / 2;
   }
 
   function onTimelineWheel(event: WheelEvent) {
-    event.preventDefault();
-    if (event.deltaY < 0) zoomIn();
-    else zoomOut();
+    const { left, width } = timeTrack.getBoundingClientRect();
+    if (event.ctrlKey || event.metaKey) {
+      event.preventDefault();
+      const anchor = viewSecondsFromFraction(Math.max(0, Math.min(1, (event.clientX - left) / width)), viewport);
+      const next = zoomViewportAround(viewport, timeline, event.deltaY < 0 ? 1.35 : 1 / 1.35, anchor);
+      viewStartS = next.startSeconds;
+      viewEndS = isFullViewport(next, timeline) ? null : next.endSeconds;
+    } else if (isFramed && (event.deltaX || event.shiftKey)) {
+      event.preventDefault();
+      const next = panWindow(viewport, timeline.durationSeconds,
+        (event.deltaX || event.deltaY) * (viewport.endSeconds - viewport.startSeconds) / width);
+      viewStartS = next.startSeconds;
+      viewEndS = next.endSeconds;
+    }
   }
 
   function viewPct(seconds: number) {
@@ -312,7 +336,7 @@
     }
     $selectedArrangementSections = new Set([i]);
     selectSection(i,$playbackWorkspace!=='timing');
-    audioEngine.seek(band.startSeconds);
+    seekSong(band.startSeconds);
   }
 
   /** Absolute sixteenth on the beat grid — used for cut placement. */
@@ -320,11 +344,37 @@
     secondsStep($transportDisplay.time, $analysisBeatGrid, $transportDisplay.bpm || 120),
   );
 
+  function seekSong(at: number) {
+    if (activeEdit) {
+      const i = Math.max(0, activeEdit.cues.findLastIndex(c => c.at <= at + 1/44100));
+      focusedCue.set(i);
+      selectedSlot.set(activeEdit.cues[i].slot);
+      override.set(null);
+      const loop = $arrangementLoopRegion;
+      if (loop && (at < loop.startSeconds || at >= loop.endSeconds)) arrangementLoopRegion.set(null);
+    }
+    audioEngine.seek(at);
+  }
+
+  function placeCut(step: number, slotIndex: number) {
+    if (!activeEdit) {
+      toggleCut(step, slotIndex);
+      return;
+    }
+    if ($draft || $arrangementMode !== 'live' || ['recording','preparing','finalizing'].includes($exportState.status)) return;
+    const at = stepSeconds(step, $analysisBeatGrid, bpm);
+    const next = paintCue(activeEdit, at, slotIndex);
+    const landed = next.cues.find(c => Math.abs(c.at - at) <= next.beat / 8)?.at ?? at;
+    if (next !== activeEdit) commitEdit(next);
+    if (!$transportDisplay.playing) seekSong(landed);
+    paintSlot = slotIndex;
+  }
+
   function seekAt(event: MouseEvent) {
     const track = event.currentTarget as HTMLElement;
     const rect = track.getBoundingClientRect();
     const fraction = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
-    audioEngine.seek(viewSecondsFromFraction(fraction, viewport));
+    seekSong(viewSecondsFromFraction(fraction, viewport));
   }
 
   function seekAtKeyboard(event: KeyboardEvent) {
@@ -332,13 +382,13 @@
     if (event.key !== 'Enter' && event.key !== ' ') return;
     event.preventDefault();
     const step = Math.min(totalSteps, Math.max(0, playStep));
-    audioEngine.seek(stepSeconds(step, $analysisBeatGrid, $transportDisplay.bpm || 120));
+    seekSong(stepSeconds(step, $analysisBeatGrid, $transportDisplay.bpm || 120));
   }
 
   function paintAtKeyboard(event: KeyboardEvent, slotIndex: number) {
     if (event.key !== 'Enter' && event.key !== ' ') return;
     event.preventDefault();
-    toggleCut(Math.round(Math.min(totalSteps, Math.max(0, playStep))), slotIndex);
+    placeCut(Math.round(Math.min(totalSteps, Math.max(0, playStep))), slotIndex);
   }
 
   function slotInfo(slotIndex: number) {
@@ -433,12 +483,36 @@
   // drawn as a bar over that span: you can read who is on air, and for how
   // long, straight off the lanes.
   const cutsBySlot = $derived.by(() => {
-    const lanes: Array<Array<{ step: number; endStep: number; key:string }>> = Array.from({ length: slotCount }, () => []);
-    const sorted = [...$cuts].sort((a, b) => a.step - b.step);
-    sorted.forEach((cut, i) => {
-      if (cut.slotIndex < 0 || cut.slotIndex >= slotCount) return;
-      const endStep = sorted[i + 1]?.step ?? totalSteps;
-      lanes[cut.slotIndex].push({ step: cut.step, endStep, key:`${cut.step}:${cut.timeSeconds??'grid'}` });
+    const lanes: Array<Array<{ start: number; end: number; key: string }>> = Array.from({ length: slotCount }, () => []);
+    if (activeEdit) {
+      // Auto Edit, its trial draft and its brief excursions into an incoming
+      // scene must all draw the same picture as the audio-clock compositor.
+      const edit = activeEdit;
+      const show = (slot: number, start: number, end: number) => {
+        if (!lanes[slot] || start >= viewport.endSeconds || end <= viewport.startSeconds || end <= start) return;
+        lanes[slot].push({start, end, key: slot + ':' + start});
+      };
+      edit.cues.forEach((cue, i) => {
+        const incoming = edit.cues[i + 1];
+        let start = cue.at;
+        if (incoming?.transition === 'Intercut') {
+          for (const span of transitionSpans(edit, i + 1)) {
+            show(cue.slot, start, span.start);
+            show(incoming.slot, span.start, span.end);
+            start = span.end;
+          }
+        }
+        show(cue.slot, start, incoming?.at ?? $transportDisplay.duration);
+      });
+      return lanes;
+    }
+    const sorted = $cuts.map(cut => ({
+      slot: cut.slotIndex, at: cut.timeSeconds ?? stepSeconds(cut.step, $analysisBeatGrid, bpm)
+    })).sort((a, b) => a.at - b.at);
+    sorted.forEach(({slot, at}, i) => {
+      const end = sorted[i + 1]?.at ?? timeline.durationSeconds;
+      if (slot < 0 || slot >= slotCount || at >= viewport.endSeconds || end <= viewport.startSeconds || end <= at) return;
+      lanes[slot].push({ start: at, end, key: `${slot}:${at}` });
     });
     return lanes;
   });
@@ -494,7 +568,33 @@
     $arrangementRecording || $arrangementClips.length > 0 || $arrangementTriggers.length > 0,
   );
 
+  let selectedTriggers = $state<string[]>([]);
+  const selectedMarks = $derived($arrangementTriggers.filter(mark => selectedTriggers.includes(mark.id)));
   let draggingTriggerId: string | null = $state(null);
+  let triggerStartX = 0;
+  let triggerMoved = false;
+
+  function toggleTrigger(id: string) {
+    selectedTriggers = selectedTriggers.includes(id)
+      ? selectedTriggers.filter(key => key !== id)
+      : [...selectedTriggers, id];
+  }
+
+  function triggerKey(event: KeyboardEvent, id: string, seconds: number) {
+    event.stopPropagation();
+    if (event.key === 'Delete' || event.key === 'Backspace') {
+      deleteTriggerMark(id);
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      const step = secondsToCutStep(seconds, $analysisBeatGrid, bpm, totalSteps);
+      const next = Math.min(totalSteps - 1, Math.max(0, step + (event.key === 'ArrowLeft' ? -1 : 1)));
+      if (next >= 0) moveTriggerMark(id, stepSeconds(next, $analysisBeatGrid, bpm));
+    } else if (event.key === 'Enter' || event.key === ' ') {
+      toggleTrigger(id);
+    } else if (event.key === 'Escape') {
+      selectedTriggers = [];
+    } else return;
+    event.preventDefault();
+  }
   let draggingTrack: HTMLElement | null = $state(null);
 
   function secondsFromTrack(clientX: number, track: HTMLElement) {
@@ -507,6 +607,8 @@
     if (event.button !== 0) return;
     event.stopPropagation();
     event.preventDefault();
+    triggerStartX = event.clientX;
+    triggerMoved = false;
     draggingTriggerId = markId;
     draggingTrack = (event.currentTarget as HTMLElement).closest('.arr-track') as HTMLElement;
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
@@ -514,6 +616,8 @@
 
   function moveTriggerDrag(event: PointerEvent) {
     if (!draggingTriggerId || !draggingTrack) return;
+    if (!triggerMoved && Math.abs(event.clientX - triggerStartX) < 2) return;
+    triggerMoved = true;
     moveTriggerMark(draggingTriggerId, secondsFromTrack(event.clientX, draggingTrack));
   }
 
@@ -659,12 +763,14 @@
   }
 
   function commitRecordedTriggers() {
-    commitTriggerMarksToCuts(
-      'all',
+    const result = commitTriggerMarksToCuts(
+      selectedMarks.length ? selectedMarks.map(mark => mark.id) : 'all',
       totalSteps,
       $analysisBeatGrid,
       $transportDisplay.bpm || 120,
+      count => window.confirm(`Replace ${count} existing ${count === 1 ? 'cut' : 'cuts'}? The last trigger on each step wins. Cancel keeps your cuts unchanged.`),
     );
+    if (result.committed) selectedTriggers = [];
   }
 
   /** Section spans on the full song timeline — wall-clock seconds from file start. */
@@ -688,7 +794,7 @@
       $transportDisplay.bpm || 120,
       totalSteps,
     );
-    toggleCut(step, slotIndex);
+    placeCut(step, slotIndex);
   }
 </script>
 
@@ -739,13 +845,16 @@
     <button
       type="button"
       class="arr-btn"
-      onclick={() => viewMode.set('perform')}
-      title="Back to the rack and the program monitor"
+      disabled={workspaceLocked('perform', $programSource, $transportDisplay.playing)}
+      onclick={() => openWorkspace('perform', $transportDisplay.playing)}
+      title={$programSource === 'clips' && $transportDisplay.playing
+        ? 'Stop playback to switch from clip timing to the live rack.'
+        : 'Return to the rack and the program monitor'}
     >PERFORM</button>
 
     <span class="arr-zoom" role="group" aria-label="Timeline zoom">
       <button type="button" class="arr-btn" onclick={zoomOut} disabled={!isFramed} aria-label="Zoom out">−</button>
-      <span title="Scroll wheel on the timeline also zooms">{zoomFactor.toFixed(1)}×</span>
+      <span title="Ctrl or ⌘ + scroll to zoom · Shift + scroll to pan">{zoomFactor.toFixed(1)}×</span>
       <button type="button" class="arr-btn" onclick={zoomIn} disabled={zoomFactor >= 64} aria-label="Zoom in">+</button>
     </span>
 
@@ -778,6 +887,9 @@
       title="Toggle beat grid lines"
     >GRID</button>
 
+    {#if activeEdit}
+      <span class="arr-sub">{ $draft ? 'PREVIEW · APPLY OR CANCEL THE DRAFT TO EDIT' : 'AUTO EDIT · CLICK A LANE TO CUT · TURN EDIT OFF FOR REC' }</span>
+    {:else}
     <!-- Arrow keys move between modes like native radios. -->
     <span
       class="arr-mode"
@@ -801,7 +913,7 @@
         class="arr-btn"
         role="radio"
         aria-checked={$arrangementMode === 'play'}
-        tabindex={$arrangementMode === 'play' ? 0 : -1}
+        tabindex={$arrangementMode === 'rec' ? -1 : 0}
         data-active={$arrangementMode === 'play'}
         disabled={$arrangementMode!=='play'&&$timingPreparationBlocked}
         onclick={() => setArrangementMode($arrangementMode==='play'?'live':'play', playheadSeconds)}
@@ -836,13 +948,15 @@
         title="You took over with a manual cut — hand PGM back to the timeline"
       >BACK TO ARRANGEMENT</button>
     {/if}
+    {#if $arrangementTriggers.length}
     <button
       type="button"
       class="arr-btn"
       disabled={$arrangementTriggers.length === 0}
       onclick={commitRecordedTriggers}
-      title="Quantize recorded trigger marks onto the cut grid"
-    >COMMIT TRIGGERS</button>
+      title="Quantize selected triggers, or all when none are selected. Last trigger on a step wins. Confirm before overwriting cuts."
+    >{selectedMarks.length ? `COMMIT ${selectedMarks.length} SELECTED` : 'COMMIT TRIGGERS'}</button>
+    {/if}
     <button
       type="button"
       class="arr-btn"
@@ -863,6 +977,7 @@
       onclick={() => clearCutsBetween(0, totalSteps)}
       title="Remove every cut in the arrangement"
     >CLEAR CUTS</button>
+    {/if}
 
     <span class="arr-export-wrap">
       <button
@@ -875,6 +990,7 @@
       >{$exportState.status === 'preparing' ? 'PREPARING…' : $exportState.status === 'finalizing' ? 'FINALIZING…' : $exportState.status === 'recording' ? 'EXPORTING…' : 'EXPORT'}</button>
     </span>
 
+    {#if !activeEdit}
     <span class="arr-paint">
       <span class="arr-paint-label">PAINT</span>
       {#each Array(slotCount) as _, i (i)}
@@ -883,19 +999,21 @@
           type="button"
           class="arr-chip"
           data-active={paintSlot === i}
-          style={paintSlot === i && info ? `border-color:${info.color};color:${info.color}` : ''}
+          aria-pressed={paintSlot === i}
+          style:--paint-color={info?.color ?? 'var(--timing-accent)'}
           onclick={() => (paintSlot = i)}
           title="Paint {info?.name ?? 'empty'}"
         >{slotName(i)}</button>
       {/each}
     </span>
+    {/if}
 
   </header>
 
   <ArrangeMonitor />
   <div class="arr-secbar" aria-label="Arrangement files">
     <button class="arr-btn" disabled={!$transportDisplay.trackName} onclick={downloadArrangement}>DOWNLOAD ARRANGEMENT</button>
-    <button class="arr-btn" disabled={$arrangementMode!=='live'} onclick={()=>arrangementFileInput?.click()}>LOAD ARRANGEMENT</button>
+    {#if !activeEdit}<button class="arr-btn" disabled={$arrangementMode!=='live'} onclick={()=>arrangementFileInput?.click()}>LOAD ARRANGEMENT</button>{/if}
     <input hidden type="file" accept=".json" bind:this={arrangementFileInput} onchange={async e=>{
       const file=e.currentTarget.files?.[0];if(!file)return;
       try{loadArrangementFile(await file.text());}catch(error){arrangementSaveStatus.set(error instanceof Error?error.message:String(error));}
@@ -979,7 +1097,7 @@
   {/if}
 
   <div class="arr-scroll" onwheel={onTimelineWheel}>
-   <div class="arr-canvas" style="width:{isFramed ? Math.min(zoomFactor * 100, 6400) : 100}%">
+   <div class="arr-canvas">
     <div class="arr-row arr-row-bounds" aria-label="Timeline boundaries">
       <span class="arr-gutter"></span>
       <div class="arr-track arr-bounds">
@@ -989,7 +1107,7 @@
     </div>
     <!-- Sections. Width is share of song, so the strip is the song's shape. -->
     <div class="arr-row arr-row-sections">
-      <span class="arr-gutter">SONG</span>
+      <span class="arr-gutter"><span class="track-name">Part</span></span>
       <div class="arr-track arr-sections" role="button" tabindex="0" onclick={seekAt} onkeydown={seekAtKeyboard} title="Click to seek; Enter or Space seeks to the playhead">
         {#if $arrangementStructureStatus === 'loading'}
           <span class="arr-section-loading">Detecting sections…</span>
@@ -1000,12 +1118,11 @@
           {@const picked = $selectedArrangementSections.has(i)}
           <div
             class="arr-section arr-section-abs"
+            hidden={band.widthPct <= 0}
             data-song-section-target={band.id}
             data-active={on}
             data-selected={picked}
-            style="left:{band.leftPct}%;width:{band.widthPct}%;--sec-hue:{section.hue};{on
-              ? `background:${section.hue}1c`
-              : ''}"
+            style="left:{band.leftPct}%;width:{band.widthPct}%;--sec-hue:{section.hue}"
             title="{section.name} — {section.bars} bars, from bar {band.startBar}. Shift+click to multi-select."
           >
             <button
@@ -1115,8 +1232,11 @@
     <!-- Bar ruler. Every 4 bars gets a number; the rest are hairlines. -->
     <div class="arr-row arr-row-ruler">
       <span class="arr-gutter"></span>
-      <div class="arr-track arr-ruler" role="button" tabindex="0" onclick={seekAt} onkeydown={seekAtKeyboard} title="Click to seek; Enter or Space seeks to the playhead">
+      <div class="arr-track arr-ruler" bind:this={timeTrack} role="button" tabindex="0" onclick={seekAt} onkeydown={seekAtKeyboard} title="Click to seek; Enter or Space seeks to the playhead">
         {@render beatGridOverlay()}
+        {#if playheadSeconds >= viewport.startSeconds && playheadSeconds <= viewport.endSeconds}
+          <i class="arr-tab" style:left={'clamp(0px, calc('+timePct(playheadSeconds)+'% - 4.5px), 100% - 9px)'}></i>
+        {/if}
         {#each rulerTicks as tick (tick)}
           <span class="arr-bar-tick" style="left:{timePct(tick)}%"></span>
         {/each}
@@ -1126,19 +1246,38 @@
       </div>
     </div>
 
+    {#if $transportDisplay.duration > 0}
+      <div class="arr-row arr-row-music">
+        <span class="arr-gutter"><span class="track-name">Mus</span></span>
+        <div class="arr-track">
+          <SongWave start={viewport.startSeconds} end={viewport.endSeconds} onseek={seekSong}/>
+        </div>
+      </div>
+    {/if}
+
     <!-- One lane per rack slot. A cut is an object at a position in the song. -->
     {#each Array(slotCount) as _, slotIndex (slotIndex)}
       {@const info = slotInfo(slotIndex)}
+      {@const shot = activeEdit?.shots.find(shot => shot.slot === slotIndex)}
       <div class="arr-row arr-row-slot" class:is-rowbreak={slotIndex === MAX_RACK_SLOTS_PER_ROW}>
         <button
           type="button"
           class="arr-gutter arr-gutter-slot"
           data-active={paintSlot === slotIndex}
-          onclick={() => (paintSlot = slotIndex)}
+          aria-pressed={paintSlot === slotIndex}
+          style:--paint-color={shot?.color ?? info?.color ?? '#14b8a6'}
+          title={shot ? 'S'+slotIndex+' · '+shot.name : info?.name}
+          onclick={() => {
+            paintSlot = slotIndex;
+            if (shot) {
+              const first = activeEdit?.cues.find(c => c.slot === slotIndex);
+              if (first) seekSong(first.at);
+            }
+          }}
         >
-          <span class="arr-gutter-slotname">{slotName(slotIndex)}</span>
-          <span class="arr-gutter-fx" style={info ? `color:${info.color}` : ''}>
-            {info?.name ?? '—'}
+          <span class="arr-gutter-slotname track-name">{shot ? 'S'+slotIndex : slotName(slotIndex)}</span>
+          <span class="arr-gutter-fx" style:color={shot?.color ?? info?.color}>
+            {shot?.name ?? info?.name ?? '—'}
           </span>
         </button>
         <div
@@ -1152,7 +1291,7 @@
           {@render sectionOverlay()}
           {@render loopRegionOverlay()}
           {@render beatGridOverlay()}
-          {#each writingRanges as writingRange}
+          {#each writingRanges as writingRange (writingRange.start)}
             {#if writingRange.targetEnd !== null}
               <span class="arr-writing-target" aria-hidden="true"
                 style="left:{timePct(writingRange.start)}%;width:{Math.max(0, timePct(writingRange.targetEnd) - timePct(writingRange.start))}%"></span>
@@ -1173,7 +1312,14 @@
                 role="button"
                 tabindex="0"
                 style="left:{timePct(mark.seconds)}%;--trigger-color:{info?.color ?? '#5f7378'}"
-                title="Drag to move; double-click to delete"
+                aria-label="Trigger on {slotName(slotIndex)} at {mark.seconds.toFixed(2)} seconds"
+                aria-pressed={selectedTriggers.includes(mark.id)}
+                title="Click to select · drag or use arrows to move · double-click or Delete to remove"
+                onclick={(event) => {
+                  event.stopPropagation();
+                  if (!triggerMoved) toggleTrigger(mark.id);
+                }}
+                onkeydown={(event) => triggerKey(event, mark.id, mark.seconds)}
                 onpointerdown={(event) => startTriggerDrag(event, mark.id)}
                 ondblclick={(event) => {
                   event.stopPropagation();
@@ -1190,11 +1336,11 @@
             ></span>
           {/if}
           {#each cutsBySlot[slotIndex] ?? [] as cut (cut.key)}
-            {@const startPct = timePct(stepSeconds(cut.step, $analysisBeatGrid, bpm))}
-            {@const endPct = timePct(stepSeconds(cut.endStep, $analysisBeatGrid, bpm))}
+            {@const startPct = timePct(cut.start)}
+            {@const endPct = timePct(cut.end)}
             <span
               class="arr-cut-bar"
-              style="left:{startPct}%;width:{Math.max(0.15, endPct - startPct)}%;--c:{info?.color ?? '#5f7378'}"
+              style="left:{startPct}%;width:{Math.max(0.15, endPct - startPct)}%;--c:{shot?.color ?? info?.color ?? '#5f7378'}"
             ></span>
           {/each}
         </div>
@@ -1202,11 +1348,13 @@
     {/each}
 
     <!-- One playhead for the whole view, over every lane at once. -->
-    <span class="arr-playhead" style="left:calc(var(--arr-gutter-w) + 6px + {timePct($transportDisplay.time) / 100} * (100% - var(--arr-gutter-w) - 6px))"></span>
+    {#if playheadSeconds >= viewport.startSeconds && playheadSeconds <= viewport.endSeconds}
+      <span class="arr-playhead" style="left:calc(var(--arr-gutter-w) + 6px + {timePct(playheadSeconds) / 100} * (100% - var(--arr-gutter-w) - 6px))"></span>
+    {/if}
    </div>
   </div>
 
-  {#if $playbackWorkspace === 'timing'}<TimingPanel />{/if}
+  {#if $playbackWorkspace === 'timing'}<TimingPanel arrangementView={viewport} />{/if}
   {#if openSectionKindIndex !== null && kindMenuRect}
     {@const menuSection = $arrangement[openSectionKindIndex]}
     <div
@@ -1259,6 +1407,7 @@
 
   .arrange {
     --arr-gutter-w: 74px;
+    --arr-inset: 10px;
     flex: 1;
     min-height: 0;
     display: flex;
@@ -1297,30 +1446,35 @@
   .arr-btn {
     display: flex;
     align-items: center;
+    justify-content: center;
     gap: 4px;
-    height: 18px;
-    padding: 0 7px;
-    border: 1px solid #1e2226;
-    border-radius: 2px;
-    background: #131517;
-    color: #5f7378;
+    height: 21px;
+    padding: 0 6px;
+    border: 0;
+    border-radius: var(--control-radius);
+    background: #1b1e21;
+    color: #8a9ca5;
+    box-shadow:var(--control-shadow);
     font-family: var(--font-ui);
-    font-size: 7px;
+    font-size: 8px;
     font-weight: 500;
     letter-spacing: 0.12em;
     white-space: nowrap;
   }
-  .arr-btn:hover {
+  .arr-btn:disabled{opacity:.42;cursor:default}
+  .arr-btn:focus-visible{outline:1px solid var(--focus-ring);outline-offset:1px}
+  .arr-btn:hover:not(:disabled) {
     color: #cfe0e2;
   }
   .arr-btn[data-active='true'] {
-    border-color: #35e08a55;
-    background: #35e08a14;
+    border-color: transparent;
+    box-shadow:var(--control-selected-shadow);
+    background: #1d382b;
     color: #4ade80;
   }
   .arr-btn-rec[data-active='true'] {
-    border-color: #ff4d6d88;
-    background: #ff4d6d18;
+    border-color: transparent;
+    background: #48232b;
     color: #ff8fa3;
   }
 
@@ -1333,20 +1487,28 @@
   }
   .arr-paint-label {
     font-family: var(--font-ui);
-    font-size: 6.5px;
-    letter-spacing: 0.14em;
-    color: #33383f;
+    font-size: 8px;
+    letter-spacing: 0.1em;
+    color: #84939d;
   }
   .arr-chip {
-    height: 16px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 20px;
     min-width: 21px;
-    border: 1px solid #1e2226;
-    border-radius: 2px;
-    background: #131517;
-    color: #4a5260;
-    font-family: var(--font-ui);
-    font-size: 6.5px;
-    font-weight: 500;
+    border: 0;
+    padding: 0 3px;
+    border-radius: var(--control-radius);
+    background: #1b1e21;
+    color: #91a0ae;
+    font: 500 9px/1 var(--font-ui);
+  }
+  .arr-chip:hover { background: #272c31; }
+  .arr-chip[data-active='true'] {
+    background: color-mix(in srgb,var(--paint-color) 22%,#151a1c);
+    color: var(--paint-color);
+    box-shadow: var(--control-selected-shadow);
   }
 
   /*
@@ -1361,7 +1523,7 @@
     display: flex;
     flex-direction: column;
     overflow: auto;
-    padding: 6px 10px 12px;
+    padding: 6px var(--arr-inset) 12px;
   }
 
   .arr-canvas {
@@ -1402,8 +1564,11 @@
     z-index: 4;
   }
   /* Follows .arr-bar's line-height — an 11px row clipped the taller numbers. */
-  .arr-row-ruler {
-    height: 13px;
+  .arr-row-ruler { height: 18px; }
+  .arr-row-music { height: 56px; margin-bottom: 3px; }
+  .arr-tab {
+    position:absolute; z-index:5; top:0; width:9px; height:12px; border-radius:2px 2px 0 0;
+    background:#efb66a;clip-path:polygon(0 0,100% 0,100% 62%,50% 100%,0 62%);pointer-events:none;
   }
   /* Slot lanes carry more weight than channel lanes — they are the thing being
      authored; the channels are reference underneath them. */
@@ -1438,21 +1603,27 @@
     gap: 4px;
     padding: 0 4px 0 0;
     border: 0;
-    border-right: 1px solid #16181b;
-    background: transparent;
+    border-right: 1px solid var(--control-hairline);
+    background: #101214;
     text-align: left;
   }
-  .arr-gutter-slot:hover,
+  .arr-gutter-slot:hover { background: #1b2024; }
   .arr-gutter-slot[data-active='true'] {
-    background: #131619;
+    background: color-mix(in srgb,var(--paint-color) 17%,#13181b);
+    border-color: transparent;
+    box-shadow:var(--control-selected-shadow);
   }
-  .arr-gutter-slotname {
-    color: #6d8288;
-    font-weight: 600;
-    flex-shrink: 0;
+  .track-name {
+    display:flex; flex:none; width:14px; align-items:center; justify-content:center;
+    writing-mode:vertical-rl; transform:rotate(180deg); white-space:nowrap;
+    color:#9babb2; font:9px var(--font-ui); letter-spacing:.06em; text-transform:uppercase;
   }
+  .arr-gutter-slotname { font-weight: 600; }
+  .arr-gutter-slot[data-active="true"] .track-name { color: color-mix(in srgb,var(--paint-color) 68%,white); }
   .arr-gutter-fx {
-    color: #3f4653;
+    font: 9px var(--font-ui);
+    letter-spacing: .02em;
+    color: #778793;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -1500,7 +1671,7 @@
     overflow: hidden;
   }
   .arr-section[data-active='true'] {
-    border-color: color-mix(in srgb, var(--sec-hue, #14b8a6) 45%, #1a1c1e);
+    background: color-mix(in srgb, var(--sec-hue, #14b8a6) 30%, #14191d);
   }
   .arr-section-select {
     position: absolute;
@@ -1529,7 +1700,7 @@
   }
   .arr-section-scene {
     padding: 0 3px;
-    border: 1px solid color-mix(in srgb, var(--sec-hue) 60%, transparent);
+    background: color-mix(in srgb, var(--sec-hue) 22%, #161b1f);
     border-radius: 2px;
     color: color-mix(in srgb, var(--sec-hue) 75%, #ffffff);
   }
@@ -1540,7 +1711,7 @@
     z-index: 4;
     min-width: 0;
     padding: 0 4px;
-    border: 1px solid var(--sec-hue, #14b8a6);
+    border: 1px solid color-mix(in srgb, var(--sec-hue, #14b8a6) 45%, transparent);
     border-radius: 2px;
     background: #0c0d0f;
     color: #e6f1f2;
@@ -1648,8 +1819,8 @@
     color: #ffb46b;
   }
   .arr-section[data-selected='true'] {
-    box-shadow: none;
-    background: #253035;
+    box-shadow: var(--control-selected-shadow);
+    background: color-mix(in srgb, var(--sec-hue, #14b8a6) 42%, #191e24);
   }
   .arr-section-abs {
     position: absolute;
@@ -1807,7 +1978,7 @@
   }
 
   .arr-ruler {
-    border-bottom: 1px solid #16181b;
+    border-bottom: 1px solid var(--control-hairline); overflow:hidden; background:#0c0e10; cursor:ew-resize;
   }
   .arr-bar-tick {
     position: absolute;
@@ -1919,6 +2090,11 @@
     opacity: 0.92;
     box-shadow: 0 0 4px color-mix(in srgb, var(--trigger-color) 70%, transparent);
   }
+  .arr-trigger[aria-pressed='true'] {
+    background: #f3d08e;
+    box-shadow: inset 0 -4px #a26e27;
+    opacity: 1;
+  }
   .arr-cut-bar {
     position: absolute;
     top: 0;
@@ -1974,8 +2150,8 @@
     top: 6px;
     bottom: 12px;
     width: 1px;
-    background: #35e08a;
-    box-shadow: 0 0 6px #35e08a;
+    background: #efb66a;
+    opacity: .72;
     pointer-events: none;
     z-index: 2;
   }
@@ -1984,7 +2160,6 @@
     .arr-head { height: auto; min-height: 38px; flex-wrap: wrap; padding-block: 5px; }
     .arr-paint { order: 3; width: 100%; margin-left: 0; overflow-x: auto; }
 
-    .arrange { --arr-gutter-w: 64px; }
-    .arr-scroll { padding-inline: 6px; }
+    .arrange { --arr-gutter-w: 64px; --arr-inset: 8px; }
   }
 </style>

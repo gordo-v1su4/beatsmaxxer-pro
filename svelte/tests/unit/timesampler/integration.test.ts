@@ -10,6 +10,7 @@ import {
   timeSamplerParamsFromControls,
 } from "$lib/timesampler/integration";
 import { createTimeSamplerState } from "$lib/timesampler/reducer";
+import { BeatGrid } from "$lib/transport/BeatGrid";
 import { compilePerformCutCues } from "$lib/runtime/pgm/PerformCutCues";
 import { EffectCompletion, PERFORM_MINIMUM_SHOT_SECONDS } from '$lib/runtime/effectCompletion';
 
@@ -43,6 +44,80 @@ const CONTROLS = {
   rate: 43,
   accent: 0,
 };
+
+test('explicit beat triggers follow grid boundaries independently of MIDI and onset strength', () => {
+  const runtime = new LiveScheduleRuntime();
+  runtime.configureTimeSampler({controls: CONTROLS, sourceDurationSeconds: 8,
+    beatTriggers: true, midiNotes: [{time: .3}]});
+  expect(runtime.generatedTriggerEvents(transport(.2), 100)).toEqual([]);
+  expect(runtime.generatedTriggerEvents(transport(.8), 100)).toEqual([]);
+  expect(runtime.generatedTriggerEvents(transport(1.2), 0)).toEqual([
+    {type: 'beat-trigger', transportSeconds: .5}
+  ]);
+  expect(runtime.generatedTriggerEvents(transport(3.1), 100)).toEqual([
+    {type: 'beat-trigger', transportSeconds: 1},
+    {type: 'beat-trigger', transportSeconds: 1.5}
+  ]);
+  expect(runtime.generatedTriggerEvents(transport(8, {discontinuityGeneration: 1}), 100)).toEqual([]);
+  expect(runtime.generatedTriggerEvents(transport(8.5, {discontinuityGeneration: 1, playing: false}), 100)).toEqual([]);
+});
+
+test('hosted beat triggers wait for the first analyzed beat instead of firing extrapolated pre-roll beats', () => {
+  const runtime = new LiveScheduleRuntime();
+  const grid = new BeatGrid([2, 2.5, 3.2], 120);
+  const sample = (seconds: number) => transport(0, {
+    ...grid.sample(seconds), transportSeconds: seconds,
+    transportSecondsAtBeat: beat => grid.transportSecondsAtBeat(beat),
+  });
+  runtime.configureTimeSampler({controls: CONTROLS, sourceDurationSeconds: 8, beatTriggers: true});
+  expect(runtime.generatedTriggerEvents(sample(0), 100)).toEqual([]);
+  expect(runtime.generatedTriggerEvents(sample(1.9), 100)).toEqual([]);
+  expect(runtime.generatedTriggerEvents(sample(2.1), 0)).toEqual([
+    {type: 'beat-trigger', transportSeconds: 2},
+  ]);
+  expect(runtime.generatedTriggerEvents(sample(3.3), 0)).toEqual([
+    {type: 'beat-trigger', transportSeconds: 2.5},
+    {type: 'beat-trigger', transportSeconds: 3.2},
+  ]);
+});
+
+test('changing trigger routes and seeking re-arm beat scanning without replaying old boundaries', () => {
+  const runtime = new LiveScheduleRuntime();
+  const config = {controls: CONTROLS, sourceDurationSeconds: 8, sourceKey: 'clip-a'};
+  runtime.configureTimeSampler({...config, triggerKey: 'audio'});
+  runtime.generatedTriggerEvents(transport(.2), 0);
+  runtime.configureTimeSampler({...config, triggerKey: 'beat', beatTriggers: true});
+  expect(runtime.generatedTriggerEvents(transport(3.2), 100)).toEqual([]);
+  expect(runtime.generatedTriggerEvents(transport(4.1), 100)).toEqual([
+    {type: 'beat-trigger', transportSeconds: 2},
+  ]);
+  expect(runtime.generatedTriggerEvents(transport(.2, {discontinuityGeneration: 1}), 100)).toEqual([]);
+  expect(runtime.generatedTriggerEvents(transport(1.1, {discontinuityGeneration: 1}), 0)).toEqual([
+    {type: 'beat-trigger', transportSeconds: .5},
+  ]);
+  runtime.configureTimeSampler({...config, sourceKey: 'clip-b', triggerKey: 'beat', beatTriggers: true});
+  expect(runtime.generatedTriggerEvents(transport(6.2, {discontinuityGeneration: 1}), 100)).toEqual([]);
+});
+
+test.each([0.5, 1, 2])('beat events retain analyzed song times at %sx playback under sparse presentation', (rate) => {
+  const runtime = new LiveScheduleRuntime();
+  const grid = new BeatGrid([2, 2.5, 3.2, 3.6, 4.4], 120);
+  runtime.configureTimeSampler({controls: CONTROLS, sourceDurationSeconds: 8, beatTriggers: true});
+  const events = [];
+  // Sample on a wall clock: changing rate changes sampling density, while
+  // the accepted cue timestamps must remain on the nonuniform song grid.
+  for (let wall = 0; wall <= 5 / rate + .21; wall += .2) {
+    const seconds = wall * rate;
+    events.push(...runtime.generatedTriggerEvents(transport(0, {
+      ...grid.sample(seconds), transportSeconds: seconds,
+      performanceTimeSeconds: wall, presentationTimeSeconds: wall,
+      transportSecondsAtBeat: beat => grid.transportSecondsAtBeat(beat),
+    }), 100));
+  }
+  expect(events.filter(event => event.transportSeconds! <= 4.4)).toEqual(
+    [2, 2.5, 3.2, 3.6, 4.4].map(transportSeconds => ({type: 'beat-trigger', transportSeconds})),
+  );
+});
 
 test('Time Sampler starts its on-air action on the cut frame without a delayed rewind', () => {
   const runtime = new LiveScheduleRuntime<string>();
@@ -152,6 +227,21 @@ test('live FFT cuts only on rearmed crossings, preserving completion and manual 
   expect(sample(8,.8,1).selected).toBeNull();
   sample(8.1,.2,1);
   expect(sample(8.2,.8,1).selected).toBe('b');
+});
+
+test('live FFT can retrigger FX during the one beat minimum between automatic cuts',()=>{
+  const runtime=new LiveScheduleRuntime<string>();
+  const config={active:'a',sources:['a','b'],queued:null,autoRandom:false,linear:true,
+    intervalBeats:1,feel:0 as const,liveFft:{threshold:.5,everyTriggers:1 as const}};
+  runtime.configurePgm(config);
+  const sample=(beat:number,level:number)=>runtime.advance(transport(beat),[],level).pgm;
+  sample(0,.1);
+  expect(sample(.2,.8).selected).toBe('b');
+  runtime.configurePgm({...config,active:'b'});
+  sample(.3,.1);
+  expect(sample(.4,.9)).toMatchObject({selected:null,fftTrigger:{time:.2,strength:.9}});
+  sample(1.1,.1);
+  expect(sample(1.2,.8).selected).toBe('a');
 });
 
 test('live FFT Every2 counts crossings before the completion gate and resets on seek',()=>{
@@ -498,6 +588,24 @@ describe("live TimeSampler integration", () => {
 describe("central deterministic PGM schedule", () => {
   const sources = ["a", "b", "c", "d"] as const;
 
+  test.each([0,1,2] as const)('distributes held steps without changing groove %i or skipping a manual cut',feel=>{
+    const runtime=new LiveScheduleRuntime<string>();
+    const config={active:'a',sources,queued:null,autoRandom:false,linear:true,intervalBeats:1,feel,queueIntervalBeats:4};
+    const boundary=(n:number)=>feel===2?n*1.5:feel===1&&n%2?n+1/3:n;
+    runtime.configurePgm({...config,skipPercent:50});
+    runtime.advance(transport(0),[]);
+    for(let n=1;n<=8;n++){
+      expect(runtime.advance(transport(boundary(n)),[]).pgm.selected).toBe(n%2?null:'b');
+    }
+    runtime.configurePgm({...config,skipPercent:0});
+    expect(runtime.advance(transport(boundary(9)),[]).pgm.selected).toBe('b');
+    runtime.configurePgm({...config,skipPercent:100,queued:'d'});
+    const queued=runtime.advance(transport(boundary(9)+.01),[]).pgm.queuedBoundaryBeat!;
+    expect(runtime.advance(transport(queued),[]).pgm).toMatchObject({selected:'d',consumedQueued:true});
+    runtime.configurePgm({...config,skipPercent:100});
+    expect(runtime.advance(transport(queued+8),[]).pgm.selected).toBeNull();
+  });
+
   test('every-other accents reach the real scheduler without replaying busy or skipped events', () => {
     const runtime = new LiveScheduleRuntime<string>();
     const midiNotes=compilePerformCutCues([{name:'mix',events:[.25,.75,1.25,1.75,2.25].map(time=>({time,strength:1}))}],.001,[],100,0,2);
@@ -657,7 +765,19 @@ describe('linear PGM ordering',()=>{
     runtime.configurePgm({...config,queued:'d'});
     expect(runtime.advance(transport(5),[]).pgm).toMatchObject({selected:'d',consumedQueued:true});
   });
-  test('zero or one source never creates automatic cuts',()=>{
+  test('a single eligible clip takes over from a manual pick on the next grid line, then holds',()=>{
+    const runtime = new LiveScheduleRuntime<string>();
+    const config = { active: 'manual', sources: ['intro'], queued: null, autoRandom: false, linear: true, intervalBeats: 2, feel: 0 as const };
+    runtime.configurePgm(config);
+    runtime.advance(transport(0), []);
+    expect(runtime.getPgmPreparation().source).toBe('intro');
+    expect(runtime.advance(transport(1), []).pgm.selected).toBeNull();
+    expect(runtime.advance(transport(2), []).pgm.selected).toBe('intro');
+    runtime.configurePgm({ ...config, active: 'intro' });
+    expect(runtime.getPgmPreparation().source).toBeNull();
+    expect(runtime.advance(transport(4), []).pgm.selected).toBeNull();
+  });
+  test('zero or one already active source never creates automatic cuts',()=>{
     for(const sources of [[],['a']]){
       const runtime=new LiveScheduleRuntime<string>();runtime.configurePgm({active:'a',sources,queued:null,autoRandom:false,linear:true,intervalBeats:1,feel:0});
       runtime.advance(transport(0),[]);expect(runtime.getPgmPreparation().source).toBeNull();expect(runtime.advance(transport(4),[]).pgm.selected).toBeNull();

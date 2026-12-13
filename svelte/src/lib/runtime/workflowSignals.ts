@@ -10,7 +10,7 @@ import { getModuleDef } from '$lib/modules/catalog';
 interface WorkflowSignals {
   version: 1;
   timing: Omit<TimingInput, 'generation'> | null;
-  rhythm: { bpm: number; beats: number[]; onsets: number[]; duration: number; keyIndex: number } | null;
+  rhythm: { bpm: number; beats: number[]; onsets: number[]; duration: number; keyIndex: number; local?: boolean } | null;
   channels: MidiChannel[];
   activeChannel: string | null;
   pgmMidiChannels?: string[];
@@ -28,7 +28,7 @@ export function captureWorkflowSignals(): WorkflowSignals {
   const beats = [...audioEngine.getBeatGrid()];
   return {
     version: 1, timing: input?.generation === audioEngine.getUploadedTrackLoadGeneration() ? timing as WorkflowSignals['timing'] : null,
-    rhythm: beats.length >= 2 && state.duration > 0 ? { bpm: audioEngine.getAnalysisBpm(), beats, onsets: [...audioEngine.getAnalysisOnsets()], duration: state.duration, keyIndex: sound.analysisKeyIndex } : null,
+    rhythm: beats.length >= 2 && state.duration > 0 ? { bpm: audioEngine.getAnalysisBpm(), beats, onsets: [...audioEngine.getAnalysisOnsets()], duration: state.duration, keyIndex: sound.analysisKeyIndex, ...(state.analysisStatus==='local'?{local:true}:{}) } : null,
     channels: get(midiChannels), activeChannel: get(activeChannelId), pgmMidiChannels: get(pgmMidiChannelIds), layers: get(midiLayers), uiOpen: get(midiUiOpen),
     source: get(triggerSource), midiModule: get(triggerMidiModule),
     audio: { volume: sound.volume, tempo: sound.tempo, pitchSemitones: sound.pitchSemitones, keySemitones: sound.keySemitones },
@@ -53,12 +53,13 @@ export function parseWorkflowSignals(raw: unknown): WorkflowSignals | undefined 
   if (data.pgmMidiChannels !== undefined && (!Array.isArray(data.pgmMidiChannels) || data.pgmMidiChannels.length > data.channels.length || new Set(data.pgmMidiChannels).size !== data.pgmMidiChannels.length || data.pgmMidiChannels.some(id => !data.channels.some(channel => channel.id === id)))) fail();
   if (!record(data.layers) || Object.keys(data.layers).length > 100 || Object.entries(data.layers).some(([id, value]) => !getModuleDef(id) || (value !== null && !layer(value)))) fail();
   const rhythm = data.rhythm;
-  if (rhythm !== null && (!record(rhythm) || !number(rhythm.bpm, 1, 1000) || !number(rhythm.duration, .001) || !times(rhythm.beats) || rhythm.beats.length < 2 || rhythm.beats.some((beat, i) => i > 0 && beat <= rhythm.beats[i - 1]) || !times(rhythm.onsets) || !number(rhythm.keyIndex, 0, 11) || !Number.isInteger(rhythm.keyIndex))) fail();
+  if (rhythm !== null && (!record(rhythm) || (rhythm.local!==undefined && typeof rhythm.local!=='boolean') || !number(rhythm.bpm, 1, 1000) || !number(rhythm.duration, .001) || !times(rhythm.beats) || rhythm.beats.length < 2 || rhythm.beats.some((beat, i) => i > 0 && beat <= rhythm.beats[i - 1]) || !times(rhythm.onsets) || !number(rhythm.keyIndex, 0, 11) || !Number.isInteger(rhythm.keyIndex))) fail();
   const input = data.timing;
   if (input !== null) {
     if (!record(input) || !text(input.name) || !number(input.bpm, .001) || !number(input.duration, .001) || !times(input.beats) || (input.sourceSha256 !== undefined && !/^[a-f\d]{64}$/i.test(input.sourceSha256))
       || !Array.isArray(input.midi) || input.midi.length > 64 || input.midi.some(channel => !record(channel) || !text(channel.name) || !events(channel.events) || (channel.notes!==undefined&&!notes(channel.notes)))
       || !record(input.features) || Object.keys(input.features).length > 128 || Object.values(input.features).some(feature => !record(feature) || !(['onsets', 'activity', 'loudness'] as const).every(key => events(feature[key]))
+        || (feature.bands!==undefined&&(!record(feature.bands)||!events(feature.bands.low)||!events(feature.bands.mid)||!events(feature.bands.high)))
         || (feature.envelope!==undefined&&(!record(feature.envelope)||!number(feature.envelope.intervalSeconds,.00001,10)||!Array.isArray(feature.envelope.values)||feature.envelope.values.length>1000000||!feature.envelope.values.every(v=>number(v,0)))))) fail();
   }
   const audio = data.audio;
