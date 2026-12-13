@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { foreground, openStudio } from './visible-redline.mjs';
 
-const { browser, page, load } = await openStudio();
+const capture = process.env.RECORD_STUDIO === '1';
+const { browser, page, load } = await openStudio(capture
+  ? ['--auto-select-tab-capture-source-by-title=BMX-Proof-banks'] : []);
+let recording;
 const output = '.artifacts/music-video/qa/section-groups';
 const report = { passed: false, errors: [], groups: [], changes: [], pictures: [] };
 const button = (name, root = page) => root.getByRole('button', { name, exact: true });
@@ -58,11 +61,15 @@ async function member(name, target, source = target) {
 }
 
 async function assign(name, index, slots) {
+  await recording?.mark('Add ' + name + ' bank');
   await button('+ SECTION').click();
   const input = page.getByRole('region', { name: 'Reusable clip sections' }).getByRole('textbox').last();
   await input.fill(name);
   await input.press('Tab');
-  for (const n of slots) await member(name, n);
+  for (const n of slots) {
+    await member(name, n);
+    if (recording) await page.waitForTimeout(360);
+  }
   await section(index).click();
   await button('ASSIGN SELECTED', group(name)).click();
   assert.equal(await group(name).getAttribute('aria-current'), 'true');
@@ -75,6 +82,7 @@ async function assign(name, index, slots) {
   assert.deepEqual(actual.slots, Object.fromEntries(slots.map(n => [slot(n), clipNames[n]])));
   report.groups.push({ bank: name, ...actual });
   await picture(name.toLowerCase());
+  if (recording) await page.waitForTimeout(1000);
 }
 
 // Sample the actual active Program and resolved module media. A section may
@@ -107,6 +115,14 @@ async function observe(phase, timeout, check) {
 try {
   await load('pulse');
   await page.waitForFunction(() => !!window.__BMX_QA__?.arrangementSnapshot);
+  if (capture) {
+    const { beginRecording, checkSources } = await import('./studio-recording.mjs');
+    const dir = '.artifacts/music-video/qa/banks-' + Date.now();
+    recording = await beginRecording({page, label:'banks', dir, sources:await checkSources()});
+    console.log('Bank recording', dir);
+    await recording.mark('Open Clips and choose one beat, dotted');
+    await page.waitForTimeout(900);
+  }
   if (await button('Open browser rail').isVisible()) await button('Open browser rail').click();
   if (await button('Open PGM rail').isVisible()) await button('Open PGM rail').click();
   await page.getByRole('tab', { name: /^CLIPS/i }).click();
@@ -139,6 +155,7 @@ try {
   assert(report.loop?.endSeconds > report.loop?.startSeconds);
   const loopMs = (report.loop.endSeconds - report.loop.startSeconds) * 1000;
   console.log('Checking Intro loop', report.loop);
+  await recording?.mark('Loop Intro with three eligible sources');
   await button('PLAY').click();
   await button('STOP').waitFor();
   const seen = new Set();
@@ -153,6 +170,7 @@ try {
     return wrapped && afterWrap >= 2 && seen.size === intro.length;
   });
   report.wrap = { seen: [...seen], afterWrap };
+  await recording?.mark('Release loop and let the song enter Verse');
   await picture('loop');
   await loop.click();
   assert.equal(await loop.getAttribute('aria-pressed'), 'false');
@@ -172,11 +190,13 @@ try {
     return verseClips.size === verse.length;
   });
   report.verse = [...verseClips];
+  await recording?.mark('Verse shares one clip with Intro');
   await picture('transition');
   report.after = await warmState();
   assert.deepEqual(report.after, report.before, 'Changing banks replaced resident media or reset timing settings');
   assert.deepEqual(await controls(), report.controls);
 
+  await recording?.mark('An empty bank holds the picture');
   await section(first + 2).click();
   await loop.click();
   const started = Date.now();
@@ -186,6 +206,7 @@ try {
     return Date.now() - started > 1900;
   });
   const manual = hold.clip === clipNames[5] ? 6 : 5;
+  await recording?.mark('Launch a different deck by hand');
   await deck(manual).click();
   await observe('Manual', 8000, state => {
     assert.equal(state.bank, 'Empty');
@@ -201,6 +222,7 @@ try {
 
   // Editing a bank updates its next recall. Until S11 actually has the
   // requested source, Linear must skip the stale but still playable deck.
+  await recording?.mark('Save a replacement without switching to stale media');
   await member('Empty', 11, 0);
   report.unmatched = await page.evaluate(() => {
     const qa = window.__BMX_QA__, song = qa.arrangementSnapshot();
@@ -216,6 +238,7 @@ try {
   await picture('unmatched');
   await button('STOP').click();
   await button('PLAY').waitFor();
+  await recording?.finish();
   assert.deepEqual(report.errors, []);
   report.passed = true;
   console.log('PASS · Intro loop, Verse entry, warm media, empty and unmatched banks, manual pick');
