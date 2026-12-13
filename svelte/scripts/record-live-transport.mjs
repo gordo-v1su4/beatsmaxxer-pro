@@ -26,6 +26,33 @@ try{
    const {serializeWorkflow}=await lib('/src/lib/runtime/workflowFile.ts');
    const {audioEngine:audio}=await lib('/src/lib/audio/AudioEngine.ts');
    const {webGpuEngine:engine}=await lib('/src/lib/rendering/webgpu/WebGpuEngine.ts');
+   // Keep isolated proof of the app mix before Chrome processes the captured tab audio.
+    const stereo=audio.createCaptureStream();
+    if(!stereo) throw Error('App could not provide stereo output');
+    const chunks=[];
+    const recorder=new MediaRecorder(stereo.stream,{mimeType:'audio/webm;codecs=opus',audioBitsPerSecond:256000});
+    recorder.ondataavailable=e=>chunks.push(e.data);
+    window.stereo={
+      start(){
+        const origin=performance.now()-window.studioProof.start;
+        recorder.start(1000);
+        return origin;
+      },
+      finish:()=>new Promise((resolve,reject)=>{
+        const channels=stereo.stream.getAudioTracks()[0].getSettings().channelCount;
+        recorder.onerror=e=>reject(e.error);
+        recorder.onstop=()=>{
+          stereo.release();
+          for(const track of stereo.stream.getTracks())track.stop();
+          const link=document.createElement('a');
+          link.href=URL.createObjectURL(new Blob(chunks,{type:recorder.mimeType}));
+          link.download='transport-stereo.weba';
+          link.click();
+          resolve(channels);
+        };
+        recorder.stop();
+      })
+    };
    const {workflow}=JSON.parse(serializeWorkflow());
    const {edit}=workflow;
    const start=perform?0:workflow.signals.timing.beats[117]-1.25;
@@ -83,6 +110,7 @@ try{
  const rec=await beginRecording({page,label:name,dir,sources});
  await rec.mark(perform?'Live Pulse, dotted quarters':'Cue chorus');
  await page.evaluate(()=>window.beginTrace());
+ const stereoStart=await page.evaluate(()=>window.stereo.start());
  await page.waitForTimeout(550);
  await b('PLAY').click();
  await rec.mark('Play');
@@ -100,6 +128,10 @@ try{
  const trace=await page.evaluate(()=>window.endTrace());
  await foreground(page);
  const receipt=await rec.finish();
+ const [download,channels]=await Promise.all([page.waitForEvent('download'),page.evaluate(()=>window.stereo.finish())]);
+ await download.saveAs(resolve(dir,name+'-direct.weba'));
+ assert.equal(await download.failure(),null);
+ assert.equal(channels,2);
  const {clicks,frames,samples,events,editAfter}=trace;
  const playing=samples.slice(samples.findIndex(s=>s.playing),samples.findLastIndex(s=>s.playing)+1);
  const {edit}=prep;
@@ -145,7 +177,7 @@ try{
    missing,changes:changes.length,lateMs:Math.max(...changes.map(c=>c.lateMs)),wallMs:Math.max(...wall),songMs:Math.max(...sourceTime),
    ptsMs:Math.max(0,...residual)*1000,states:values.map(s=>[Math.round(s.ms),s.key,s.pitch,s.tempo,s.bpm])};
  console.log('results',JSON.stringify(summary),'media events',JSON.stringify(events));
- await Bun.write(resolve(dir,'positions.json'),JSON.stringify({raw:receipt.rawSha256,errors,prep,summary,changes,values,clicks,events,frames,samples}));
+ await Bun.write(resolve(dir,'positions.json'),JSON.stringify({stereoStart,raw:receipt.rawSha256,errors,prep,summary,changes,values,clicks,events,frames,samples}));
  assert.deepEqual(errors,[]);
  assert.deepEqual(editAfter,edit);
  assert.deepEqual([stops,backwards,wrong],[0,0,0]);

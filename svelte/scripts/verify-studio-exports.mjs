@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { basename, join } from 'node:path';
 import { local, app, sha } from './studio-recording.mjs';
+import { match, samples } from './studio-audio-metrics.mjs';
 
 const qa = join(local, 'qa');
 const catalog = process.env.DEMO_MEDIA_ROOT || join(app, '.artifacts/demo-media');
@@ -19,33 +20,7 @@ const fps = 24, frameCount = Math.round(32 * edit.beat * fps);
 const options = { windowsHide: true, maxBuffer: 32 * 1024 * 1024 };
 const decode = (file, ...args) => execFileSync('ffmpeg',
   ['-v', 'error', '-nostdin', '-xerror', '-i', file, ...args, '-'], options);
-const rate = 8000;
-function samples(file) {
-  const pcm = decode(file, '-map', '0:a:0', '-ac', '1', '-ar', String(rate), '-f', 'f32le');
-  return new Float32Array(pcm.buffer, pcm.byteOffset, pcm.byteLength / 4);
-}
 const original = samples(reference);
-
-// Find the strongest normalized correlation within 250 ms of each expected
-// song position. Use content to detect a constant shift or drift even when
-// MP4 packet timestamps are correct.
-function match(pcm, seconds) {
-  const at = Math.round(seconds * rate);
-  const expected = Math.round((start + seconds) * rate);
-  let best = { correlation: -1, offsetMs: null };
-  for (let shift = -rate / 4; shift <= rate / 4; shift++) {
-    let xx = 0, yy = 0, xy = 0;
-    for (let i = 0; i < rate / 2; i += 4) {
-      const x = pcm[at + i], y = original[expected + shift + i];
-      xx += x * x;
-      yy += y * y;
-      xy += x * y;
-    }
-    const correlation = xy / Math.sqrt(xx * yy);
-    if (correlation > best.correlation) best = { correlation, offsetMs: 1000 * shift / rate };
-  }
-  return { seconds, ...best };
-}
 
 const reports = [];
 for (const label of ['intercut-dry', 'jump', 'musical-fx', 'intercut-fx']) {
@@ -62,7 +37,7 @@ for (const label of ['intercut-dry', 'jump', 'musical-fx', 'intercut-fx']) {
   assert.equal(pts.length, frameCount, label);
   assert(pts.every((t, i) => Math.abs(t - i / fps) < .0001), label + ' presentation timestamps');
   const pcm = samples(file);
-  const alignment = [1, 7.5, 13.5].map(s => match(pcm, s));
+  const alignment = [1, 7.5, 13.5].map(s => match(pcm, s, original, start + s));
   assert(alignment.every(a => a.correlation > .8 && Math.abs(a.offsetMs) <= 1000 / fps),
     label + ' song alignment ' + JSON.stringify(alignment));
   const images = decode(file, '-map', '0:v:0', '-vf', 'scale=64:36,format=gray', '-fps_mode', 'passthrough', '-f', 'rawvideo');
