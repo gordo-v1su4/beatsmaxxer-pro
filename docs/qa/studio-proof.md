@@ -171,6 +171,33 @@ At `20d03ef5`, fresh paired runs used all twelve 720p sources and Music Pulse at
 
 Across 331 scheduled changes and 1,999 measured attacks, the editor had no missed or late selections, silent effects, missing regular ticks, stale texture copies or unexplained repeats. Ripple followed the drum stem, Light Sweep followed the vocal stem and Pixel Stretch used the synth MIDI part. Two intervals between draws exceeded two ticks. The largest was 84.2 ms. Draw gaps are measured separately from the presence of song-clock ticks. Results apply to this desktop.
 
+### Six musical cut inputs
+
+In a visible Chrome window with hardware WebGPU, load **12 Shots / Live Pulse**. In **Cuts & Timing**, select each input in the table. Start from slot zero and play the opening twelve seconds each time. Keep the default Live Pulse effects enabled. The **Finish FX** rule can hold an active shot past an eligible event. The event count for the whole song and the actual number of changes in this window answer different questions.
+
+From `svelte` with `DEV_URL` set as below, run `bun scripts/verify-perform-inputs.mjs`. The script opens a fresh Chrome profile and uses the editor controls. It reads the original source events and the schedule passed to the audio engine, then compares each observed change with its cue and first Program draw. Reports and control screenshots stay in `.artifacts/music-video/qa/`. A focus loss fails the test.
+
+| Input | Song events | Eligible cues | 12 s changes | Closest pair in beats | Worst cue to draw |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| MIDI notes | 1,433 | 245 | 5 | 1.51 | 16.29 ms |
+| Mix onsets | 942 | 241 | 6 | 1.50 | 16.12 ms |
+| Vocal onsets | 630 | 225 | 5 | 1.27 | 17.51 ms |
+| Stem onsets | 1,839 | 242 | 5 | 1.25 | 9.66 ms |
+| Vocal phrase starts | 40 | 37 | 4 | 2.24 | 15.04 ms |
+| RMS peaks | 372 | 204 | 5 | 1.10 | 10.38 ms |
+
+Both passes matched all 30 observed changes with their source events. The initial run covered 2,022 Program draws with a worst cue-to-draw interval of 18.01 ms. The table shows the repeat with the checked-in driver, covering 2,003 draws. All 1,194 scheduled cues retained original event times. Every sampled Program draw used the selected resident frame. Bank decode and upload counts held steady. These checks measure the application through the draw call. The listener judges which accents suit the track.
+
+### Desktop capacity
+
+The prepared workflow defaults to 540p at 96 fps. The 12 banks used about 9.22 GiB before driver and display allocations. Full 720p used 16.43 GiB in the paired test. A 20 GiB allowance for the banks leaves room for this set on the test desktop. It does not describe the graphics memory needed by every project. Use the preload selector and ready counter before playback. Rebuilding at a lower size can make room for the whole set. See [preparation and memory](web-music-video.md#two-local-redline-workflows) and the [platform probe](../research/webgpu-capabilities/README.md). The 12-deck result applies to this Windows RTX 5090 and Chrome. The probe tests features on other surfaces without establishing their sustained playback capacity.
+
+### Linux sequencer smoke test
+
+The GitHub Actions job runs the committed cloud fixtures in a Chrome window under Xvfb. The first run checks ARM autoload with autoplay enabled. The next two runs wait for the resident clips, song and rhythm, then open Arrange and start playback. The cut test requires sequencer motion and an actual Program change. The loop test checks the return position and recording while armed. Trigger placement and recording have separate runs.
+
+The Linux software renderer has a larger time allowance for cold Vulkan compilation. This job checks function only. The playback timings and screen recordings above come from foreground Chrome with hardware WebGPU. No software-rendered result qualifies as desktop latency evidence.
+
 ## What the issue review covers
 
 | Issue | Result on the review branch | Remaining decision |
