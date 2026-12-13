@@ -7,14 +7,14 @@ const source = (path: string) => readFileSync(resolve('src/lib', path), 'utf8');
 describe('arrangement sequencer entry', () => {
   test('puts ARRANGE on the top bar as its own control, not inside VIEW', () => {
     const topBar = source('components/TopBar.svelte');
-    expect(topBar).toContain("viewMode.set(mode as 'perform'|'arrange'|'timing')");
-    expect(topBar).toMatch(/ARRANGE|mode\.toUpperCase\(\)/);
-    expect(topBar).not.toContain('Open the arrangement sequencer');
+    expect(topBar).toContain("mode: 'arrange'");
+    expect(topBar).toMatch(/class="workspace-tabs"[\s\S]*?mode\.toUpperCase\(\)[\s\S]*?chooseWorkspace\(mode\)/);
+    expect(topBar.indexOf('class="workspace-tabs"')).toBeLessThan(topBar.indexOf('id="view"'));
   });
 
   test('lets the arrangement screen return to perform without hunting the top bar', () => {
     const arrange = source('components/ArrangeView.svelte');
-    expect(arrange).toContain("viewMode.set('perform')");
+    expect(arrange).toContain("openWorkspace('perform', $transportDisplay.playing)");
     expect(arrange).toContain('>PERFORM</button>');
   });
 

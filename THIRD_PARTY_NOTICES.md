@@ -3,6 +3,19 @@
 Beatsmaxxer Pro is MIT-licensed (see [`LICENSE`](./LICENSE)). It ships the
 following third-party software, each under its own license.
 
+## Optional person and depth passes
+
+[ONNX Runtime Web](https://github.com/microsoft/onnxruntime/tree/v1.31.1/js/web) runs locally in the browser under its [MIT license](./svelte/static/licenses/video-analysis/LICENSE.txt).
+The optional model downloads use MODNet and Depth Anything V2 Small. The [analysis notices](./svelte/static/licenses/video-analysis/NOTICE.md) link to the exact revisions, authors and licenses.
+
+## GLSL Studies
+
+The WebGPU output filters adapt selected optical and print equations from
+[GLSL Studies](https://github.com/gokayfem/glsl-studies/tree/c740fe3fe53a4b3d12ccdbfa1c15ad8a6470ada6),
+copyright 2026 Gökay Aydoğan. The [MIT license](./svelte/static/licenses/glsl-studies/LICENSE.txt)
+and [source list and adaptation notes](./svelte/static/licenses/glsl-studies/NOTICE.md)
+are included with the app.
+
 ## Kinetograph looks — Apache-2.0
 
 CRT and Tape in VHS / CAM adapt the WGSL shaders in

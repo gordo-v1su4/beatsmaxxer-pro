@@ -7,8 +7,8 @@ describe('program effect inserts',()=>{
   });
   it('validates all presets and preserves stage order, source scope and repeats',()=>{
     const presets=outputIds.flatMap(id=>outputLooks[id].presets.map((_,i)=>fromPreset(id,i)));
-    expect(presets).toHaveLength(36);
-    expect(new Set(outputIds.flatMap(id=>outputLooks[id].presets.map(p=>p[0]))).size).toBe(36);
+    expect(presets).toHaveLength(60);
+    expect(new Set(outputIds.flatMap(id=>outputLooks[id].presets.map(p=>p[0]))).size).toBe(presets.length);
     for(const item of presets)expect(parseOutput({inserts:[item],bypass:false}).inserts[0]).toEqual(item);
     const a=fromPreset('rush'), b={...fromPreset('flare'),slot:3}, c=fromPreset('rush',2);
     const rack=parseOutput({inserts:[a,b,c,{...a,enabled:false},{...a,mix:0},{...a,amount:0}],bypass:false});
@@ -39,7 +39,7 @@ describe('program effect inserts',()=>{
   });
   it('rejects invalid stages before restoring a workflow',()=>{
     const a=fromPreset('facet');
-    for(const patch of [{amount:NaN},{mix:105},{beat:-1},{drive:'fft:unknown'},{drive:32},{slot:12},{preset:4},{id:'missing'}]){
+    for(const patch of [{amount:NaN},{mix:105},{beat:-1},{drive:'fft:unknown'},{drive:32},{shape:'free-run'},{slot:12},{preset:4},{id:'missing'}]){
       expect(()=>parseOutput({inserts:[{...a,...patch} as typeof a],bypass:false})).toThrow();
     }
     expect(()=>parseOutput({inserts:Array(7).fill(a),bypass:false})).toThrow();

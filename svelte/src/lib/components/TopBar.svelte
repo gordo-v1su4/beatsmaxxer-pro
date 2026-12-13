@@ -1,20 +1,22 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import { serviceUnlockRequested, hostedServicesUnlocked, requireHostedAccess, openProtectedFilePicker } from '$lib/access/accessGate';
   import { timingPreparationBlocked } from "$lib/runtime/timing/readiness";
   import { performPreparationBlocked, performSamplerStatus } from '$lib/runtime/PerformTimeSamplerFrames';
   import { songAudioPending } from '$lib/audio/songReadiness';
-  import { Upload, Play, Square, Music4, Disc3, Pause, Film, X, Undo2, Redo2, Shuffle, ChevronsDownUp, ChevronsUpDown, ListMusic } from '@lucide/svelte';
+  import { Upload, Play, Square, Music4, Disc3, Pause, Film, X, Undo2, Redo2, Shuffle, ChevronsDownUp, ChevronsUpDown, ListMusic, ArrowLeftRight, Scissors, SlidersHorizontal } from '@lucide/svelte';
   import { audioEngine } from '$lib/audio';
   import { canRedo, canUndo, fxHold, rackBottom, rackTop, redoRackParams, undoRackParams, midiLayers } from '$lib/stores/rack';
-  import { canUndoTiming, canRedoTiming, undoTiming, redoTiming, timingEditorCollapsed, setTimingCutOrder, timingSettings, setTimingOrder, type TimingOrder } from '$lib/stores/timing';
-  import { allModulesCollapsed, midiUiOpen, setMidiUiOpen, setMinimalPerformView, viewMode, fxLibOpen, pgmRailOpen, playbackWorkspace } from '$lib/stores/rackUi';
+  import { canUndoTiming, canRedoTiming, undoTiming, redoTiming, timingEditorCollapsed, timingSettings, setTimingOrder, type TimingOrder } from '$lib/stores/timing';
+  import { allModulesCollapsed, midiUiOpen, setMidiUiOpen, setMinimalPerformView, viewMode, fxLibOpen, pgmRailOpen, playbackWorkspace, type ViewMode } from '$lib/stores/rackUi';
+  import { openWorkspace, programSource, toggleProgramSource, workspaceLocked } from '$lib/stores/workspace';
   import { timingSourcesCompact } from '$lib/stores/timingLayout';
   import { screenFxModules, screenFxViewer } from '$lib/stores/screenFx';
   import { transportDisplay } from '$lib/stores/transportDisplay';
   import TopBtn from '$lib/components/rack/TopBtn.svelte';
   import TopMenu from '$lib/components/rack/TopMenu.svelte';
   import DesktopUpdater from '$lib/components/DesktopUpdater.svelte';
-  import { resetEdit, autoEditOpen, score, override } from '$lib/studio/session';
+  import { resetEdit, score, override } from '$lib/studio/session';
   import WorkflowHelp from '$lib/components/WorkflowHelp.svelte';
   import { workflowHelpOpen, openWorkflowHelp } from '$lib/stores/workflowHelp';
   import { autoRandom, linearOrder, setClipOrder, type ClipOrder } from '$lib/stores/pgm';
@@ -44,8 +46,7 @@
     onLoadClips?: (files: File[]) => void | Promise<void>;
     loadedClipCount?: number;
     clipSlotCount?: number;
-    sentinelEnabled?: boolean;
-    onToggleSentinel?: () => void;
+    sentinel?: Snippet<[string | null, (id: string | null) => void]>;
   }
 
   let {
@@ -54,8 +55,7 @@
     onLoadClips,
     loadedClipCount = 0,
     clipSlotCount = 0,
-    sentinelEnabled = false,
-    onToggleSentinel
+    sentinel
   }: Props = $props();
 
   const TEMPO_STEP = 0.1;
@@ -67,6 +67,9 @@
   let tapTimes: number[] = [];
   let soundTouch = $state(audioEngine.getSoundTouchState());
   let openMenu = $state<string | null>(null);
+  function setOpenMenu(id: string | null) {
+    openMenu = id;
+  }
   const moduleMidiCount = $derived(Object.values($midiLayers).filter(Boolean).length);
 
   let audioInput: HTMLInputElement;
@@ -193,6 +196,30 @@
   });
 
   const td = $derived($transportDisplay);
+  const workspaces = [
+    { mode: 'timing', icon: Scissors, hint: 'Edit cuts, transitions and clip speed. Turn off Auto Edit for individual clip timing.' },
+    { mode: 'perform', icon: SlidersHorizontal, hint: 'Trigger live cuts, shape the effects rack and play along with the music.' },
+    { mode: 'arrange', icon: ListMusic, hint: 'Sequence sections and record cuts with the current program source.' }
+  ] as const;
+  const sourceLabel = $derived($programSource === 'edit' ? 'EDIT ON' : $programSource === 'rack' ? 'LIVE RACK' : 'CLIP TIMING');
+  const sourceHint = $derived($programSource === 'edit'
+    ? td.playing
+      ? 'The edit controls cuts. Use Output FX to shape the picture live. Stop playback to switch to Live Rack.'
+      : 'Switch to Live Rack to trigger your own cuts. The song edit stays available.'
+    : td.playing
+      ? 'Stop playback to return to the song edit.'
+      : $viewMode === 'perform'
+        ? 'Play the song edit and layer Output FX over its cuts.'
+        : 'Return to the song edit and its transitions.');
+
+  function chooseWorkspace(mode: ViewMode) {
+    openWorkspace(mode, td.playing);
+    if (mode === 'timing' && $viewMode === 'timing') {
+      fxLibOpen.set(true);
+      pgmRailOpen.set(true);
+      timingEditorCollapsed.set(false);
+    }
+  }
   const beatOn = $derived(td.beatPhase < 0.15);
   const beatInBar = $derived(Math.floor(td.beat) % 4);
 
@@ -338,12 +365,13 @@
 
   <div class="topbar-row">
     <div class="topbar-main">
-    <div class="topbar-brand">
+    <div class="topbar-brand" title="Beatsmaxxer Pro">
       <div
         class="status-dot"
         style="background:{td.playing ? '#14b8a6' : '#333a42'};box-shadow:{td.playing ? '0 0 6px #14b8a688' : 'none'}"
       ></div>
       <span class="brand-text">BEATSMAXXER PRO</span>
+      <span class="brand-text brand-short" aria-hidden="true">BMX</span>
     </div>
 
     <div class="divider"></div>
@@ -353,9 +381,14 @@
       {td.playing ? 'STOP' : 'PLAY'}
     </button>
     {#if $playbackWorkspace === 'perform'}
-      <span class="transport-btn" style="max-width:220px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis" role="status" title={$performSamplerStatus.error ?? 'Scheduled clips preload into GPU memory before Play'}>
-        {$performSamplerStatus.error ? 'GPU BLOCKED' : ($performSamplerStatus.pending ? 'GPU LOADING · ' + $performSamplerStatus.pending + ' clips · ' + $performSamplerStatus.frames + '/' + $performSamplerStatus.total + ' frames' : 'GPU READY')}
-        · {($performSamplerStatus.usedBytes / 2**30).toFixed(2)} GiB
+      {@const memory = ($performSamplerStatus.usedBytes / 2**30).toFixed(2) + ' GiB'}
+      {@const progress = $performSamplerStatus.frames + '/' + $performSamplerStatus.total + ' frames'}
+      <span class={['gpu-status', { blocked: !!$performSamplerStatus.error }]} role="status"
+        title={$performSamplerStatus.error ?? ($performSamplerStatus.pending
+          ? `${$performSamplerStatus.pending} clips · ${progress} · ${memory}`
+          : 'Scheduled clips preload into GPU memory before Play')}>
+        {$performSamplerStatus.error ? 'GPU BLOCKED' : $performSamplerStatus.pending ? 'GPU LOADING' : 'GPU READY'}
+        <span>{$performSamplerStatus.pending && !$performSamplerStatus.error ? progress : memory}</span>
       </span>
     {/if}
 
@@ -518,6 +551,7 @@
         min="0"
         max="1"
         step="0.01"
+        aria-label="Master volume"
         value={soundTouch.volume}
         oninput={(e) => {
           audioEngine.setVolume(Number(e.currentTarget.value));
@@ -531,12 +565,12 @@
     <div class="topbar-actions">
     {#if $viewMode === 'perform'}
       {#if $midiChannels.length === 0}
-        <div class="rhy-badge" data-tone={moduleMidiCount?'ok':'neutral'} role="status" title={moduleMidiCount?`${moduleMidiCount} module MIDI part(s) loaded. Global cut MIDI has no parts selected.`:'No module or global cut MIDI loaded. Load MIDI in MODULATE or the global MIDI input.'}>
+        <div class="rhy-badge midi-badge" data-tone={moduleMidiCount?'ok':'neutral'} role="status" title={moduleMidiCount?`${moduleMidiCount} module MIDI part(s) loaded. Global cut MIDI has no parts selected.`:'No module or global cut MIDI loaded. Load MIDI in MODULATE or the global MIDI input.'}>
           <Music4 size={10} /> {moduleMidiCount?`MIDI · ${moduleMidiCount} MODULE`:'MIDI · NONE'}
         </div>
       {:else}
         <TopMenu id="pgm-midi" label={`MIDI · ${$pgmMidiChannelIds.length}/${$midiChannels.length}`} openId={openMenu}
-          onOpen={(id) => (openMenu = id)} active={$pgmMidiChannelIds.length > 0} title="MIDI stems that advance Program">
+          onOpen={setOpenMenu} active={$pgmMidiChannelIds.length > 0} title="MIDI stems that advance Program">
           <div class="menu-section-label">MIDI CUT SOURCES</div>
           {#each $midiChannels as channel (channel.id)}
             {@const selected = $pgmMidiChannelIds.includes(channel.id)}
@@ -549,13 +583,12 @@
     {/if}
 
 
-    <!-- Beside VOL, but outside topbar-main, whose overflow would clip the panel. -->
     <input bind:this={workflowInput} type="file" accept=".json,application/json" onchange={importWorkflow} hidden />
       <TopMenu
         id="workflow"
         label={workflowBusy ? 'LOADING…' : 'WORKFLOW'}
         openId={openMenu}
-        onOpen={(id) => (openMenu = id)}
+        onOpen={setOpenMenu}
         active={workflowBusy !== null}
         title={workflowError ?? ($workflowLoadStatus || 'Load a demo, save your workflow, or restore a saved workflow')}
       >
@@ -600,35 +633,54 @@
         title="Recording into the arrangement — cuts you make anywhere are written to its lanes. Click to watch."
       >● REC</button>
     {/if}
-    <div class="workspace-tabs" aria-label="Workspace">
-      {#each ['perform','timing','arrange'] as mode (mode)}
-        {@const locked = !($score&&$autoEditOpen) && td.playing && mode !== 'arrange' && mode !== $playbackWorkspace}
-        <!-- ARRANGE keeps the current renderer, so hopping between it and the
-             playing workspace is safe mid-song (record in one, watch the other).
-             Only PERFORM <-> TIMING swaps renderers and needs a stop. -->
-
-        <TopBtn label={mode.toUpperCase()} accent active={$viewMode===mode} disabled={locked} title={locked ? 'Stop playback before switching between PERFORM and TIMING' : undefined} onclick={()=>{
-          viewMode.set(mode as 'perform'|'arrange'|'timing');
-          if($score&&$autoEditOpen)playbackWorkspace.set('timing');
-          if(mode==='timing'){fxLibOpen.set(true);pgmRailOpen.set(true);timingEditorCollapsed.set(false);}
-        }}/>
+    <div class="workspace-tabs" role="group" aria-label="Workspace">
+      {#each workspaces as { mode, icon: Icon, hint } (mode)}
+        {@const locked = workspaceLocked(mode, $programSource, td.playing)}
+        {@const purpose = $programSource !== 'edit' ? hint
+          : mode === 'perform' ? 'Keep the Timing edit playing and layer Output FX over its cuts. Select EDIT ON to switch to Live Rack.'
+          : mode === 'arrange' ? 'Sequence the song edit and audition shots on its timeline.' : hint}
+        <TopBtn label={mode.toUpperCase()} accent active={$viewMode === mode} disabled={locked}
+          title={locked ? 'Stop playback before switching between Perform and Timing.' : purpose}
+          onclick={() => chooseWorkspace(mode)}>
+          {#snippet icon()}<Icon size={11} aria-hidden="true" />{/snippet}
+        </TopBtn>
       {/each}
     </div>
-    {#if $score&&$override&&$autoEditOpen}
-      <button class="transport-btn" title="Leave the temporary clip preview and resume the edit here" onclick={()=>override.set(null)}>RESUME EDIT</button>
+    {#if $programSource === 'edit' && $override}
+      <button type="button" class="transport-btn resume-edit" title="Leave the temporary clip preview and resume the edit here" onclick={() => override.set(null)}>RESUME EDIT</button>
     {:else if $score}
-      <button class="transport-btn" aria-pressed={$autoEditOpen} disabled={td.playing} title="Choose the Timing edit or the live rack as the Program source" onclick={()=>{
-        autoEditOpen.set(!$autoEditOpen);playbackWorkspace.set($autoEditOpen||$viewMode==='timing'?'timing':'perform');
-      }}>{$autoEditOpen?'EDIT ON':'LIVE RACK'}</button>
+      <div class="program-source" role="group" aria-label="Program source" title={sourceHint}>
+        PGM
+        <button type="button" class="transport-btn" aria-label={sourceLabel} aria-describedby="program-source-hint"
+          aria-pressed={$programSource === 'edit'}
+          data-source={$programSource} disabled={td.playing} onclick={() => toggleProgramSource(td.playing)}>
+          {sourceLabel}{#if $viewMode === 'perform' && $programSource === 'edit'}<span aria-hidden="true">+ FX</span>{/if}
+          <ArrowLeftRight size={11} aria-hidden="true" />
+        </button>
+        <span hidden id="program-source-hint">{sourceHint}</span>
+      </div>
     {/if}
-    {#if !($score&&$autoEditOpen)}
-    <label class="clip-order">ORDER <select aria-label="Clip order" value={$playbackWorkspace==='timing'?$timingSettings.order??'pass':$autoRandom?'random':$linearOrder?'linear':'hold'} onchange={(e)=>{const order=e.currentTarget.value;if($playbackWorkspace==='timing')setTimingOrder(order as TimingOrder);else setClipOrder(order as ClipOrder);}}><option value="hold">HOLD</option><option value="linear">LINEAR</option><option value="random">RANDOM</option>{#if $playbackWorkspace==='timing'}<option value="pass">PASS THROUGH</option>{/if}</select></label>
+    {#if $programSource !== 'edit'}
+      <label class="clip-order">ORDER
+        <select aria-label="Clip order"
+          value={$playbackWorkspace === 'timing' ? $timingSettings.order ?? 'pass' : $autoRandom ? 'random' : $linearOrder ? 'linear' : 'hold'}
+          onchange={(e) => {
+            const order = e.currentTarget.value;
+            if ($playbackWorkspace === 'timing') setTimingOrder(order as TimingOrder);
+            else setClipOrder(order as ClipOrder);
+          }}>
+          <option value="hold">HOLD</option>
+          <option value="linear">LINEAR</option>
+          <option value="random">RANDOM</option>
+          {#if $playbackWorkspace === 'timing'}<option value="pass">PASS THROUGH</option>{/if}
+        </select>
+      </label>
     {/if}
     <TopMenu
       id="edit"
       label="EDIT"
       openId={openMenu}
-      onOpen={(id) => (openMenu = id)}
+      onOpen={setOpenMenu}
       title="Undo, randomize, and clear the rack"
     >
       <div class="menu-row">
@@ -666,19 +718,10 @@
       id="view"
       label="VIEW"
       openId={openMenu}
-      onOpen={(id) => (openMenu = id)}
+      onOpen={setOpenMenu}
       active={$midiUiOpen || $allModulesCollapsed || $fxHold}
       title="Trigger source, layout, and screen treatment"
     >
-      {#if onToggleSentinel}
-        <TopBtn
-          label={sentinelEnabled ? 'SENTINEL · ON' : 'SENTINEL · OFF'}
-          accent
-          active={sentinelEnabled}
-          title="Toggle the local Sentinel MIDI and OSC connection"
-          onclick={() => { onToggleSentinel?.(); openMenu = null; }}
-        />
-      {/if}
       <div class="menu-section-label">TRIGGER</div>
       <div class="menu-row">
         <TopBtn
@@ -750,6 +793,7 @@
       </button>
     </TopMenu>
 
+    {@render sentinel?.(openMenu, setOpenMenu)}
     <TopBtn label="HELP" title="Quick workflow diagrams, Timing controls, beats and bars" onclick={() => openWorkflowHelp()} />
     <DesktopUpdater />
     {#if $workflowHelpOpen}<WorkflowHelp />{/if}
@@ -758,7 +802,7 @@
 
     <div class="topbar-track">
       {#if td.usingUploadedTrack && td.trackName}
-        <div class="track-chip">
+        <div class="track-chip" title={td.trackName}>
           <Music4 size={11} color="#38bdf8" />
           <span class="track-name" style="color:#8ec5ff">{td.trackName}</span>
         </div>
@@ -845,9 +889,7 @@
 
 <style>
   .workflow-menu-note button[aria-disabled="true"] { opacity: .5; cursor: wait; }
-  .topbar-shell{--top-control-height:22px}
-  .clip-order select{height:var(--top-control-height);padding-block:0!important}
-  .workflow-menu-note{max-width:300px;padding:8px 12px;margin:0;color:#b2bcc3;font:12px/1.5 system-ui,sans-serif}
+  .workflow-menu-note{max-width:300px;padding:8px 12px;margin:0;color:#b2bcc3;font:12px/1.5 var(--font-ui)}
   .workflow-menu-note button{border:0;background:#244b46;color:#d2fff0;padding:6px 10px;cursor:pointer}
   .workflow-feedback{position:fixed;bottom:14px;left:14px;z-index:4100;display:flex;align-items:center;gap:10px;max-width:min(440px,calc(100vw - 28px));padding:7px 10px;background:rgb(24 60 55 / 70%);color:#def8ef;font:11px/1.45 var(--font-ui);border-radius:2px}
   .workflow-feedback button{border:0;background:transparent;color:inherit;font:18px/1 var(--font-ui);cursor:pointer;min-width:24px;min-height:24px}
@@ -1013,14 +1055,14 @@
 
   /* Primary action: the only one that sends audio anywhere. */
   .consent-btn-analyze {
-    border-color: #14b8a6;
-    background: linear-gradient(180deg, #0d2b28, #08201d);
+    border-color: transparent;
+    background: var(--control-selected);
     color: #99f6e4;
     box-shadow: inset 0 1px 0 rgba(153, 246, 228, 0.12);
   }
 
   .consent-btn-analyze:hover {
-    border-color: #2dd4bf;
+    background: #2d554d;
     color: #ccfbf1;
   }
 
@@ -1033,6 +1075,8 @@
   }
 
   .topbar-shell {
+    --top-control-height: 22px;
+    --ink-faint: #99a5b0;
     flex-shrink: 0;
     width: 100%;
     overflow: visible;
@@ -1041,7 +1085,8 @@
     border-bottom: 2px solid #0a0b0c;
     border-top: 1px solid #2a2c2e;
     box-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
-    position: relative;
+    position: sticky;
+    top: 0;
     z-index: 10;
   }
 
@@ -1051,26 +1096,30 @@
     justify-content: space-between;
     gap: 8px;
     padding: 0 8px;
-    height: 30px;
+    min-height: 30px;
     width: 100%;
     min-width: 0;
   }
 
   .topbar-main {
+    container: transport / inline-size;
     display: flex;
     align-items: center;
-    gap: 5px;
+    flex-wrap: wrap;
+    gap: 3px;
+    padding-block: 4px;
     flex: 1 1 auto;
     min-width: 0;
-    overflow: hidden;
   }
 
   .topbar-actions {
     display: flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
     flex-shrink: 0;
   }
+
+
 
   .topbar-brand {
     display: flex;
@@ -1094,20 +1143,40 @@
     font-size: 10px;
     font-weight: 500;
     letter-spacing: 0.14em;
-    color: #7a8090;
+    color: #9da7b5;
   }
 
+  .brand-short { display: none; }
 
+  .gpu-status {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    height: var(--top-control-height);
+    border: 1px solid var(--edge-soft);
+    border-radius: 2px;
+    background: var(--surface-canvas);
+    color: #89c7b9;
+    padding-inline: 6px;
+    font: 500 9px/1 var(--font-ui);
+    letter-spacing: .06em;
+    white-space: nowrap;
+  }
+
+  .gpu-status span { color: #a6b2bd; font: 9px/1 var(--font-mono); }
+  .gpu-status.blocked { color: #fa918d; }
 
   .transport-btn {
+    justify-content: center;
+    line-height: 1;
     height: var(--top-control-height);
     padding-inline: 10px;
     background: var(--control-face);
     border: 1px solid;
-    border-color: var(--control-edge);
-    border-radius: 3px;
+    border-color: var(--control-hairline);
+    border-radius: var(--control-radius);
     cursor: pointer;
-    color: #4a5565;
+    color: #a6b2bd;
     display: flex;
     align-items: center;
     gap: 4px;
@@ -1126,7 +1195,7 @@
 
   .transport-btn:hover:not(:disabled) {
     background: var(--control-face-hover);
-    color: var(--ink-dim);
+    color: var(--ink);
   }
 
   .transport-btn:active:not(:disabled),
@@ -1136,33 +1205,40 @@
     box-shadow: var(--control-shadow-pressed);
   }
 
+  .transport-btn[data-playing] {
+    background: #172624;
+    border-color: transparent;
+    color: #7fe3d4;
+  }
+
   .transport-btn[data-playing='true'] {
-    background: linear-gradient(180deg, #1a2a1a, #121c12);
-    border-color: #14b8a644;
-    color: #14b8a6;
-    box-shadow: 0 0 8px rgba(34, 197, 94, 0.2);
+    background: #192f2b;
+    border-color: transparent;
+    box-shadow: var(--control-shadow-pressed);
   }
 
   .transport-btn[data-active='true'] {
-    color: #38bdf8;
-    box-shadow: 0 0 8px rgba(56, 189, 248, 0.18);
+    color: #77cdf4;
+    border-color: transparent;
+    background: #1d303d;
   }
 
   .transport-btn[data-clips='true'] {
-    color: #a78bfa;
-    box-shadow: 0 0 8px rgba(167, 139, 250, 0.18);
+    color: #bbabfb;
+    border-color: transparent;
+    background: #2b2339;
   }
 
   .transport-btn-danger {
     background: linear-gradient(180deg, #241919, #1b1212);
-    border-color: #462828;
+    border-color: transparent;
     color: #d56b6b;
   }
 
   .clip-count {
     font-family: var(--font-mono);
     font-size: 8px;
-    color: #4a5060;
+    color: #969eaf;
   }
 
   .topbar-track {
@@ -1182,7 +1258,7 @@
     padding-inline: 8px;
     background: linear-gradient(180deg, #101214, #0b0d0f);
     border: 1px solid #171a1d;
-    border-radius: 3px;
+    border-radius: var(--control-radius);
     box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.7);
     overflow: hidden;
   }
@@ -1373,14 +1449,16 @@
     opacity: 0.58;
   }
 
+  .midi-badge { width: auto; color: var(--ink-dim); }
+
   .tap-btn {
     height: var(--top-control-height);
     padding-inline: 8px;
     background: linear-gradient(180deg, #161a1e, #101418);
     border: 1px solid #1e2226;
-    border-radius: 3px;
+    border-radius: var(--control-radius);
     cursor: pointer;
-    color: #3a4555;
+    color: var(--ink-dim);
     font-weight: 500;
     font-size: 9px;
     letter-spacing: 0.1em;
@@ -1396,9 +1474,9 @@
 
   .tap-btn[data-flash='true'] {
     background: linear-gradient(180deg, #1a2a3a, #111c28);
-    border-color: #38bdf866;
+    border-color: transparent;
     color: #38bdf8;
-    box-shadow: 0 0 8px rgba(56, 189, 248, 0.3);
+    box-shadow: var(--control-selected-shadow);
   }
 
   .step-block {
@@ -1470,7 +1548,7 @@
     height: 22px;
     padding: 0 8px;
     border: 1px solid #ef444466;
-    border-radius: 3px;
+    border-radius: var(--control-radius);
     background: #2a0e0e;
     color: #f87171;
     font-size: 9px;
@@ -1512,7 +1590,7 @@
     padding: 0;
     background: linear-gradient(180deg, #191b1d, #131517);
     border: 1px solid #222428;
-    border-radius: 3px;
+    border-radius: var(--control-radius);
     cursor: pointer;
     color: #3a4050;
     display: flex;
@@ -1529,24 +1607,24 @@
 
   .hold-btn[data-active='true'] {
     background: linear-gradient(180deg, #2a1a1a, #1c1212);
-    border-color: #ef444466;
+    border-color: transparent;
     color: #ef4444;
-    box-shadow: 0 0 8px rgba(239, 68, 68, 0.25);
+    box-shadow: var(--control-selected-shadow);
   }
 
   .menu-section-label {
     font-family: var(--font-ui);
-    font-size: 7px;
+    font-size: 9px;
     font-weight: 500;
     letter-spacing: 0.14em;
-    color: #3f4653;
+    color: var(--ink-dim);
   }
 
   .menu-hint {
     margin: 0;
-    font-size: 8px;
+    font-size: 10px;
     line-height: 1.35;
-    color: #5a6270;
+    color: #97a4b2;
   }
 
   .menu-row {
@@ -1563,9 +1641,83 @@
     }
   }
 
-.workspace-tabs{display:flex;gap:2px}
-.workspace-tabs :global(.top-btn){border-color:#1e2226!important;border-radius:2px!important;box-shadow:none!important}
-.workspace-tabs :global(.top-btn[aria-pressed="true"]){background:#19302d!important;border-color:#366760!important;box-shadow:var(--control-shadow-pressed)!important;color:#70dfcb!important}
-.clip-order{display:flex;align-items:center;gap:4px;color:#586a71;font:7px var(--font-ui)}.clip-order select{background:#13191a;border:1px solid #283234;color:#78b9ae;font:8px var(--font-ui);padding:5px 4px;border-radius:2px}
+  .workspace-tabs { display: flex; gap: 2px; padding-inline: 4px; }
+  .workspace-tabs :global(.top-btn) { justify-content: center; }
+  .clip-order, .program-source {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--ink-dim);
+    font: 500 8px var(--font-ui);
+    letter-spacing: .08em;
+  }
+  .program-source button {
+    padding-inline: 6px;
+    color: #8fd4fd;
+    border-color: transparent;
+    background: #213947;
+  }
+  .program-source button[data-source='rack'] {
+    color: #f3c27e;
+    border-color: transparent;
+    background: #382d20;
+  }
+  .program-source button:disabled { cursor: not-allowed; }
+  .program-source button:disabled :global(svg) { opacity: .35; }
+  .program-source button:hover:not(:disabled) { filter: brightness(1.18); }
+  .resume-edit { color: #f3c27e; border-color: transparent; }
+  .clip-order select {
+    height: var(--top-control-height);
+    background: #13191a;
+    border: 1px solid var(--control-hairline);
+    color: #8acebf;
+    font: 9px var(--font-ui);
+    padding: 0 4px;
+    border-radius: 2px;
+  }
+
+  /* The rack is zoomed as a unit. Fit the transport to space left by the
+     current workspace, GPU status, program source and menus. */
+  @container transport (max-width: 1510px) {
+    .transport-btn { padding-inline: 6px; }
+    .gpu-status { flex-direction: column; justify-content: center; gap: 1px; }
+    .gpu-status span { font-size: 8px; }
+  }
+  @container transport (max-width: 1370px) {
+    .phase-bar { display: none; }
+    .bpm-block { width: 96px; min-width: 96px; padding-inline: 4px; gap: 3px; }
+    .rhy-badge { width: 54px; min-width: 54px; padding-inline: 3px; }
+    .step-block { padding-inline: 1px; gap: 1px; }
+    .key-block { width: 65px; min-width: 65px; }
+    .pitch-block { width: 80px; min-width: 80px; }
+    .tempo-step { width: 90px; min-width: 90px; }
+    .tap-btn { padding-inline: 5px; }
+  }
+  @container transport (max-width: 1210px) {
+    .topbar-main:has(.transport-btn-danger) .beat-dots { display: none; }
+    .transport-btn { padding-inline: 4px; }
+  }
+  @container transport (max-width: 1140px) {
+    .topbar-main:has(.gpu-status):has(.transport-btn-danger) .brand-text { display: none; }
+    .topbar-main:has(.gpu-status):has(.transport-btn-danger) .brand-short { display: inline; }
+  }
+  @container transport (max-width: 1080px) {
+    .beat-dots, .brand-text { display: none; }
+    .brand-short { display: inline; }
+  }
+  @container transport (max-width: 1040px) {
+    .clip-count, .rhy-badge :global(svg), .divider { display: none; }
+    .rhy-badge { width: 46px; min-width: 46px; }
+    .vol-block { min-width: 72px; width: 72px; }
+    .vol-block input[type='range'] { width: 40px; min-width: 40px; }
+  }
+  @container transport (max-width: 955px) {
+    .topbar-brand { display: none; }
+  }
+  @media (max-width: 2350px) {
+    .track-chip { max-width: 108px; }
+    .topbar-track:has(.track-chip) .vu-meter { display: none; }
+    .topbar-actions { gap: 3px; }
+  }
 
 </style>

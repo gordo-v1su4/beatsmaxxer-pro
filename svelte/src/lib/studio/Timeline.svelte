@@ -198,12 +198,12 @@
   .chapters,.zoom{display:flex;gap:2px;min-width:0}
   .chapters{flex:1}
   button{font:inherit;border:0;outline-offset:-1px;cursor:pointer;color:inherit;white-space:nowrap;text-transform:uppercase;letter-spacing:.05em}
-  .overview button{min-width:0;padding:0 4px;height:22px;background:linear-gradient(#1e2225,#171a1d);box-shadow:var(--control-shadow);border:1px solid #2b3238;border-radius:2px}
+  .overview button{min-width:0;padding:0 4px;height:22px;background:linear-gradient(#1e2225,#171a1d);box-shadow:var(--control-shadow);border:1px solid var(--control-hairline);border-radius:var(--control-radius)}
   .overview button:hover:enabled{color:#d6eae8;background:#222a2d}
   .overview button:disabled{opacity:.42;cursor:default}
   .chapters button{flex-basis:0;overflow:hidden;text-overflow:ellipsis;text-align:left;font-size:9px}
-  .chapters button[aria-pressed=true]{color:#87d8c9;background:#162825;border-color:#345751;box-shadow:var(--control-shadow-pressed)}
-  .zoom button{min-width:23px;font:11px var(--font-mono)}
+  .chapters button[aria-pressed=true]{color:var(--control-selected-ink);background:var(--control-selected);border-color:transparent;box-shadow:var(--control-selected-shadow)}
+  .zoom button{min-width:23px;font:500 11px/1 var(--font-ui);display:inline-flex;align-items:center;justify-content:center}
   .zoom .fit{min-width:46px;font-size:10px}
   .scale,.region{display:grid;grid-auto-rows:var(--row);gap:3px}
   .music{height:var(--music)}
@@ -212,14 +212,14 @@
   .scale span{display:flex;align-items:center;justify-content:center;writing-mode:vertical-rl;transform:rotate(180deg);font-size:9px;letter-spacing:.06em;white-space:nowrap}
   .region{position:relative;overflow:hidden;min-width:0;grid-template-columns:minmax(0,1fr)}
   .lane{position:relative;background:#0b1013;overflow:hidden;border-radius:2px}
-  .lane button{position:absolute;inset-block:0;border-right:2px solid #0c1012;border-radius:3px;background:color-mix(in srgb,var(--c) 21%,#131a20);color:color-mix(in srgb,var(--c),white 40%);text-align:left;font-size:10px;padding:0;overflow:hidden;touch-action:none;cursor:grab}
+  .lane button{position:absolute;inset-block:0;border-right:2px solid #0c1012;border-radius:var(--control-radius);background:color-mix(in srgb,var(--c) 21%,#131a20);color:color-mix(in srgb,var(--c),white 40%);text-align:left;font-size:10px;padding:0;overflow:hidden;touch-action:none;cursor:grab}
   .lane .fixed{cursor:pointer}
   .lane span{display:block;position:relative;overflow:hidden;text-overflow:ellipsis;padding:0 4px;pointer-events:none}
   .lane img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.57;pointer-events:none}
   .lane img+span{position:absolute;left:2px;top:3px;max-width:calc(100% - 3px);background:#080c10bb;padding:1px 3px;border-radius:2px;color:#e5eaed;font:10px var(--font-mono)}
   .lane .empty{background:#1a2025;color:#8e9ba5}
-  .lane .focus::after,.lane button:hover::after{content:'';position:absolute;inset:0;box-shadow:inset 0 0 0 1px #b2bdc4;border-radius:3px;pointer-events:none}
-  .lane .focus::after{box-shadow:inset 0 0 0 1.5px #66d5bd}
+  .lane .focus::after,.lane button:hover::after{content:'';position:absolute;inset:0;background:rgb(201 225 233 / 9%);border-radius:var(--control-radius);pointer-events:none}
+  .lane .focus::after{background:rgb(93 220 197 / 12%);box-shadow:inset 0 -2px 0 #78e5d0a8}
   .lane .focus img,.lane button:hover img{opacity:1}
   .needle{background:#efb66a;opacity:.76;position:absolute;top:calc(var(--music) + 2px);bottom:0;width:1px;pointer-events:none}
   .arranged .needle{top:0}

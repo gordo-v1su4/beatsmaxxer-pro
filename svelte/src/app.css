@@ -96,6 +96,11 @@
 	--dur-press: 90ms;
 	--dur-control: 140ms;
 	--dur-panel: 220ms;
+	--control-radius: 2px;
+	--control-hairline: rgb(70 79 88 / 36%);
+	--control-selected: #244640;
+	--control-selected-ink: #9aeada;
+	--control-selected-shadow: inset 0 1px 2px rgb(0 0 0 / 32%);
 	--control-face: linear-gradient(180deg, #20242a 0%, #181b1f 52%, #121417 100%);
 	--control-face-hover: linear-gradient(180deg, #272c32 0%, #1c2025 54%, #15181b 100%);
 	--control-edge: #30353c #171a1e #0d0f11 #171a1e;
@@ -269,6 +274,7 @@ input[type='range']::-moz-range-thumb {
 		linear-gradient(90deg, rgba(255, 255, 255, 0.01) 1px, transparent 1px);
 	background-size: 80px 80px;
 	-webkit-overflow-scrolling: touch;
+	scroll-padding-top: 34px;
 	scrollbar-width: thin;
 	scrollbar-gutter: stable;
 	scrollbar-color: #2a3038 var(--rack-bg);

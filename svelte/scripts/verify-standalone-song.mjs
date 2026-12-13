@@ -76,7 +76,7 @@ try{
     const values=[[],[],[]];
     q.writeBuffer=function(...args){
       const a=args[2];
-      if(a instanceof Float32Array && a.length===8 && a[0]>=6 && a[0]<=8 && Number.isInteger(a[0]) && a[6]>100 && a[7]>80)
+      if(a instanceof Float32Array && a.length===12 && a[0]>=6 && a[0]<=8 && Number.isInteger(a[0]) && a[6]>100 && a[7]>80)
         values[a[0]-6].push(a[5]);
       return write.apply(this,args);
     };

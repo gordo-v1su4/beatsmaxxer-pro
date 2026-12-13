@@ -46,7 +46,8 @@
     splitSection,
     type SectionEditContext,
   } from '$lib/arrangement/sectionEdits';
-  import { viewMode, playbackWorkspace } from '$lib/stores/rackUi';
+  import { playbackWorkspace } from '$lib/stores/rackUi';
+  import { openWorkspace, programSource, workspaceLocked } from '$lib/stores/workspace';
   import { transportDisplay } from '$lib/stores/transportDisplay';
   import {
     rackTop,
@@ -812,8 +813,11 @@
     <button
       type="button"
       class="arr-btn"
-      onclick={() => {viewMode.set('perform');if($autoEditOpen&&$score)playbackWorkspace.set('timing');}}
-      title="Back to the rack and the program monitor"
+      disabled={workspaceLocked('perform', $programSource, $transportDisplay.playing)}
+      onclick={() => openWorkspace('perform', $transportDisplay.playing)}
+      title={$programSource === 'clips' && $transportDisplay.playing
+        ? 'Stop playback to switch from clip timing to the live rack.'
+        : 'Return to the rack and the program monitor'}
     >PERFORM</button>
 
     <span class="arr-zoom" role="group" aria-label="Timeline zoom">
@@ -1402,6 +1406,7 @@
   .arr-btn {
     display: flex;
     align-items: center;
+    justify-content: center;
     gap: 4px;
     height: 21px;
     padding: 0 6px;
@@ -1417,19 +1422,19 @@
     white-space: nowrap;
   }
   .arr-btn:disabled{opacity:.42;cursor:default}
-  .arr-btn:focus-visible{outline:1px solid #73cfbb;outline-offset:1px}
+  .arr-btn:focus-visible{outline:1px solid var(--focus-ring);outline-offset:1px}
   .arr-btn:hover:not(:disabled) {
     color: #cfe0e2;
   }
   .arr-btn[data-active='true'] {
-    border-color: #35e08a55;
-    box-shadow:var(--control-shadow-pressed);
-    background: #172b22;
+    border-color: transparent;
+    box-shadow:var(--control-selected-shadow);
+    background: #1d382b;
     color: #4ade80;
   }
   .arr-btn-rec[data-active='true'] {
-    border-color: #ff4d6d88;
-    background: #ff4d6d18;
+    border-color: transparent;
+    background: #48232b;
     color: #ff8fa3;
   }
 

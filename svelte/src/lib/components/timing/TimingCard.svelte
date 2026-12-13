@@ -69,7 +69,7 @@
 </div>
 
 <style>
-  .timing-bypass{min-width:24px;height:18px;background:#191b1d;border:1px solid #384146;color:#9da8ad;font:9px var(--font-ui);cursor:pointer}.timing-bypass[aria-pressed="true"]{background:#352020;border-color:#b45b5b;color:#ffaaaa}.bypassed-preview{position:absolute;inset:0;display:grid;place-items:center;background:#050607;color:#747a80;font:10px var(--font-ui)}.timing-card.is-bypassed .module-title{opacity:.5}.timing-solo[aria-pressed="true"]{background:#383018;border-color:#9e863a;color:#f5da83}
+  .timing-bypass{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:18px;background:#191b1d;border:1px solid var(--control-hairline);border-radius:var(--control-radius);color:#9da8ad;font:9px var(--font-ui);cursor:pointer}.timing-bypass[aria-pressed="true"]{background:#452728;border-color:transparent;color:#ffaaaa}.bypassed-preview{position:absolute;inset:0;display:grid;place-items:center;background:#050607;color:#747a80;font:10px var(--font-ui)}.timing-card.is-bypassed .module-title{opacity:.5}.timing-solo[aria-pressed="true"]{background:#44381f;border-color:transparent;color:#f5da83}
 
   .interpolation-toggle{background:#182326;border:1px solid #34484c;color:#b5c8cc;font:7px var(--font-ui);padding:3px;cursor:pointer}
   .clip-preparation.worker-preparation{z-index:4;pointer-events:auto;padding:10px;text-align:center}.worker-preparation button{background:#253331;color:#a6c9bf;border:0;padding:7px;font:8px var(--font-ui)}

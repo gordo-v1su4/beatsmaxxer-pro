@@ -34,6 +34,11 @@ export async function openStudio() {
       const box = await vol.boundingBox();
       assert(box);
       await vol.click({position:{x:box.width*.3,y:box.height/2}});
+      // Pixel rounding on a scaled rack can put the same click at 29% or
+      // 30%. Use the keyboard to make comparative AAC exports reproducible.
+      const steps=30-Math.round(Number(await vol.inputValue())*100);
+      for(let i=0;i<Math.abs(steps);i++)await vol.press(steps>0?'ArrowRight':'ArrowLeft');
+      assert.equal(Number(await vol.inputValue()),.3);
       await page.getByRole('button',{name:'WORKFLOW',exact:true}).click();
       const demo = page.getByRole('button',{name:preset==='pulse'?'REDLINE · 12 SHOTS / LIVE PULSE':'REDLINE · 12 SHOTS / AUTO EDIT',exact:true});
       await demo.waitFor();

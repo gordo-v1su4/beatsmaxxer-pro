@@ -303,12 +303,13 @@
   .auto-edit{padding:0 7px;background:#101214;color:#93a4af;font:9px var(--font-ui);letter-spacing:.045em;text-transform:uppercase}
   .controls{display:flex;align-items:center;gap:6px;min-height:34px;flex-wrap:wrap;padding:4px 0;border-bottom:1px solid #202329}
   label{display:flex;align-items:center;gap:5px}
-  button,select{background:linear-gradient(#1c1f22,#141618);border:1px solid #30363b;border-radius:2px;padding:3px 6px;color:#a2b2be;font:9px var(--font-ui);text-transform:uppercase;letter-spacing:.04em;box-shadow:var(--control-shadow);cursor:pointer;min-height:22px}
-  button:hover:enabled,select:hover:enabled{border-color:#5a7275;color:#d2e1e5}
+  button,select{background:linear-gradient(#1c1f22,#141618);border:1px solid var(--control-hairline);border-radius:var(--control-radius);padding:2px 7px;color:#a9b6c0;font:500 9px/1.1 var(--font-ui);text-transform:uppercase;letter-spacing:.04em;box-shadow:var(--control-shadow);cursor:pointer;min-height:22px}
+  button{display:inline-flex;align-items:center;justify-content:center}
+  button:hover:enabled,select:hover:enabled{filter:brightness(1.18);color:#d2e1e5}
   select{max-width:200px}option,optgroup{background:#121517}
   input{width:74px;accent-color:var(--timing-accent);cursor:ew-resize}
   b{min-width:20px;font:9px var(--font-mono);color:var(--timing-accent)}
-  button.on{background:#152926;border-color:#35605a;color:var(--timing-accent);box-shadow:var(--control-shadow-pressed)}
+  button.on{background:var(--control-selected);border-color:transparent;color:var(--control-selected-ink);box-shadow:var(--control-selected-shadow)}
   button:disabled,select:disabled{opacity:.5;cursor:default}
   .lane{max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:9px var(--font-mono)}
   .gap{flex:1}p{margin:0;padding:12px}

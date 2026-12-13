@@ -9,8 +9,8 @@
   import { timingSourcesCompact } from '$lib/stores/timingLayout';
   import TimingSections from '$lib/components/timing/TimingSections.svelte';
   import TimingFooter from '$lib/components/timing/TimingFooter.svelte';
-  import { onMount, onDestroy, tick, type Component } from 'svelte';
-  import { isTauriRuntime } from '$lib/platform/runtime';
+  import { onMount, onDestroy, tick } from 'svelte';
+  import SentinelMenu from '$lib/components/SentinelMenu.svelte';
   import { waitForStartupReady } from '$lib/runtime/startupReady';
   import { SPLASH_REVEAL_SECONDS } from '$lib/rendering/webgpu/splashTimeline';
   import { installArrangementPersistence } from '$lib/arrangement/persistence';
@@ -68,26 +68,6 @@
   import { bootStep, bootLogSettle } from '$lib/stores/bootLog';
   import { get } from 'svelte/store';
   import { skipDevSplashReplay } from '$lib/runtime/devBoot';
-
-  const desktopSentinel = import.meta.env.BMX_DESKTOP_SENTINEL && isTauriRuntime();
-  let sentinelEnabled = $state(false);
-  let sentinelLoadError = $state('');
-  let SentinelConnection = $state<Component>();
-
-  async function toggleSentinel() {
-    if (!import.meta.env.BMX_DESKTOP_SENTINEL || !desktopSentinel) return;
-    sentinelEnabled = !sentinelEnabled;
-    sentinelLoadError = '';
-    if (!sentinelEnabled || SentinelConnection) return;
-    try {
-      SentinelConnection = (await import('$lib/components/SentinelConnection.svelte')).default;
-    } catch (error) {
-      if (!sentinelEnabled) return;
-      sentinelEnabled = false;
-      sentinelLoadError = 'Could not open the Sentinel connection. Try turning it on again.';
-      console.error('[sentinel]', error);
-    }
-  }
 
   const skipSplash = skipDevSplashReplay() && !(
     typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('splash') === 'hold'
@@ -459,14 +439,11 @@
     onLoadClips={loadClips}
     {loadedClipCount}
     clipSlotCount={activeClipSlotCount}
-    {sentinelEnabled}
-    onToggleSentinel={desktopSentinel ? toggleSentinel : undefined}
-  />
-  {#if desktopSentinel && sentinelEnabled && SentinelConnection}
-    <SentinelConnection />
-  {:else if sentinelLoadError}
-    <p role="alert">{sentinelLoadError}</p>
-  {/if}
+  >
+    {#snippet sentinel(openId, onOpen)}
+      <SentinelMenu {openId} {onOpen} />
+    {/snippet}
+  </TopBar>
 
   <!-- Two screens, not two panes. Programming wants ten lanes across a whole
        song; performing wants the picture. Stacked in one window each made the

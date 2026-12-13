@@ -581,7 +581,10 @@ export class AudioEngine implements IAudioEngine {
         this.decodedSong=decoded;
         if(decoded.length>0){
           summarizeWaveform(decoded);
-          if(!options.preparedBands){
+          if(options.preparedBands){
+            // Bundles own the hit lanes and grid, but carry no continuous spectrum.
+            analyzeBands(decoded,undefined,'energy-only');
+          }else{
             analyzeBands(decoded,options.hostedAnalysis||options.preparedRhythm?undefined:grid=>{
               // The worker may finish after Play, a manual change, or a restore.
               // Never move the playhead or replace a prepared song map.
@@ -813,14 +816,13 @@ export class AudioEngine implements IAudioEngine {
     // ran on every step of a hold and rebuilt the grid — which copies the whole
     // beat array — on top of the decoder re-rate.
     this._tempo = Math.max(0.5, Math.min(2, ratio));
-    this._bpm = Math.round(this._analysisBpm * this._tempo);
+    this._bpm = this._tempo === ratio ? target : this._analysisBpm * this._tempo;
     this.applyTempoRate(this._tempo);
   }
 
   unlockBPM() {
     this._bpmLocked = false;
     this.applyTempoRate(1);
-    this._bpm = Math.round(this._analysisBpm);
   }
 
   /** Playback rate — shifts markers via source-time advance; does not re-analyze. */
@@ -893,7 +895,9 @@ export class AudioEngine implements IAudioEngine {
       this.getTransportTime(),
     );
     if (!this._bpmLocked) {
-      this._bpm = Math.round(this._analysisBpm * this._tempo);
+      // Only the transport label is rounded. The grid and export clocks
+      // need the measured song rate even after returning to 1×.
+      this._bpm = this._analysisBpm * this._tempo;
     }
     this.scheduleTempoCommit();
   }

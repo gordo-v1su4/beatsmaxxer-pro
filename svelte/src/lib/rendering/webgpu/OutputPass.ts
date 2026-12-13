@@ -1,11 +1,15 @@
 import { outputIds } from '$lib/modules/outputRack';
 import type { DrivenInsert } from '$lib/modules/musicDrive';
+import { MAP_SHADER } from '$lib/media/maps/mapAtlas';
+import { STUDY_EFFECTS } from './shaders/studyEffects.wgsl';
 import { WGSL_FULLSCREEN_VERTEX } from './shaders/wgslLib';
 
 // One pipeline shared by all inserts. Sample the completed previous pass, never
 // the texture being written or the temporal feedback used by a source module.
-const WGSL=WGSL_FULLSCREEN_VERTEX+`
-struct Settings { mode:f32, amount:f32, scale:f32, wet:f32, phase:f32, strength:f32, width:f32, height:f32 }
+const shader=(masked:boolean)=>WGSL_FULLSCREEN_VERTEX+`
+struct Settings { mode:f32, amount:f32, scale:f32, wet:f32, phase:f32, strength:f32, width:f32, height:f32,
+  bass:f32, body:f32, air:f32, variation:f32
+  ${masked?', sampleIndex:f32, zoom:f32, invert:f32, depth:f32':''} }
 @group(0) @binding(0) var image:texture_2d<f32>;
 @group(0) @binding(1) var linearSampler:sampler;
 @group(0) @binding(2) var<uniform> fx:Settings;
@@ -14,6 +18,8 @@ fn readAt(p:vec2f)->vec3f {
   return textureSampleLevel(image,linearSampler,reflected,0.).rgb;
 }
 fn lum(c:vec3f)->f32{return dot(c,vec3f(.2126,.7152,.0722));}
+${masked ? MAP_SHADER : ''}
+${STUDY_EFFECTS}
 @fragment fn finish(v:VertexOutput)->@location(0) vec4f {
   let uv=v.uv;
   let dry=readAt(uv);
@@ -91,18 +97,20 @@ fn lum(c:vec3f)->f32{return dot(c,vec3f(.2126,.7152,.0722));}
       col=dry*(1.-.88*a)+neon*line*a*1.55;
     }
     case 6u: {
-      // A moving wavefront refracts the picture. Use aspect-correct surface
-      // normals and separate the three wavelengths only at steep ridges.
+      // Tilt the wave on each hit and bend the front along the picture's edges.
       let aspect=vec2f(size.x/size.y,1.);
-      let pos=p*aspect;
-      let radius=length(pos);
-      // One expanding shock front per detected attack. No free-running oscillator.
-      let front=radius-(.18+1.06*fx.phase);
+      let slopeUV=studyRelief(uv,1.+size.y*.003);
+      let lit=lum(dry);
+      let pos=(p-vec2f(.43*fx.variation,.11+fx.variation*.14))*aspect;
+      let lens=vec2f(1.,1.23+fx.bass*.34);
+      let radius=length(pos*lens);
+      let front=radius-(.22+1.14*fx.phase)+.056*(lit-.4);
       let phase=front*mix(62.,28.,r);
       let surface=sin(phase)+.29*sin(2.*phase+.32);
       let slope=cos(phase)+.58*cos(2.*phase+.32);
       let envelope=smoothstep(.09,.23,radius)*exp(-front*front*mix(112.,40.,r));
-      let water=pos/max(radius,.0001)*envelope*a;
+      let protect=.3+.7*smoothstep(.075,.33,length(p*aspect));
+      let water=(pos*lens/max(radius,.0001)+.23*slopeUV)*envelope*a*protect;
       let bend=water*(.012+.026*r)*surface/aspect;
       let q=uv+bend;
       let glint=pow(max(0.,dot(water,vec2f(.46,-.89))*slope),4.);
@@ -111,26 +119,25 @@ fn lum(c:vec3f)->f32{return dot(c,vec3f(.2126,.7152,.0722));}
     }
     case 7u: {
       // The leading edge crosses the subject when the selected part hits.
-      let angle=(r-.5)*6.2831853;
+      let angle=(r-.5)*6.2831853+fx.variation*.29;
       let axis=vec2f(cos(angle),sin(angle));
       let extent=dot(abs(axis),vec2f(.5));
-      let cycle=fx.phase*.57-.08;
+      let cycle=(fx.phase*.57-.08)*select(1.,-1.,fx.variation<0.);
       let across=dot(p,axis)-cycle*2.*(extent+.38);
       let core=exp(-across*across*390.);
       let halo=exp(-across*across*33.);
       let tint=mix(vec3f(1.,.54,.22),vec3f(.48,.8,1.),smoothstep(-.11,.11,across));
-      let glimmer=(.28+lum(dry))*(.93*core+.77*halo);
+      let glimmer=(.29+lum(dry))*(1.07*core+(.6+.33*fx.body)*halo);
       col=1.-(1.-dry)*exp(-tint*glimmer*a);
     }
     case 8u: {
-      // Stretch a single source column across each shard. Lock the shard
-      // boundaries to the frame, not a random number regenerated each tick.
+      // The same note always pulls on the same shards, including after seeking.
       let count=mix(100.,12.,r);
       let y=uv.y*count;
       let row=floor(y);
-      let hash=fract(52.982*fract(row*.06711056+.172));
+      let hash=fract(52.982*fract(row*.06711056+.172+.061*fx.variation));
       let side=select(-1.,1.,hash>.5);
-      let stop=.035+.34*abs(2.*hash-1.);
+      let stop=.055+(.36-.085*fx.air)*abs(2.*hash-1.);
       let x=p.x*side;
       let tail=smoothstep(stop,stop+.048,x);
       let amount=tail*smoothstep(.02,.65,a)*(.54+.46*hash);
@@ -140,16 +147,31 @@ fn lum(c:vec3f)->f32{return dot(c,vec3f(.2126,.7152,.0722));}
       let bloom=vec3f(.25,.45,.6)*edge*(.2+lum(streak));
       col=mix(dry,streak+bloom,amount);
     }
+    case 9u:  { col=flutedGlass(uv,p*size,size,a); }
+    case 10u: { col=ruledGrating(uv,size,dry,a); }
+    case 11u: { col=polarGlass(uv,p,dry,a); }
+    case 12u: { col=offsetPress(uv,p*size,size,dry,a); }
+    case 13u: { col=fiberRelay(p*size,size,dry,a); }
+    case 14u: { col=titanium(uv,p,dry,a); }
     default: {}
   }
-  return vec4f(mix(dry,clamp(col,vec3f(0.),vec3f(1.)),fx.wet),1.);
+  return vec4f(mix(dry,clamp(col,vec3f(0.),vec3f(1.)),fx.wet${masked?'*maskAmount(uv)':''}),1.);
 }
 `;
 
-function insertPipeline(device:GPUDevice,format:GPUTextureFormat):GPURenderPipelineDescriptor{
-  const module=device.createShaderModule({label:'Program inserts',code:WGSL});
+function insertPipeline(device:GPUDevice,format:GPUTextureFormat,masked=false):GPURenderPipelineDescriptor{
+  const module=device.createShaderModule({label:masked?'Mapped program inserts':'Program inserts',code:shader(masked)});
   return {label:'Program inserts',layout:'auto',vertex:{module,entryPoint:'vertexMain'},
     fragment:{module,entryPoint:'finish',targets:[{format}]}};
+}
+
+// The unmasked pipeline has no atlas binding, extra texture samples or mask branch.
+// Precompile the optional variant before publishing a prepared map for playback.
+const mapped = new WeakMap<GPUDevice, {format: GPUTextureFormat; pipeline: GPURenderPipeline}>();
+export async function prepareMappedOutput(device: GPUDevice,format: GPUTextureFormat){
+  if(mapped.get(device)?.format===format)return;
+  const pipeline=await device.createRenderPipelineAsync(insertPipeline(device,format,true));
+  mapped.set(device,{format,pipeline});
 }
 
 export class OutputPass {
@@ -158,8 +180,9 @@ export class OutputPass {
   private uniforms:GPUBuffer[]=[];
   private targets:GPUTexture[]=[];
   private views:GPUTextureView[]=[];
-  private bindings:{source:GPUTextureView;group:GPUBindGroup}[]=[];
-  private params=new Float32Array(8);
+  private bindings:{source:GPUTextureView;mask?:GPUTextureView;group:GPUBindGroup}[]=[];
+  private params=new Float32Array(12);
+  private maskParams=new Float32Array(16);
   // Compile during the shared FX warmup. Leave scratch images and uniforms
   // unallocated until an insert is audible and its output size is known.
   static async prepare(device:GPUDevice,format:GPUTextureFormat){
@@ -175,10 +198,19 @@ export class OutputPass {
     // Live and offline callers supply identical song-relative envelopes.
     for(let i=0;i<stages.length;i++){
       const fx=stages[i];
-      const data=this.uniforms[i]??=this.device.createBuffer({size:32,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
-      const p=this.params;
+      const data=this.uniforms[i]??=this.device.createBuffer({label:'Program insert',size:64,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
+      const mask=fx.mask;
+      const p=mask?this.maskParams:this.params;
+      let pipeline=this.pipeline;
+      if(mask){
+        const ready=mapped.get(this.device);
+        if(!ready||ready.format!==this.format)throw Error('The map pipeline is unavailable on this GPU.');
+        pipeline=ready.pipeline;
+        p[12]=mask.sampleIndex;p[13]=mask.zoom;p[14]=Number(mask.invert);p[15]=Number(mask.depth);
+      }
       p[0]=outputIds.indexOf(fx.id);p[1]=fx.amount/100;p[2]=fx.scale/100;p[3]=fx.mix/100;
       p[4]=fx.phase;p[5]=fx.strength;p[6]=width;p[7]=height;
+      p[8]=fx.bass;p[9]=fx.body;p[10]=fx.air;p[11]=fx.variation;
       this.device.queue.writeBuffer(data,0,p);
       const slot=i%2;
       let view=i===stages.length-1?output:undefined;
@@ -189,14 +221,16 @@ export class OutputPass {
         }
         view=this.views[slot];
       }
-      if(this.bindings[i]?.source!==source){
-        const group=this.device.createBindGroup({layout:this.pipeline.getBindGroupLayout(0),entries:[
-          {binding:0,resource:source},{binding:1,resource:this.sampler},{binding:2,resource:{buffer:data}}]});
-        this.bindings[i]={source,group};
+      if(this.bindings[i]?.source!==source || this.bindings[i].mask!==mask?.view){
+        const entries:GPUBindGroupEntry[]=[
+          {binding:0,resource:source},{binding:1,resource:this.sampler},{binding:2,resource:{buffer:data}}];
+        if(mask)entries.push({binding:3,resource:mask.view});
+        const group=this.device.createBindGroup({layout:pipeline.getBindGroupLayout(0),entries});
+        this.bindings[i]={source,group,mask:mask?.view};
       }
       const {group}=this.bindings[i];
       const pass=encoder.beginRenderPass({colorAttachments:[{view,clearValue:[0,0,0,1],loadOp:'clear',storeOp:'store'}]});
-      pass.setPipeline(this.pipeline);pass.setBindGroup(0,group);pass.draw(3);pass.end();
+      pass.setPipeline(pipeline);pass.setBindGroup(0,group);pass.draw(3);pass.end();
       source=view;
     }
     return source;

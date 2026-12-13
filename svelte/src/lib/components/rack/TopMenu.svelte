@@ -79,23 +79,27 @@
     gap: 4px;
     border-style: solid;
     border-width: 1px;
-    border-radius: 3px;
+    border-radius: var(--control-radius);
     cursor: pointer;
     font-family: var(--font-ui);
     font-weight: 500;
     font-size: 9px;
     letter-spacing: 0.1em;
-    color: #3a4050;
-    background: linear-gradient(180deg, #191b1d, #131517);
-    border-color: #222428 #1a1c1e #1a1c1e #1a1c1e;
-    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.4);
+    color: var(--ink-dim);
+    background: var(--control-face);
+    border-color: var(--control-hairline);
+    box-shadow: var(--control-shadow);
+  }
+  .top-menu-btn:hover, .top-menu-btn:focus-visible {
+    color: var(--ink);
+    background: var(--control-face-hover);
   }
 
   .top-menu-btn[data-active='true'],
   .top-menu-btn[data-open='true'] {
-    color: #22c55e;
-    background: linear-gradient(180deg, #22c55e2c, #22c55e0c);
-    border-color: #22c55e55;
+    color: #86e3ac;
+    background: #1f392c;
+    border-color: transparent;
   }
 
   .top-menu-panel {
@@ -109,8 +113,8 @@
     flex-direction: column;
     gap: 6px;
     background: linear-gradient(180deg, #1a1c1e, #121416);
-    border: 1px solid #25282c;
-    border-radius: 4px;
+    border: 1px solid var(--control-hairline);
+    border-radius: var(--control-radius);
     box-shadow: 0 10px 28px rgba(0, 0, 0, 0.72);
   }
 </style>

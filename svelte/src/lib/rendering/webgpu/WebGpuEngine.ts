@@ -1,5 +1,6 @@
 import { OutputPass } from './OutputPass';
-import { liveRack, outputRevision } from '$lib/modules/outputRack';
+import { liveRack, outputRevision, usesMaps } from '$lib/modules/outputRack';
+import { mapTime, sourceForMap, mapRevision } from '$lib/media/maps/mapAtlas';
 import { drivenInserts, outputAttack } from '$lib/modules/musicDrive';
 import { liveMusic, musicRevision } from '$lib/stores/outputMusic';
 import { program, revision } from '$lib/studio/session';
@@ -830,7 +831,7 @@ export class WebGpuEngine {
     }
     return [
       this.timingVersion,
-      binding.bindingId==='pgm'?outputRevision+musicRevision:0,
+      binding.bindingId==='pgm'?outputRevision+musicRevision+mapRevision:0,
       binding.bindingId==='pgm'&&program ? revision+':'+program.index+':'+program.progress : '',
       this.timingTextures?.(sourceId)?.pts ?? 'empty',
       JSON.stringify(this.timingTextures?.(sourceId)?.sampler?.controls ?? null),
@@ -1269,7 +1270,8 @@ export class WebGpuEngine {
       swapFeedback(fb);
     }
 
-    if(binding.bindingId==='pgm')blitSource=this.finishProgram(encoder,binding,sourceId,blitSource);
+    if(binding.bindingId==='pgm')blitSource=this.finishProgram(encoder,binding,sourceId,blitSource,
+      ownedFrame?.pts??cachedLoopSeamPts??video?.currentTime);
     const blitBindGroup = this.blitBindGroupCache.get(blitSource, () =>
       this.device!.createBindGroup({
         layout: binding.blitBindGroupLayout,
@@ -1330,7 +1332,7 @@ export class WebGpuEngine {
     this.bindingSchedule.clear();
   }
 
-  private finishProgram(encoder: GPUCommandEncoder,binding:CanvasBinding,sourceId:string,source:GPUTextureView) {
+  private finishProgram(encoder: GPUCommandEncoder,binding:CanvasBinding,sourceId:string,source:GPUTextureView,pts?:number) {
     if(!liveRack.inserts.length || !this.device) {
       this.inserts?.releaseImages();
       return source;
@@ -1338,7 +1340,9 @@ export class WebGpuEngine {
     const slot=program?.main.slot??RACK_SLOT_IDS.findIndex(s=>s===sourceId);
     const frame=this.frameCtx.timeline;
     if(!frame)return source;
-    const chain=drivenInserts(liveRack,slot,liveMusic,frame);
+    // The resident sample may be held, ramped, reversed or an incoming intercut.
+    const time=usesMaps ? mapTime(sourceForMap(slot),pts??NaN,program) : undefined;
+    const chain=drivenInserts(liveRack,slot,liveMusic,frame,time);
     if(!chain.length)return source;
     this.inserts??=new OutputPass(this.device,this.format);
     const {width,height}=binding.canvas;
@@ -1372,7 +1376,10 @@ export class WebGpuEngine {
     }
     const frame = this.frameCtx.timeline;
     if (binding.bindingId === 'pgm') {
-      if(view)view=this.finishProgram(encoder,binding,sourceId,view);
+      if(view){
+        const pts=usesMaps&&program?this.timingTextures?.(RACK_SLOT_IDS[program.main.slot])?.pts:selected?.pts;
+        view=this.finishProgram(encoder,binding,sourceId,view,pts);
+      }
       this.pgmOutputView = view;
     }
     const pass = encoder.beginRenderPass({ colorAttachments: [{

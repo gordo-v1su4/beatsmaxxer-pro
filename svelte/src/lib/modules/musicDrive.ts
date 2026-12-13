@@ -1,12 +1,15 @@
-import type {BandHits, Hit} from '../audio/bandHits';
+import {sampleEnergy,type BandEnergy,type BandHits,type Hit} from '../audio/bandHits';
+import { mapKind } from '../media/maps/mapData';
+import { hasMap, maskFor, sourceForMap, type AreaMask, type MapTime } from '../media/maps/mapAtlas';
 import type {Look} from '../studio/score';
-import {activeInserts, type Insert, type LookId, type OutputRack} from './outputRack';
+import {activeInserts, type Insert, type LookId, type OutputRack, type ResponseShape} from './outputRack';
 
 type Frame={positionSeconds:number;beatPosition:number;beatIntervalSeconds:number};
 type Lane={label:string;hits:Hit[]};
-export type MusicBank=ReadonlyMap<string,Lane>;
-export type DrivenInsert=Insert & {strength:number;phase:number};
+export type MusicBank=ReadonlyMap<string,Lane> & {readonly energy?:BandEnergy|null};
+export type DrivenInsert=Insert & {strength:number;phase:number;variation:number;bass:number;body:number;air:number;mask?:AreaMask};
 type Input={
+  energy?:BandEnergy|null;
   features?:Record<string,{onsets:Hit[]}>;
   midi?:{name:string;events:Hit[]}[];
   bands?:BandHits|null;
@@ -22,7 +25,13 @@ const defaults:Record<LookId,[string,string,number]>={
   neon:['midi:synth','fft:high',.52],
   ripple:['stem:drums','fft:low',.85],
   sweep:['stem:vocals','fft:mid',1.1],
-  stretch:['midi:synth','fft:high',.36]
+  stretch:['midi:synth','fft:high',.36],
+  fluted:['midi:bass','fft:low',.72],
+  grating:['fft:high','stem:drums',.81],
+  polar:['stem:vocals','fft:mid',.95],
+  offset:['stem:drums','fft:low',.54],
+  fiber:['midi:synth','fft:high',.58],
+  titanium:['fft:mid','stem:vocals',.86]
 };
 const looks:Record<Look,LookId>={
   Clean:'facet','Optical bloom':'flare',Anamorphic:'sweep','Motion echo':'rush',
@@ -57,10 +66,10 @@ export function compileMusic(input:Input):MusicBank {
     while(bank.has(key))key=id+' #'+(++n);
     add(key,'MIDI · '+channel.name+(n>1?' '+n:''),channel.events);
   }
-  return bank;
+  return Object.assign(bank,{energy:input.energy});
 }
 
-type Route={id:LookId;drive?:string};
+type Route={id:LookId;drive?:string;shape?:ResponseShape};
 export function driveLane(bank:MusicBank,fx:Route){
   if(fx.drive&&fx.drive!=='auto')return fx.drive;
   const [primary,backup]=defaults[fx.id];
@@ -100,6 +109,8 @@ export function outputAttack(rack:OutputRack,slot:number,bank:MusicBank,previous
   if(rack.bypass)return false;
   for(const fx of rack.inserts){
     if(!fx.enabled||!fx.beat||!fx.mix||!fx.amount||(fx.slot>=0&&fx.slot!==slot))continue;
+    const kind=mapKind(fx.area);
+    if(kind&&!hasMap(sourceForMap(slot),kind))continue;
     if(newAttack(bank,fx,previous,frame))return true;
   }
   return false;
@@ -107,38 +118,72 @@ export function outputAttack(rack:OutputRack,slot:number,bank:MusicBank,previous
 
 function pulse(bank:MusicBank,route:Route,frame:Frame){
   const lane=driveLane(bank,route);
-  let strength=1,age=0;
+  const period=Math.max(.01,frame.beatIntervalSeconds);
+  const shape=route.shape??'hit';
+  const duration=defaults[route.id][2]*(shape==='punch'?.54:shape==='flow'?1.9:1);
+  let strength=1,age=0,anchor=0;
   if(lane==='beat'){
-    age=frame.beatPosition-Math.floor(frame.beatPosition);
+    anchor=Math.floor(frame.beatPosition);
+    age=frame.beatPosition-anchor;
   }else{
     const hit=latestHit(bank,lane,frame.positionSeconds);
-    if(!hit)return {strength:0,phase:0};
-    age=Math.max(0,frame.positionSeconds-hit.time)/Math.max(.01,frame.beatIntervalSeconds);
-    strength=hit.strength;
+    if(hit){
+      age=Math.max(0,frame.positionSeconds-hit.time)/period;
+      strength=hit.strength;
+      anchor=hit.time*3.87;
+    }else if(shape==='flow'&&lane.startsWith('fft:')){
+      // A held note can be audible before the first detected attack.
+      strength=0;
+    }else return {strength:0,phase:0,variation:0};
   }
-  const phase=Math.min(1,age/defaults[route.id][2]);
-  // Keep the attack visible for one frame at 24 fps, then let it breathe.
-  const sustain=Math.min(.42,.045/(Math.max(.01,frame.beatIntervalSeconds)*defaults[route.id][2]));
+  const phase=Math.min(1,age/duration);
+  // Preserve the leading edge for one output frame even on a quiet hit.
+  const sustain=Math.min(.42,.045/(period*duration));
   const release=Math.max(0,phase-sustain)/(1-sustain);
-  return {strength:strength*(1-release)*(1-release),phase};
+  let level=shape==='punch'?strength**3*(1-release)**3:
+    shape==='flow'?strength*(1-release*release):strength*(1-release)**2;
+  // Only a directly selected frequency band sustains from the mix. A
+  // selected vocal or MIDI lane always returns to zero between phrases.
+  if(shape==='flow'&&lane.startsWith('fft:')){
+    const energy=sampleEnergy(bank.energy,frame.positionSeconds,lane.slice(4) as 'low'|'mid'|'high');
+    level=Math.max(level,Math.max(0,energy-.035)*.82);
+  }
+  // Alternate the optical arrangement at each onset. It is stable while
+  // the note decays and identical after a seek or offline export.
+  const cycle=(anchor+1)*.61803398875;
+  return {strength:level,phase,variation:(cycle-Math.floor(cycle))*2-1};
 }
 
 export function driveFor(bank:MusicBank,fx:Insert,frame:Frame) {
   const hit=pulse(bank,fx,frame);
   const depth=fx.beat/100;
-  return {strength:1-depth+depth*hit.strength,phase:hit.phase*depth+.21*(1-depth)};
+  return {strength:1-depth+depth*hit.strength,phase:hit.phase*depth+.21*(1-depth),variation:depth?hit.variation*depth:0};
 }
 
 export function shotPulse(bank:MusicBank,frame:Frame,look:Look) {
   return look==='Clean'?0:pulse(bank,{id:looks[look]},frame).strength;
 }
 
-export function drivenInserts(rack:OutputRack,slot:number,bank:MusicBank,frame:Frame):DrivenInsert[] {
+export function drivenInserts(rack:OutputRack,slot:number,bank:MusicBank,frame:Frame,time?:MapTime):DrivenInsert[] {
   const result:DrivenInsert[]=[];
-  for(const fx of activeInserts(rack,slot)){
+  const active=activeInserts(rack,slot);
+  if(!active.length)return result;
+  const low=sampleEnergy(bank.energy,frame.positionSeconds,'low');
+  const mid=sampleEnergy(bank.energy,frame.positionSeconds,'mid');
+  const high=sampleEnergy(bank.energy,frame.positionSeconds,'high');
+  for(const fx of active){
     const hit=driveFor(bank,fx,frame);
     // An inactive lane costs no fullscreen pass or texture copy.
-    if(hit.strength>.001)result.push({...fx,...hit});
+    if(hit.strength>.001){
+      const depth=fx.beat/100;
+      // A missing map never turns an isolated look into a full-frame one.
+      let mask:AreaMask|undefined;
+      if(fx.area && fx.area!=='all'){
+        mask=time && maskFor(fx.area,time);
+        if(!mask)continue;
+      }
+      result.push({...fx,...hit,bass:low*depth,body:mid*depth,air:high*depth,mask});
+    }
   }
   return result;
 }

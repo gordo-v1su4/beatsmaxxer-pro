@@ -1,4 +1,5 @@
 import {expect,test,vi} from 'vitest';
+import {get} from 'svelte/store';
 import {AudioEngine,isRhythmAnalysisReady} from '$lib/audio/AudioEngine';
 import {rhythmStatusBadge} from '$lib/audio/analysisStatusBadges';
 import * as bands from '$lib/audio/songBands';
@@ -52,4 +53,41 @@ test.each(['play','lock','cancel','restore','replace'])('a late worker leaves %s
     expect(audio.getState().analysisStatus).toBe(state.analysisStatus);
     expect(audio.getBeatGrid()).toEqual(beats);
   } finally {worker.mockRestore();audio.clearUploadedTrack();}
+});
+
+test('a prepared song gets local energy without inheriting a stale worker, bands or grid',async()=>{
+  const audio=engine();
+  const workers:WorkerStub[]=[];
+  class WorkerStub {
+    constructor(){workers.push(this);}
+    postMessage(){}
+    terminate(){}
+    onmessage?:(event:MessageEvent)=>void;
+    onerror?:()=>void;
+    finish(level:number){
+      const energy={duration:3,intervalSeconds:1,low:Float32Array.of(level),mid:Float32Array.of(0),high:Float32Array.of(0)};
+      this.onmessage?.(new MessageEvent('message',{data:{energy,bands:{low:[],mid:[],high:[]},rhythm:detected}}));
+    }
+  }
+  vi.stubGlobal('Worker',WorkerStub);
+  try {
+    await audio.loadAudioFile(new File(['first'],'local.wav'));
+    await audio.loadAudioFile(new File(['next'],'prepared.wav'),{preparedBands:true,preparedRhythm:true});
+    audio.applyPreparedRhythm({...detected,bpm:90,beats:[0,.667,1.333],onsets:[.07]});
+    workers[0].finish(.25);
+    expect(get(bands.songEnergy)).toBeNull();
+    workers[1].finish(.75);
+    expect(get(bands.songEnergy)?.low[0]).toBe(.75);
+    expect(get(bands.songBands)).toBeNull();
+    expect(audio.getBeatGrid()).toEqual([0,.667,1.333]);
+    expect(audio.getAnalysisOnsets()).toEqual([.07]);
+    await audio.loadAudioFile(new File(['final'],'last.wav'));
+    expect(get(bands.songEnergy)).toBeNull();
+    workers[0].onerror?.();
+    workers[2].finish(.5);
+    expect(get(bands.songEnergy)?.low[0]).toBe(.5);
+    expect(get(bands.songBands)).toEqual({low:[],mid:[],high:[]});
+    audio.clearUploadedTrack();
+    expect(get(bands.songEnergy)).toBeNull();
+  } finally {audio.clearUploadedTrack();vi.unstubAllGlobals();}
 });

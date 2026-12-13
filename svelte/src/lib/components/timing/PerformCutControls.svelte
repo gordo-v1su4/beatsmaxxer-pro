@@ -51,9 +51,9 @@
 </fieldset>
 <style>
   fieldset { border:0;border-bottom:1px solid #22262b;padding:0 0 8px;margin:0 0 4px;min-width:0;display:flex;flex-direction:column;gap:6px; }
-  label { display:flex;align-items:center;gap:5px;font:7px var(--font-mono);color:#6a7a8a; }
-  select { min-width:0;flex:1;background:#141618;border:1px solid #252a30;color:#8fa5a0;font:8px var(--font-ui);padding:4px 2px; }
+  label { display:flex;align-items:center;gap:5px;font:500 9px/1.25 var(--font-ui);color:#a7b5c2; }
+  select { min-width:0;flex:1;background:#141618;border:1px solid var(--control-hairline);color:#8fa5a0;font:500 9px/1.25 var(--font-ui);padding:4px 5px;border-radius:var(--control-radius); }
   input[type='range'] { min-width:0;width:40px;flex:1;accent-color:#7ba79e; }
-  input[type='number'] { width:45px;background:#141618;border:1px solid #252a30;color:#8fa5a0; }
-  .status,summary { font:7px var(--font-mono);color:#6c9b90; }.missing { color:#ef7777; }summary { cursor:pointer;color:#6a7a8a; }
+  input[type='number'] { width:45px;background:#141618;border:1px solid var(--control-hairline);color:#8fa5a0; }
+  .status,summary { font:500 9px/1.25 var(--font-ui);color:#6c9b90; }.missing { color:#ef7777; }summary { cursor:pointer;color:#a7b5c2; }
 </style>

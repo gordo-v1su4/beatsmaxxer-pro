@@ -21,7 +21,7 @@
 </script>
 
 <div class="pgm-midi-input" aria-label="Global MIDI input" data-song-time={$transportDisplay.time}>
-  <div class="label">CUT MIDI · {parts.length}/{$midiChannels.length} PARTS</div>
+  <div class="label">CUT MIDI · {parts.length}/{$midiChannels.length}</div>
   <input bind:this={midiInput} type="file" accept=".mid,.midi,audio/midi,audio/x-midi" multiple hidden onchange={loadMidi} aria-label="Global cut MIDI files" />
   <button type="button" disabled={loading} onclick={()=>midiInput?.click()} aria-label="Load global cut MIDI">{loading?'LOADING…':'LOAD MIDI'}</button>
   {#if error}<div class="empty" role="alert">{error}</div>{/if}
@@ -41,10 +41,19 @@
 </div>
 
 <style>
-  .pgm-midi-input { flex-shrink:0; border:1px solid #222a2d; background:#090c0d; border-radius:2px; overflow:hidden; }
-  .label { padding:3px 4px; font:7px var(--font-mono); color:#6c9b90; }
-  svg { display:block; width:100%; height:32px; }
-  .empty { padding:5px 4px; font:7px var(--font-mono); color:#6a7a8a; }
-  button { margin:2px 4px; padding:3px 5px; border:0; border-radius:2px; background:var(--surface-raised); color:#6c9b90; font:7px var(--font-mono); cursor:pointer; }
-  button:focus-visible { outline:1px solid #6c9b90; outline-offset:2px; }
+  .pgm-midi-input {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) auto;
+    align-items: center;
+    gap: 4px;
+    font: 500 9px/1.3 var(--font-ui);
+    letter-spacing: .04em;
+    color: var(--ink-dim);
+  }
+  .label { text-align: left; font-variant-numeric: tabular-nums; }
+  svg, .empty { grid-column: 1 / -1; background: #090c0d; border-radius: var(--control-radius); }
+  svg { display: block; width: 100%; height: 32px; }
+  .empty { padding: 5px 4px; }
+  button { min-inline-size: 74px; margin: 0; cursor: pointer; }
+  button:focus-visible { outline-offset: -2px; }
 </style>

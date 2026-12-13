@@ -1,9 +1,8 @@
-import {detectBandHits} from './bandHits';
-
+import {analyzeSpectrum,type SpectrumMode} from './bandHits';
 import {localRhythm} from './localRhythm';
 
-self.onmessage=({data}:{data:{channels:Float32Array[];rate:number;estimate:boolean}})=>{
-  const bands=detectBandHits(data.channels,data.rate);
-  const rhythm=data.estimate?localRhythm(bands,data.channels[0].length/data.rate):null;
-  self.postMessage({bands,rhythm});
+self.onmessage=({data}:{data:{channels:Float32Array[];rate:number;estimate:boolean;mode:SpectrumMode}})=>{
+  const {bands,energy}=analyzeSpectrum(data.channels,data.rate,data.mode);
+  const rhythm=data.estimate?localRhythm(bands,energy.duration):null;
+  self.postMessage({bands,energy,rhythm},{transfer:[energy.low.buffer,energy.mid.buffer,energy.high.buffer]});
 };

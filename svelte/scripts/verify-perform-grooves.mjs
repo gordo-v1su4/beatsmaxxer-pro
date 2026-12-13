@@ -3,9 +3,13 @@
 import assert from 'node:assert/strict';
 import {openStudio,foreground,installAtlasProbe} from './visible-redline.mjs';
 
+import clips from '../src/lib/studio/selects.json';
 import {scorePerform} from './score-perform.mjs';
 import {scoreAttacks} from './score-output-attacks.mjs';
 
+const chain=process.env.OUTPUT_CHAIN??'stage';
+assert(['stage','flash','print','glass','alloy','wire'].includes(chain),'Unknown OUTPUT_CHAIN');
+const areas=process.env.CHECK_AREAS==='1';
 const compare=process.env.FRAME_LAB_COMPARE==='1';
 const duration=Number(process.env.RACK_SECONDS??30);
 assert([30,120].includes(duration));
@@ -71,6 +75,11 @@ try{
   for(const value of ['fft:low','fft:mid','fft:high','stem:drums','stem:vocals','midi:synth','midi:bass'])assert(routes.includes(value));
   if(profile)assert.equal(await trigger.inputValue(),'auto');
   else await trigger.selectOption('midi:synth');
+  if(chain!=='stage'){
+    await label('Output chain preset').selectOption(chain);
+    await page.locator('.output-fx .name').last().click();
+    assert.equal(await label('Output chain preset').inputValue(),chain);
+  }
   await page.waitForFunction(()=>document.body.innerText.includes('GPU CLIPS READY')||
     document.body.innerText.includes('GPU CACHE:'),null,{timeout:90000});
   await foreground(page);
@@ -80,16 +89,38 @@ try{
     await click('Close Time Remapping');
     await press('1BT');
   }
+  if(areas){
+    // Opt in through the same controls as a user. This also exercises model
+    // downloads, WebCodecs, storage and transfer to the compositor device.
+    const cards=page.locator('.output-fx .name');
+    for (const [index,area,kind] of [[0,'far','depth'],[1,'background','person']]){
+      const card=cards.nth(index);
+      if(await card.getAttribute('aria-expanded')!=='true')await card.click();
+      await page.locator('.output-fx select[aria-label$=" area"]').selectOption(area);
+      const pass=page.locator('.output-fx .pass');
+      const all=button('Prepare '+kind+' for all sources');
+      await Promise.race([all.waitFor(),pass.getByText(/12\/12 ready/).waitFor()]);
+      if(await all.isVisible())await all.click();
+      await page.waitForFunction(()=>{
+        const pass=document.querySelector('.output-fx .pass');
+        return pass?.innerText.includes('12/12 ready')||pass?.classList.contains('error');
+      },null,{timeout:300000,polling:300});
+      console.log('Local preparation',await pass.innerText());
+      assert.match(await pass.innerText(),/12\/12 ready/);
+    }
+  }
   await shot('perform-ready');
   if(compare)await installAtlasProbe(page);
-  const prep=await page.evaluate(async ({compare,duration})=>{
+  const prep=await page.evaluate(async ({compare,duration,areas})=>{
     const lib=path=>import(performance.getEntriesByType('resource').find(r=>new URL(r.name).pathname===path)?.name??path);
     const {performTimeSamplerFrames:frames}=await lib('/src/lib/runtime/PerformTimeSamplerFrames.ts');
     const {webGpuEngine:g}=await lib('/src/lib/rendering/webgpu/WebGpuEngine.ts');
     const {audioEngine:audio}=await lib('/src/lib/audio/AudioEngine.ts');
     const {serializeWorkflow}=await lib('/src/lib/runtime/workflowFile.ts');
     const {liveMusic}=await lib('/src/lib/stores/outputMusic.ts');
-    const {liveRack}=await lib('/src/lib/modules/outputRack.ts');
+    const {liveRack,outputIds}=await lib('/src/lib/modules/outputRack.ts');
+    const {sampleEnergy}=await lib('/src/lib/audio/bandHits.ts');
+    const modes=liveRack.inserts.map(fx=>outputIds.indexOf(fx.id));
     const {driveFor,driveLane}=await lib('/src/lib/modules/musicDrive.ts');
     const {performRampClocks:clocks}=await lib('/src/lib/runtime/PerformRampClocks.ts');
     const sampled=new Map();
@@ -123,11 +154,24 @@ try{
       return ret;
     };
     // Verify actual data submitted to the insert uniforms, with no GPU readback.
-    const write=queue.writeBuffer, gpuLevels=[0,0,0];
+    const write=queue.writeBuffer, gpuLevels=modes.map(()=>0);
+    const indices=modes.map(()=>null);
+    const bands=['low','mid','high'],peaks=[0,0,0];
+    let spectralMismatch=0,at=0;
     queue.writeBuffer=function(...args){
       const data=args[2];
-      if(data instanceof Float32Array && data.length===8 && data[0]>=6 && data[0]<=8 &&
-         Number.isInteger(data[0]) && data[6]>100 && data[7]>80)gpuLevels[data[0]-6]=data[5];
+      if(observe && args[0].label==='Program insert' && data instanceof Float32Array && (data.length===12||data.length===16)){
+        const i=modes.indexOf(data[0]);
+        if(i>=0){
+          gpuLevels[i]=data[5];
+          if(data.length===16)indices[i]=[data[12],data[13],data[14],data[15]];
+          for(let b=0;b<3;b++){
+            const expected=sampleEnergy(liveMusic.energy,at,bands[b])*liveRack.inserts[i].beat/100;
+            if(!Number.isFinite(data[8+b])||Math.abs(data[8+b]-expected)>1e-5)spectralMismatch++;
+            peaks[b]=Math.max(peaks[b],data[8+b]);
+          }
+        }
+      }
       return write.apply(this,args);
     };
     queue.copyExternalImageToTexture=function(...args){uploads++;return upload.apply(this,args);};
@@ -138,6 +182,8 @@ try{
     const render=g.renderAll;
     g.renderAll=function(frame){
       gpuLevels.fill(0);
+      if(areas)indices.fill(null);
+      at=frame.positionSeconds;
       const enter=performance.now();
       const value=render.call(this,frame);
       if(observe&&frame.playing)observe(frame,enter);
@@ -163,7 +209,8 @@ try{
             scripts:f.scripts.map(s=>[s.sourceFunctionName,s.duration])});
         }):null;
       perf?.observe({type:'long-animation-frame'});
-      uploads=submits=0;
+      uploads=submits=spectralMismatch=0;
+      peaks.fill(0);
       observe=(frame,enter)=>{
         if(!document.hasFocus()||document.visibilityState!=='visible')hidden=true;
         const time=performance.now(),diagnostics=g.getRenderDiagnostics(),o=diagnostics.pgm;
@@ -188,6 +235,7 @@ try{
           submitted:o.frameId,tick:frame.frameId,sourceFrameId:o.sourceFrameId,decks,previews,texturePts:compare?copiedPts(o.sourceId):undefined,
           workMs:lastSubmit-clockSample,submits,
           submitTime:frame.positionSeconds+(lastSubmit-clockSample)*frame.playbackRate/1000,
+          masks:areas?[...indices]:undefined,
           gpu:[...gpuLevels],fx:liveRack.inserts.map(fx=>driveFor(liveMusic,fx,frame).strength)});
         previous=time;
       };
@@ -195,11 +243,11 @@ try{
         observe=null;
         perf?.disconnect();
         await queue.onSubmittedWorkDone();
-        return {hidden,uploads,updates,longFrames,queueMs,lanes,song:signals?.timing?.sourceSha256,controls,clock:audio.getProofPlaybackDiagnostics().sourceKind,perform,before,after:frames.diagnostics,result};
+        return {hidden,uploads,updates,longFrames,queueMs,lanes,peaks,spectralMismatch,song:signals?.timing?.sourceSha256,controls,clock:audio.getProofPlaybackDiagnostics().sourceKind,perform,before,after:frames.diagnostics,result};
       };
     };
     return {insertsReady:!!g.inserts,bytes:frames.diagnostics.usedBytes,ready:frames.diagnostics.assets.filter(s=>s.ready).length,assets:frames.diagnostics.assets.length};
-  },{compare,duration});
+  },{compare,duration,areas});
   console.log('Perform ready',prep);
   assert.equal(prep.ready,12);
   assert.equal(prep.insertsReady,true,'Output FX must be ready before Play');
@@ -257,7 +305,25 @@ try{
     const bad=result.filter(r=>r.submitted!==r.tick||r.path!=='resident-frame-bank'||!Number.isFinite(r.pts)||r.pts!==r.selected);
     assert.deepEqual(data.before.assets.map(a=>[a.id,a.decodedFrames,a.uploadedFrames]),data.after.assets.map(a=>[a.id,a.decodedFrames,a.uploadedFrames]));
     const p95=a=>a.slice().sort((x,y)=>x-y)[Math.ceil(a.length*.95)-1];
-    const stats={key,clock:data.clock,frames:result.length,queueSubmits:result.at(-1).submits,
+    let samples=0,wrongMask=0;
+    if(areas){
+      for(const row of result){
+        const i=(row.slot.startsWith('top-')?0:6)+Number(row.slot.split('-')[1]);
+        // The fixture contains 96 fps video starting at zero. Each prepared
+        // frame covers four source frames, with the last held until the cut.
+        const expected=Math.min(row.pts*24,Math.round(clips[i].duration*24)-1);
+        for(const stage of [0,1]){
+          if(row.gpu[stage]<=0)continue;
+          samples++;
+          const mask=row.masks[stage];
+          if(!mask||!Number.isFinite(mask[0])||Math.abs(mask[0]-expected)>.005||
+            mask[1]!==1||mask[2]!==1||mask[3]!==1-stage)wrongMask++;
+        }
+        if(row.masks[2])wrongMask++;
+      }
+      if(!samples||wrongMask)process.exitCode=1;
+    }
+    const stats={key,chain,samples,wrongMask,peaks:data.peaks,spectralMismatch:data.spectralMismatch,clock:data.clock,frames:result.length,queueSubmits:result.at(-1).submits,
       workP95:p95(result.map(r=>r.workMs)),queueP95:p95(data.queueMs),uniformMismatch:mismatched.length,planned:planned.length,changes:changes.length,covered:new Set(result.map(r=>r.slot)).size,
       longestRaf:Math.max(...data.updates.map(o=>o.interval)),longFrames:data.longFrames.length,
       skips:skipped,unmatched:delays.filter(d=>d===null).length,late:delays.filter(d=>d>1000/24).length,
@@ -266,7 +332,7 @@ try{
     console.log(JSON.stringify(stats));
     if(bad.length)console.log('Mismatch',bad[0]);
     if(mismatched.length)console.log('Envelope mismatch',mismatched[0]);
-    if(stats.planned!==stats.changes||stats.uniformMismatch||stats.unmatched||stats.late||stats.skips||stats.covered!==12||stats.ptsMismatch||stats.uploads)process.exitCode=1;
+    if(stats.spectralMismatch||stats.peaks.some(p=>!(p>0&&p<=1))||stats.planned!==stats.changes||stats.uniformMismatch||stats.unmatched||stats.late||stats.skips||stats.covered!==12||stats.ptsMismatch||stats.uploads)process.exitCode=1;
   }
   assert.deepEqual(errors,[]);
 }catch(e){

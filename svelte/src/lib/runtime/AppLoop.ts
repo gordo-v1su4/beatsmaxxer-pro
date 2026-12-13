@@ -7,7 +7,7 @@ import { arrangementMode, arrangementOverridden, recordOverdub } from '$lib/arra
 import { derived, get } from 'svelte/store';
 import { compileMusic } from '$lib/modules/musicDrive';
 import { outputMusic } from '$lib/stores/outputMusic';
-import { songBands } from '$lib/audio/songBands';
+import { songBands, songEnergy } from '$lib/audio/songBands';
 import { analysisOnsets } from '$lib/stores/triggerLane';
 import { editing } from '$lib/studio/session';
 import { playbackWorkspace } from '$lib/stores/rackUi';
@@ -732,12 +732,12 @@ export function startAppLoop() {
   if (running) return;
   const audioModulation = new Map<string, AudioModulationFollower>();
   unsubscribeMusic?.();
-  unsubscribeMusic=derived([timingInput,midiChannels,songBands,analysisOnsets,analysisBeatGrid],([input,channels,bands,onsets,grid])=>{
+  unsubscribeMusic=derived([timingInput,midiChannels,songBands,analysisOnsets,analysisBeatGrid,songEnergy],([input,channels,bands,onsets,grid,energy])=>{
     const data=input&&input.generation===audioEngine.getUploadedTrackLoadGeneration()?input:null;
     const midi=channels.length?channels.map(c=>({name:c.name,events:c.notes?.length
       ?c.notes.map(n=>({time:n.time,strength:n.velocity/127}))
       :c.onsets.map(time=>({time,strength:1}))})):data?.midi;
-    const bank=compileMusic({features:data?.features,midi,bands:data?.features.mix?.bands??bands,onsets});
+    const bank=compileMusic({features:data?.features,midi,bands:data?.features.mix?.bands??bands,onsets,energy});
     return {bank,lanes:pulseLanes(midi,bank,grid)};
   }).subscribe(({bank,lanes})=>{
     outputMusic.set(bank);

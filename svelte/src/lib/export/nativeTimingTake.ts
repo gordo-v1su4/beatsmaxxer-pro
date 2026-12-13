@@ -1,4 +1,5 @@
 import {get} from 'svelte/store';
+import {mapTime} from '$lib/media/maps/mapAtlas';
 import {outputRack} from '$lib/modules/outputRack';
 import {drivenInserts,shotPulse} from '$lib/modules/musicDrive';
 import {liveMusic} from '$lib/stores/outputMusic';
@@ -41,7 +42,8 @@ export async function prepareNativeTimingTake(start:number,end:number,bpm:number
       const scene=sample(edit,positionSeconds);
       scene.pulse=shotPulse(music,clock,scene.main.look);
       if(bypass)scene.main={...scene.main,look:'Clean',mix:0};
-      return {...source(scene.a.slot,scene.seconds),stages:drivenInserts(rack,scene.main.slot,music,clock),
+      const time=mapTime(sources[RACK_SLOT_IDS[scene.main.slot]]?.file,scene.mix===1?scene.second:scene.seconds,scene);
+      return {...source(scene.a.slot,scene.seconds),stages:drivenInserts(rack,scene.main.slot,music,clock,time),
         composition:{scene,
         second:scene.b?source(scene.b.slot,scene.second):undefined,
         history:['Motion echo','Time panels'].includes(scene.main.look)?source(scene.a.slot,scene.history):undefined}};
@@ -75,7 +77,9 @@ export async function prepareNativeTimingTake(start:number,end:number,bpm:number
     const frame:TimelineFrame={...grid.sample(position),frameId:++index,audioFrameId:index,contextTimeSeconds:timestamp,
       positionSeconds:position,transportSeconds:position,playbackRate:rate,playing:true,generation,reason:'seek',
       bpm,fixedStepSeconds:1/60,fixedStepIndex:Math.floor(fixed),fixedStepPhase:fixed-Math.floor(fixed),deterministicSeed:0,events:[]};
-    return {...session.sample(frame,slot),stages:drivenInserts(rack,RACK_SLOT_IDS.findIndex(s=>s===slot),music,frame)};
+    const selected=session.sample(frame,slot);
+    return {...selected,stages:drivenInserts(rack,RACK_SLOT_IDS.findIndex(s=>s===slot),music,frame,
+      mapTime(selected.source,selected.seconds))};
   },signal,size);
   try{await video.prepare();return {video,release:()=>{video.dispose();session.release();}};}
   catch(error){video.dispose();session.release();throw error;}

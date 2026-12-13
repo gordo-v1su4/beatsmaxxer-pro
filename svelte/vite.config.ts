@@ -53,7 +53,9 @@ export default defineConfig(({ mode, command }) => {
 		// No `base` here either: SvelteKit derives it from kit.paths and overrides
 		// ours. Relative asset paths (what Tauri needs) come from kit.paths.relative,
 		// which is on by default.
-		optimizeDeps: { include: ['@mediabunny/aac-encoder'] },
+		optimizeDeps: { include: ['@mediabunny/aac-encoder', 'onnxruntime-web/webgpu'] },
+		// Permit lazy model imports inside the optional map-preparation worker.
+		worker: { format: 'es' },
 		plugins: [
 			{ name:'public-demo-media', configureServer:configureDemoMedia, configurePreviewServer:configureDemoMedia },
 			{ name:'redline-selects', configureServer:redlineSelects(__dirname), configurePreviewServer:redlineSelects(__dirname) },

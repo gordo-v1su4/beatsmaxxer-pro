@@ -118,6 +118,34 @@ try{
   };
   const expectIds=async ids=>assert.deepEqual((await state()).workflow.output.inserts.map(s=>s.id),ids);
   await exportLoop('redline-intercut-dry');
+  // A chain changes the picture, never the score. A/B must survive tab
+  // changes and recall both the custom settings and the dry chain.
+  const recipes=label('Output chain preset');
+  const priorEdit=(await state()).workflow.edit;
+  await recipes.selectOption('glass');
+  await expectIds(['fluted','polar','grating']);
+  await openFx('FLUTED GLASS');
+  const shape=page.locator('.output-fx .shapes');
+  await shape.getByRole('button',{name:/^punch$/i}).click();
+  assert.equal((await state()).workflow.output.inserts[0].shape,'punch');
+  await shape.getByRole('button',{name:/^hit$/i}).click();
+  await click('PERFORM');
+  await button('EDIT ON').waitFor();
+  await click('Swap output chain');
+  await expectIds([]);
+  await click('TIMING');
+  await click('Swap output chain');
+  await expectIds(['fluted','polar','grating']);
+  assert.deepEqual((await state()).workflow.edit,priorEdit);
+  await shot('glass-house');
+  if(process.env.CHECK_STUDIES==='1')await download('Export loop · 720p',dir+'/redline-glass.mp4');
+  for(const [id,ids] of [['alloy',['rush','titanium','ripple']],['wire',['offset','fiber','flare']]]){
+    await recipes.selectOption(id);
+    await expectIds(ids);
+    await shot(id);
+    if(process.env.CHECK_STUDIES==='1')await download('Export loop · 720p',dir+'/redline-'+id+'.mp4');
+  }
+  await clearFx();
   await fx.selectOption('chain:stage');
   await shot('live-stage');
   await expectIds(['ripple','sweep','stretch']);
